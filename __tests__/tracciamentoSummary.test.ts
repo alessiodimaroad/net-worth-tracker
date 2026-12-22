@@ -39,7 +39,6 @@ import {
   resolveFlowWindow,
   resolvePeriodCalendar,
   settleTotals,
-  splitSpendingAtDate,
   summarizeMovements,
   summarizePeriodCashflow,
   summarizeSavingsHistory,
@@ -146,19 +145,6 @@ describe('filterExpensesByPeriod', () => {
     expect(filterExpensesByPeriod(rows, { kind: 'year', year: 2026 }).map((e) => e.amount)).toEqual([-1, -2, -3, -4]);
     // A closed year keeps all twelve months, as it always did.
     expect(filterExpensesByPeriod(rows.map((e) => ({ ...e, date: new Date(2025, e.date.getMonth(), 15, 12) })), { kind: 'year', year: 2025 })).toHaveLength(5);
-  });
-});
-
-describe('splitSpendingAtDate', () => {
-  it('should separate what is booked up to today from what is already scheduled', () => {
-    const rows = [
-      makeExpense({ type: 'fixed', amount: -800, date: d(2026, 8, 1) }),
-      makeExpense({ type: 'variable', amount: -200, date: d(2026, 8, 22, 9) }),
-      makeExpense({ type: 'debt', amount: -300, date: d(2026, 8, 27) }),
-      makeExpense({ type: 'income', amount: 4000, date: d(2026, 8, 27) }),
-      makeExpense({ type: 'transfer', amount: 500, date: d(2026, 8, 27) }),
-    ];
-    expect(splitSpendingAtDate(rows, NOW)).toEqual({ fixedToDate: 800, spentToDate: 1000, scheduled: 300 });
   });
 });
 
@@ -668,13 +654,11 @@ describe('isScheduledRow', () => {
   });
 
   it('should split today into what is booked, never into what is scheduled', () => {
-    // The projection divides by the days elapsed, today included, so today's spending has to be
-    // on the paced side of the split or the month-end figure understates it.
     const rows = [
       makeExpense({ type: 'variable', amount: -40, date: d(2026, 8, 22, 19) }),
       makeExpense({ type: 'variable', amount: -60, date: d(2026, 8, 27) }),
     ];
-    expect(splitSpendingAtDate(rows, NOW)).toEqual({ fixedToDate: 0, spentToDate: 40, scheduled: 60 });
+    expect(summarizeScheduled(rows, NOW)).toMatchObject({ count: 1, expenses: 60 });
   });
 });
 

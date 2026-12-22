@@ -485,7 +485,7 @@ export default function DashboardPage() {
   const strip = selectOverviewStrip(overview);
   const asides = describeOverviewAsides(overview);
   // What each closed row answers in the landscape index (2026-10-16): figures the strip and THE tile do not print.
-  const rowAnswers = describeOverviewClosedAnswers(overview, today);
+  const rowAnswers = describeOverviewClosedAnswers(overview);
   const restCollapse = sections.collapse(VERDICT_REST_SECTION);
   // No «Il perché» when a binding clause (the tax on a sale) cancels the cut: the paragraph is whole.
   const hasRest = splitVerdict(verdict).rest.length > 0;

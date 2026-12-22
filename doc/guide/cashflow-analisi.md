@@ -66,15 +66,13 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   Impeccable critique): `computeEntityRunRate` splits `periodTotal` at `now` into `livedTotal` and the calendar ahead, and
   `periodMonthlyAverage = livedTotal / livedMonths` (12 for a closed year, today's month or the `throughMonth` cut for the running
   one, 1 for a month). On the real account a 559 € mortgage with twelve instalments materialised printed «al ritmo di 746 € al
-  mese» (6710 / 9) beside «Media ultimi 12 mesi 559 €» and «Proiezione 2026 8946 €» ((6710 / 9) × 12) above a total that already
-  covered the year. The projection is `livedTotal + max(calendar ahead, pace × months ahead)` — **the calendar is a FLOOR under
-  the pace, never an addition to it** (adding both counted every instalment twice), and the chip is hidden when it only restates
-  the period total. The Scheda's period carries the page's cut (`focusPeriod.throughMonth` from `resolvePeriodThroughMonth`): on
+  mese» (6710 / 9) beside «Media ultimi 12 mesi 559 €» above a total that already
+  covered the year. The «Proiezione» chip is gone (D-CF41, 2026-12-22): the Scheda prints averages of lived months and the
+  calendar, never a year-end estimate. The Scheda's period carries the page's cut (`focusPeriod.throughMonth` from `resolvePeriodThroughMonth`): on
   «Da inizio anno» the reading said «Nel 2026 finora hai speso 6710 €» over the whole year while the row said «2026 YTD 5032 €».
   One sentence never mixes two windows: when the period total spans the calendar year and the year row's delta is same-months,
   `describeEntityFocus` names the delta's own window with its figure («; nei primi 9 mesi 5032 €, in linea con gli stessi mesi
-  del 2025») — `delta.livedTotal`/`livedMonths` from the partial year row. The chips print «Media mensile · sui primi 9 mesi» and
-  «Proiezione 2026 · al ritmo attuale, calendario incluso». Every aggregate of the Scheda and the Confronto is whole euros like
+  del 2025») — `delta.livedTotal`/`livedMonths` from the partial year row. The chip prints «Media mensile · sui primi 9 mesi». Every aggregate of the Scheda and the Confronto is whole euros like
   the rest of the page (the hero printed «6709,68 €» under a verdict saying «6710 €»); cents stay on the transaction rows, which
   are facts, not sums; the oldest year row says «primo anno registrato», never «—». Pinned by `__tests__/expenseEntityStats.test.ts`
   and `analisiNarrative.test.ts`.

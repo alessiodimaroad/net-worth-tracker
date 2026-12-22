@@ -318,7 +318,7 @@ async function freeze(): Promise<void> {
     const data = await buildPeriodEmailData(UID, year, month, 'monthly');
     // A month with no previous snapshot measures the whole net worth as its «change»: not a month.
     if (!data || data.previousNetWorth <= 0) continue;
-    const overs = (data.budgetAlerts ?? []).filter((alert) => alert.threshold >= 100 && alert.thresholdCrossed).length;
+    const overs = (data.budgetAlerts ?? []).filter((alert) => alert.threshold >= 100).length;
     months.push({ year, month, data, overs });
   }
   if (months.length === 0) throw new Error(`No monthly snapshot for ${UID}: seed the mirror first.`);

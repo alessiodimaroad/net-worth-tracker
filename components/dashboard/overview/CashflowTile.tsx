@@ -7,7 +7,6 @@ import {
   describeCashflow,
   describeScheduledCaption,
   describeScheduledNetCaption,
-  projectCashflowMonthEnd,
 } from '@/lib/utils/overviewNarrative';
 import { MONTH_NAMES } from '@/lib/constants/months';
 import { cn } from '@/lib/utils';
@@ -63,8 +62,8 @@ function DeltaLine({ delta, positiveGood, month }: { delta: number; positiveGood
 }
 
 /**
- * "Come sta andando il mese?" — the three cashflow figures, then where spending lands at the
- * current pace next to last month's figure. The top categories deliberately live ONLY in the
+ * "Come sta andando il mese?" — the three cashflow figures, each with what is still in the
+ * calendar and its change on last month. The top categories deliberately live ONLY in the
  * "Spese per categoria" tile: the same three rows in two tiles read as a layout mistake.
  */
 export function CashflowTile({
@@ -79,9 +78,6 @@ export function CashflowTile({
   className,
 }: CashflowTileProps) {
   const { income, expenses, net, expensesScheduled = 0, incomeScheduled = 0 } = expenseStats.currentMonth;
-  // The same rule as Tracciamento: pace what is booked to date, add what is already scheduled.
-  const projectedExpenses = projectCashflowMonthEnd(expenseStats.currentMonth, dayOfMonth, daysInMonth);
-  const previousExpenses = expenseStats.previousMonth.expenses;
 
   return (
     <OverviewTile
@@ -138,31 +134,6 @@ export function CashflowTile({
           </p>
         </div>
       </div>
-
-      {projectedExpenses !== null && (
-        <div className="mt-auto flex flex-col border-t border-border pt-3.5">
-          <p className={cn(TILE_SUB_EYEBROW_CLASS, 'mb-0.5')}>Spese a fine mese</p>
-          <div className="flex flex-col divide-y divide-border">
-            <div className="flex items-center justify-between gap-3 py-[8px]">
-              <span className="text-[13px] text-muted-foreground">Al ritmo attuale</span>
-              <span
-                className={cn(
-                  'font-mono text-[13px] tabular-nums',
-                  previousExpenses > 0 ? deltaClass(projectedExpenses - previousExpenses, false) : 'text-foreground',
-                )}
-              >
-                ~{cachedFormatCurrencyEUR(projectedExpenses, true)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-3 py-[8px]">
-              <span className="text-[13px] text-muted-foreground">{atPreviousMonth(month, true)}</span>
-              <span className="font-mono text-[13px] tabular-nums text-foreground">
-                {previousExpenses > 0 ? cachedFormatCurrencyEUR(previousExpenses) : '–'}
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
     </OverviewTile>
   );
 }

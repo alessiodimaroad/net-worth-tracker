@@ -378,7 +378,7 @@ export function describeExpenseIntent(type: 'variable' | 'fixed' | 'debt' | 'inc
     case 'debt':
       return [
         {
-          text: 'Una rata entra nelle spese del mese e nei budget per tipo; cadendo a data fissa, non viene proiettata a fine mese.',
+          text: 'Una rata entra nelle spese del mese e nei budget per tipo.',
         },
       ];
     default:

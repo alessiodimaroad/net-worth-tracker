@@ -426,7 +426,7 @@ file used to carry.
 - The verdict judges what has HAPPENED (`settleTotals`, 2026-09-14), then says where the calendar takes it. The month in progress is compared with the SAME DAYS of the previous month (`currentComparisonWindow`/`previousComparisonWindow`); a previous period is honest or absent.
 - «Da inizio anno» (`Period.kind = 'ytd'`) and «Anno corrente» (`'current'`, full-year delta since 2026-08-30) are different windows, never one.
 - Every number from `tracciamentoSummary.ts`, every sentence from `cashflowNarrative.ts`.
-- Il resto — the mobile composition (§ Composizione mobile; the five tabs' shared contract — `forceMount`, prefixed ids, a memory per tab, `active` — in `doc/guide/cashflow.md` § The tabs load their code on demand), the verdict's two sentences, `previousPeriod`, the two windows anchored to today, the month-end projection, the feed, the mobile filters, the Movimenti reading, «Intestatario» (`lib/utils/movementsOwnerFilter.ts`, `memberNames`) — in `doc/guide/cashflow-tracciamento.md`.
+- Il resto — the mobile composition (§ Composizione mobile; the five tabs' shared contract — `forceMount`, prefixed ids, a memory per tab, `active` — in `doc/guide/cashflow.md` § The tabs load their code on demand), the verdict's two sentences, `previousPeriod`, the two windows anchored to today, the feed, the mobile filters, the Movimenti reading, «Intestatario» (`lib/utils/movementsOwnerFilter.ts`, `memberNames`) — in `doc/guide/cashflow-tracciamento.md`.
 
 ### Analisi — a verdict over tiles → `doc/guide/cashflow-analisi.md`
 - FOUR axis modes (`Da inizio anno | Anno corrente | Anno | Storico`); `ytd` and `current` are not the same window.
@@ -437,7 +437,7 @@ file used to carry.
 
 ### Budget (no tab since CF10) → `doc/guide/cashflow-budget.md`
 - The Budget tab is gone (2026-12-16, D-CF1): `?tab=budget` is an alias of Tracciamento; the ceiling and the budgets are read there and edited in «Tetto e budget» (`TettoEBudgetDialog`) from the mosaic's pencil.
-- Opt-in (`reconcileBudgetItems` never auto-creates); the ceiling is a cap on ALL the month's spending, not the sum of the category budgets; ONE month-end estimate, `projectMonthEnd` (fixed rows once, variable at their pace, the calendar as it is).
+- Opt-in (`reconcileBudgetItems` never auto-creates); the ceiling is a cap on ALL the month's spending, not the sum of the category budgets; NO pace and no month-end estimate of spending anywhere (D-CF41, 2026-12-22): booked, in the calendar, left, per day; an alert fires only on a threshold crossed.
 - A threshold is a fact of what is BOOKED (`BudgetAlert.spent` = up to today); the crossing day is a fact of the EXPENSE DATES. The ceiling IS historicised by the snapshot cron (`budgetHistory/{uid}/months/{YYYY-MM}`, `allow write: if false`; no client reads it since CF10).
 - Il resto — config, cron, «Fuori dal budget», the emails — in `doc/guide/cashflow-budget.md`.
 

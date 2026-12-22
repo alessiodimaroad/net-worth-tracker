@@ -22,13 +22,9 @@ import {
   buildBudgetComparison,
   reconcileBudgetItems,
   validateBudgetAllocation,
-  buildSpendingForecast,
   collectMonthItemSpending,
   collectMonthSpending,
   findCrossingDay,
-  projectCrossingDay,
-  resolveBudgetCalendar,
-  resolveItemPace,
   splitMonthActualForItem,
   splitMonthlyTotalExpenses,
   evaluateBudgetAlerts,
@@ -400,7 +396,7 @@ describe('splitMonthlyTotalExpenses and splitMonthActualForItem', () => {
   ];
 
   it('splits the month total at today, income and transfers out', () => {
-    expect(splitMonthlyTotalExpenses(expenses, 2026, 3, now)).toEqual({ fixedToDate: 390, spentToDate: 390, scheduled: 50 });
+    expect(splitMonthlyTotalExpenses(expenses, 2026, 3, now)).toEqual({ spentToDate: 390, scheduled: 50 });
   });
 
   it('splits one item the same way', () => {
@@ -414,7 +410,7 @@ describe('splitMonthlyTotalExpenses and splitMonthActualForItem', () => {
 });
 
 // ---------------------------------------------------------------------------
-describe('findCrossingDay and projectCrossingDay', () => {
+describe('findCrossingDay', () => {
   it('names the first day the running total exceeds the limit, rows summed by day', () => {
     const entries = [
       { day: 1, amount: 1150 },
@@ -450,77 +446,6 @@ describe('findCrossingDay and projectCrossingDay', () => {
     const groceries = makeItem({ id: 'g', categoryId: 'c1', amount: 400 });
     expect(collectMonthItemSpending(groceries, expenses, 2026, 3)).toEqual([{ day: 10, amount: 300 }]);
   });
-
-  it('projects the day the pace crosses the limit, scheduled rows landing on their own day', () => {
-    const calendar = resolveBudgetCalendar(new Date(2026, 2, 15, 12)); // day 15 of 31
-    // 1500 by the 15th → 100/day: 2000 is crossed on the 21st (2100 > 2000).
-    expect(projectCrossingDay(1500, [], 2000, calendar)).toBe(21);
-    // A 300 € instalment on the 18th brings the crossing forward to the 18th (1800 + 300).
-    expect(projectCrossingDay(1500, [{ day: 18, amount: 300 }], 2000, calendar)).toBe(18);
-    // A limit the pace never reaches this month: null.
-    expect(projectCrossingDay(1500, [], 5000, calendar)).toBeNull();
-  });
-
-  it('has no projected crossing before the fourth day or on the last day', () => {
-    expect(projectCrossingDay(900, [], 1000, resolveBudgetCalendar(new Date(2026, 2, 2, 12)))).toBeNull();
-    expect(projectCrossingDay(900, [], 1000, resolveBudgetCalendar(new Date(2026, 2, 31, 12)))).toBeNull();
-  });
-});
-
-// ---------------------------------------------------------------------------
-describe('resolveItemPace', () => {
-  const fixedCat = makeCategory({ id: 'c-home', name: 'Casa', type: 'fixed' });
-  const variableCat = makeCategory({ id: 'c1', name: 'Spesa', type: 'variable' });
-
-  it('a fixed or debt category does not follow the pace; a variable one does', () => {
-    expect(resolveItemPace(makeItem({ id: 'h', categoryId: 'c-home' }), [fixedCat, variableCat])).toBe('fixed');
-    expect(resolveItemPace(makeItem({ id: 'g', categoryId: 'c1' }), [fixedCat, variableCat])).toBe('variable');
-    expect(resolveItemPace(makeItem({ id: 't', scope: 'type', expenseType: 'debt' }), [])).toBe('fixed');
-    expect(resolveItemPace(makeItem({ id: 'v', scope: 'type', expenseType: 'variable' }), [])).toBe('variable');
-  });
-
-  it('an unknown category reads as variable — the conservative pace', () => {
-    expect(resolveItemPace(makeItem({ id: 'x', categoryId: 'gone' }), [fixedCat])).toBe('variable');
-  });
-});
-
-// ---------------------------------------------------------------------------
-describe('buildSpendingForecast', () => {
-  // March 2026 has 31 days; mid-day on the 15th avoids timezone day-boundary drift.
-  const now = new Date(2026, 2, 15, 12);
-
-  it('projects end-of-month total at the current daily pace on what is booked to date', () => {
-    const forecast = buildSpendingForecast({ spentToDate: 1500, scheduled: 0 }, 2000, now);
-    expect(forecast.daysInMonth).toBe(31);
-    expect(forecast.daysElapsed).toBe(15);
-    expect(forecast.spentSoFar).toBe(1500);
-    expect(forecast.projectedTotal).toBeCloseTo((1500 / 15) * 31); // 3100
-    expect(forecast.remainingBudget).toBeCloseTo(2000 - 3100); // -1100
-    expect(forecast.estimatedOverspend).toBeCloseTo(1100);
-  });
-
-  it('adds a scheduled row as it is, never scaled by the days left (the app rule)', () => {
-    const forecast = buildSpendingForecast({ spentToDate: 1500, scheduled: 200 }, 2000, now);
-    expect(forecast.spentSoFar).toBe(1700);
-    expect(forecast.projectedTotal).toBeCloseTo((1500 / 15) * 31 + 200);
-  });
-
-  it('a fixed pace projects nothing beyond what is booked', () => {
-    const forecast = buildSpendingForecast({ spentToDate: 1150, scheduled: 100 }, 1300, now, 'fixed');
-    expect(forecast.projectedTotal).toBe(1250);
-    expect(forecast.estimatedOverspend).toBe(0);
-  });
-
-  it('computes a daily allowance from the budget left over remaining days', () => {
-    const forecast = buildSpendingForecast({ spentToDate: 1500, scheduled: 0 }, 2000, now);
-    expect(forecast.dailyAllowance).toBeCloseTo(500 / 16);
-  });
-
-  it('reports zero daily allowance when the budget is already exhausted', () => {
-    const forecast = buildSpendingForecast({ spentToDate: 2500, scheduled: 0 }, 2000, now);
-    expect(forecast.dailyAllowance).toBe(0);
-    expect(forecast.estimatedOverspend).toBeGreaterThan(0);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -536,13 +461,8 @@ describe('evaluateBudgetAlerts', () => {
   const groceries = makeItem({ id: 'g', categoryId: 'c1', categoryName: 'Spesa', amount: 400 });
   const dining = makeItem({ id: 'd', categoryId: 'c2', categoryName: 'Ristoranti', amount: 300, order: 1 });
   const rent = makeItem({ id: 'r', categoryId: 'c-home', categoryName: 'Casa', amount: 1300, order: 2 });
-  const categories = [
-    makeCategory({ id: 'c1', name: 'Spesa', type: 'variable' }),
-    makeCategory({ id: 'c2', name: 'Ristoranti', type: 'variable' }),
-    makeCategory({ id: 'c-home', name: 'Casa', type: 'fixed' }),
-  ];
 
-  // March 2026: groceries 600 (over pace), dining 90 (on track), rent 1150 paid on the 1st
+  // March 2026: groceries 600 (over), dining 90, rent 1150 paid on the 1st
   // (a fixed charge), 110 in a NON-budgeted category and 2000 income (excluded from the total).
   const marchExpenses: Expense[] = [
     makeExpense({ categoryId: 'c1', amount: -600, date: new Date(2026, 2, 10) }),
@@ -557,27 +477,21 @@ describe('evaluateBudgetAlerts', () => {
     const grocery = alerts.find((a) => a.label === 'Spesa');
     expect(grocery?.level).toBe('exceeded');
     expect(grocery?.threshold).toBe(100);
-    expect(grocery?.thresholdCrossed).toBe(true);
     expect(grocery?.crossedOn).toBe(10);
   });
 
-  it('fires a forecasted-overrun alert before a monthly budget is actually exceeded', () => {
-    const fast: Expense[] = [makeExpense({ categoryId: 'c2', amount: -200, date: new Date(2026, 2, 14) })];
-    const alerts = evaluateBudgetAlerts([dining], undefined, fast, [90, 100]);
-    const dinner = alerts.find((a) => a.label === 'Ristoranti');
-    expect(dinner?.forecastedOverrun).toBe(true);
-    expect(dinner?.level).toBe('warning');
-    expect(dinner?.thresholdCrossed).toBe(false);
+  it('never fires on a pace: 60% spent by the 10th crosses nothing at 75, 90 and 100 (D-CF41)', () => {
+    // 180 of 300 = 60%; the pace removed on 2026-12-22 read 180/10 × 31 = 558 and called it an overrun.
+    const fast: Expense[] = [makeExpense({ categoryId: 'c2', type: 'variable', amount: -180, date: new Date(2026, 2, 9) })];
+    expect(evaluateBudgetAlerts([dining], 300, fast, [75, 90, 100], new Date(2026, 2, 10, 12))).toEqual([]);
   });
 
-  it('a fixed category fires on its threshold, never on a pace', () => {
-    const alerts = evaluateBudgetAlerts([rent], undefined, marchExpenses, [50, 75, 90, 100], undefined, categories);
-    const casa = alerts.find((a) => a.label === 'Casa');
-    expect(casa?.threshold).toBe(75); // 1150/1300 = 88%
-    expect(casa?.forecastedOverrun).toBe(false);
+  it('fires on the highest threshold crossed', () => {
+    const alerts = evaluateBudgetAlerts([rent], undefined, marchExpenses, [50, 75, 90, 100]);
+    expect(alerts.find((a) => a.label === 'Casa')?.threshold).toBe(75); // 1150/1300 = 88%
   });
 
-  it('evaluates an annual budget against year-to-date spend without a linear forecast', () => {
+  it('evaluates an annual budget against year-to-date spend', () => {
     // Annual Spesa budget 1000; YTD 2026 c1 = 600 (Mar) + 300 (Feb) = 900 → 90% warning
     const annualGroceries = makeItem({ id: 'ga', categoryId: 'c1', categoryName: 'Spesa', amount: 1000, period: 'annual' });
     const withFeb = [...marchExpenses, makeExpense({ categoryId: 'c1', amount: -300, date: new Date(2026, 1, 5) })];
@@ -585,7 +499,6 @@ describe('evaluateBudgetAlerts', () => {
     const alert = alerts.find((a) => a.label === 'Spesa');
     expect(alert?.level).toBe('warning');
     expect(alert?.threshold).toBe(90);
-    expect(alert?.forecastedOverrun).toBe(false);
     expect(alert?.spent).toBeCloseTo(900);
   });
 
@@ -600,7 +513,6 @@ describe('evaluateBudgetAlerts', () => {
 
 describe('evaluateBudgetAlerts — a threshold is a fact of what is BOOKED, read against its calendar (2026-09-14)', () => {
   const SEPT_14 = new Date(2026, 8, 14, 12);
-  const categories = [makeCategory({ id: 'c-food', name: 'Cibo', type: 'variable' }), makeCategory({ id: 'c-tech', name: 'Tecnologia', type: 'variable' })];
   const food = makeItem({ id: 'f', categoryId: 'c-food', categoryName: 'Cibo', amount: 500 });
   const tech = makeItem({ id: 't', categoryId: 'c-tech', categoryName: 'Tecnologia', amount: 1200, period: 'annual' });
   // September on the 14th: 656 booked, a 1297 mortgage dated the 27th; Tecnologia 643 since March.
@@ -612,10 +524,10 @@ describe('evaluateBudgetAlerts — a threshold is a fact of what is BOOKED, read
   ];
 
   it('the ceiling counts only what is booked: a row dated after today crosses nothing yet', () => {
-    const alerts = evaluateBudgetAlerts([], 3000, expenses, [50, 75, 90, 100], SEPT_14, categories);
-    // 656 of 3000 is 22%: no threshold crossed, and no forecast overrun (656/14×30 + 1297 = 2703)
+    const alerts = evaluateBudgetAlerts([], 3000, expenses, [50, 75, 90, 100], SEPT_14);
+    // 656 of 3000 is 22%: no threshold crossed
     expect(alerts.find((a) => a.key === OVERALL_BUDGET_KEY)).toBeUndefined();
-    const tight = evaluateBudgetAlerts([], 1200, expenses, [50, 75, 90, 100], SEPT_14, categories);
+    const tight = evaluateBudgetAlerts([], 1200, expenses, [50, 75, 90, 100], SEPT_14);
     const overall = tight.find((a) => a.key === OVERALL_BUDGET_KEY)!;
     expect(overall.spent).toBe(656);
     expect(overall.threshold).toBe(50);
@@ -625,17 +537,17 @@ describe('evaluateBudgetAlerts — a threshold is a fact of what is BOOKED, read
   });
 
   it('a monthly category carries the month’s share and is behind it when its quota is lower', () => {
-    const [alert] = evaluateBudgetAlerts([{ ...food, amount: 1400 }], undefined, expenses, [25, 50], SEPT_14, categories);
+    const [alert] = evaluateBudgetAlerts([{ ...food, amount: 1400 }], undefined, expenses, [25, 50], SEPT_14);
     expect(alert.label).toBe('Cibo');
     expect(alert.threshold).toBe(25); // 656/1400 = 47% rounds to 47, the calendar to 47: not ahead
     expect(alert.aheadOfCalendar).toBe(false);
-    const ahead = evaluateBudgetAlerts([food], undefined, expenses, [25, 50], SEPT_14, categories)[0];
+    const ahead = evaluateBudgetAlerts([food], undefined, expenses, [25, 50], SEPT_14)[0];
     expect(ahead.aheadOfCalendar).toBe(true); // 131%, exceeded
     expect(ahead.level).toBe('exceeded');
   });
 
   it('an annual budget reads the YEAR’s share and leaves a December row out of «spent»', () => {
-    const [alert] = evaluateBudgetAlerts([tech], undefined, expenses, [50, 75, 90, 100], SEPT_14, categories);
+    const [alert] = evaluateBudgetAlerts([tech], undefined, expenses, [50, 75, 90, 100], SEPT_14);
     expect(alert.period).toBe('annual');
     expect(alert.spent).toBe(643); // the 900 of December is in the calendar, not spent
     expect(alert.threshold).toBe(50);

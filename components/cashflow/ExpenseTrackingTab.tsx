@@ -144,7 +144,6 @@ import { type Period } from '@/lib/utils/period';
 import { MultiSelect, type MultiSelectGroup } from '@/components/ui/multi-select';
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { cn } from '@/lib/utils';
-import { projectMonthEnd } from '@/lib/utils/spendingProjection';
 import { resolveTrackingBudget, selectNoCeilingStrip, selectTrackingBudgetStrip } from '@/lib/utils/trackingBudget';
 import {
   TRACKING_REST_ID,
@@ -162,7 +161,6 @@ import {
   FEED_PAGE_SIZE,
   growFeedWindow,
   selectTracciamentoStrip,
-  splitSpendingAtDate,
   summarizeMovements,
   summarizePeriodCashflow,
   summarizeScheduled,
@@ -999,14 +997,8 @@ export function ExpenseTrackingTab({
     [flowsView, period, now, totals, savingsHistory, hasCalendar],
   );
 
-  // Where spending lands at the current pace — only while the month is still running (the strip's «Fine mese» cell).
+  // «giorno 14 di 30» beside the running month's tiles.
   const calendar = resolvePeriodCalendar(period, now);
-  const projected = useMemo((): number | null => {
-    if (!calendar) return null;
-    // A row dated after today (an instalment, a recurring entry) is neither spent yet nor to
-    // be scaled by the days left: it is added as it is.
-    return projectMonthEnd(splitSpendingAtDate(expenses, now), calendar.dayOfMonth, calendar.daysInMonth);
-  }, [calendar, expenses, now]);
 
   // D-CF40: «2026» or «da inizio anno» of the running year show the year's budgets; a closed year and a range do not.
   const currentYear = (period.kind === 'year' || period.kind === 'ytd') && period.year === getItalyMonthYear(now).year ? period.year : null;
@@ -1194,18 +1186,18 @@ export function ExpenseTrackingTab({
   // mobile): the PERIOD's totals, so the scope line under it says how much of them is still in the
   // calendar (The Binding-Clause Rule, at every width). The cells open the two category rows and the
   // savings history.
-  // With the ceiling leading the verdict the strip is the budget's (Restano · Al giorno · Fine mese) and the
+  // With the ceiling leading the verdict the strip is the budget's (Restano · Al giorno · In calendario) and the
   // scope line goes: its calendar clause is in the sentence. The trio then stays whole in THE tile, which
   // lifts nothing; CF7 moves it.
   const strip =
     ceilingState.kind === 'budget'
       ? selectTrackingBudgetStrip(ceilingState.reading)
       : ceilingState.kind === 'no-ceiling'
-        ? selectNoCeilingStrip({ totals, projected })
+        ? selectNoCeilingStrip({ totals })
         : selectTracciamentoStrip({ totals });
   const scope = ceilingState.kind === 'budget' ? null : describeTrackingScope(period, now, scheduled);
   const liftedFigures = liftedBlocks(strip, TRACKING_SECTION_IDS.periodo).filter(isCashflowPeriodoLiftedBlock);
-  // THE tile is no row: a strip cell that names it (Fine mese → Andamento; Risparmio → Entrate, spese e risparmio
+  // THE tile is no row: a strip cell that names it (Risparmio → Entrate, spese e risparmio
   // when no month leads) scrolls to it and lands on its first control, every other cell opens its row (CF10).
   const leadId = andamentoLeads ? TRACKING_SECTION_IDS.andamento : TRACKING_SECTION_IDS.periodo;
   const stripEyebrows = { ...sections.eyebrows, [leadId]: andamentoLeads ? 'Andamento del mese' : 'Entrate, spese e risparmio' };

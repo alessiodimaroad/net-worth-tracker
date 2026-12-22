@@ -342,7 +342,7 @@ test('«Entrate, spese e risparmio» (CF7): twelve columns, two views remembered
   await expect(page.getByRole('region', { name: 'Risparmio nel tempo' })).toHaveCount(0);
   await expect(tile.getByRole('button', { name: /^Apri / })).toHaveCount(12);
   await expect(tile).toContainText(/Ultimi 12 mesi · /);
-  // «Spese a fine mese» and «per ogni euro speso ne entrano…» left the tile (the estimate lives in the verdict and the strip).
+  // «Spese a fine mese» and «per ogni euro speso ne entrano…» left the tile, and the estimate the whole app (D-CF41).
   await expect(tile).not.toContainText('Spese a fine mese');
   await expect(tile).not.toContainText('per ogni euro speso');
 

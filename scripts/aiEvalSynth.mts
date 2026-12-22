@@ -309,7 +309,7 @@ function build(s: Scenario) {
     hallOfFameRank: s.hof ? { ...s.hof, scope: s.periodType === 'yearly' ? 'year' : 'month' } : undefined,
     budgetAlerts: (s.alerts ?? []).map((a) => ({
       key: a.label, label: a.label, level: a.level, period: 'monthly', calendarPct: 100, aheadOfCalendar: true, threshold: a.threshold,
-      spent: a.spent, budgetAmount: a.budget, usedRatio: a.spent / a.budget, forecastedOverrun: a.forecast, thresholdCrossed: true, crossedOn: null,
+      spent: a.spent, budgetAmount: a.budget, usedRatio: a.spent / a.budget, crossedOn: null,
     })),
     expenseSplit: s.split ? splitSummary(s.split) : undefined,
     periodSales,

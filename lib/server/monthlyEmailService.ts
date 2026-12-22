@@ -809,10 +809,8 @@ function formatBudgetAlertsForPrompt(emailData: MonthlyEmailData): string[] {
   const lines = ['--- AVVISI BUDGET DEL MESE ---'];
   for (const alert of alerts) {
     const state = alert.level === 'exceeded' ? 'budget superato' : `soglia ${alert.threshold}% superata`;
-    const forecast =
-      alert.forecastedOverrun && alert.level !== 'exceeded' ? ' · sforamento previsto a fine mese' : '';
     lines.push(
-      `- ${alert.label}: ${formatEur(alert.spent)} su ${formatEur(alert.budgetAmount)} (${Math.round(alert.usedRatio * 100)}%) — ${state}${forecast}`
+      `- ${alert.label}: ${formatEur(alert.spent)} su ${formatEur(alert.budgetAmount)} (${Math.round(alert.usedRatio * 100)}%) — ${state}`
     );
   }
   lines.push('');
@@ -1305,8 +1303,7 @@ function aggregateDividends(
  * as the in-app banner (evaluateBudgetAlerts), so the email and the UI never
  * disagree. Returns an empty array when alerts are disabled or no budgets exist.
  *
- * `now` is pinned to the period-end day so the forecast collapses to actuals for
- * the completed month (daysElapsed === daysInMonth → no extrapolation).
+ * `now` is pinned to the period-end day, so every row of the completed month is booked.
  */
 async function buildBudgetAlertsForMonth(
   userId: string,
@@ -1956,10 +1953,9 @@ function buildBudgetTile(data: MonthlyEmailData): string {
   const reading = describeBudgetAlertsTile(alerts.map((alert) => ({ label: alert.label, level: alert.level })));
 
   const rows = alerts.map((alert) => {
-    const forecast = alert.forecastedOverrun && alert.level !== 'exceeded' ? ' · sforamento previsto a fine mese' : '';
     return {
       label: alert.label,
-      caption: `${formatEur(alert.spent)} / ${formatEur(alert.budgetAmount)} · ${formatPercentageIt(alert.usedRatio * 100, 0)}${forecast}`,
+      caption: `${formatEur(alert.spent)} / ${formatEur(alert.budgetAmount)} · ${formatPercentageIt(alert.usedRatio * 100, 0)}`,
       level: alert.level,
     };
   });

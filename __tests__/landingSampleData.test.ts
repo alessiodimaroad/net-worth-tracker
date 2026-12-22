@@ -1,10 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { projectMonthEndSpending } from '@/lib/utils/spendingProjection';
 import {
   SAMPLE_ASSET_CLASSES,
   SAMPLE_COVERAGE_RATIO,
-  SAMPLE_DAYS_IN_MONTH,
-  SAMPLE_DAY_OF_MONTH,
   SAMPLE_EXPENSE_STATS,
   SAMPLE_GOALS,
   SAMPLE_MARKET_MOVERS,
@@ -81,18 +78,6 @@ describe('landing sample profile', () => {
       9,
     );
     expect(SAMPLE_EXPENSE_STATS.delta.expenses).toBeLessThan(0);
-  });
-
-  // The tile paints "Al ritmo attuale" with the positive token only when the projection lands
-  // under last month. The sample must earn that colour at the app's own projection rule.
-  it('projects a month-end below the previous month at the sample day', () => {
-    const projected = projectMonthEndSpending(
-      SAMPLE_EXPENSE_STATS.currentMonth.expenses,
-      SAMPLE_DAY_OF_MONTH,
-      SAMPLE_DAYS_IN_MONTH,
-    );
-    expect(projected).not.toBeNull();
-    expect(projected!).toBeLessThan(SAMPLE_EXPENSE_STATS.previousMonth.expenses);
   });
 
   it('derives every goal progress from its own two figures', () => {

@@ -204,14 +204,13 @@ test.describe('Cashflow › Tracciamento, composed for a phone', () => {
     await expect(picker).toBeVisible();
     expect((await picker.boundingBox())!.height).toBeGreaterThanOrEqual(TOUCH_FLOOR);
 
-    // The strip, with no monthly ceiling set (CF4, § 5.4): Spese · Entrate · the month-end estimate.
+    // The strip, with no monthly ceiling set (CF4, § 5.4): Spese · Entrate.
     const cells = strip(page, 'Tracciamento').getByRole('button');
-    await expect(cells).toHaveCount(3);
+    await expect(cells).toHaveCount(2);
     await expect(cells.nth(0)).toContainText(/Spese\s*1\.120(,00)?\s?€/);
     await expect(cells.nth(1)).toContainText(/Entrate\s*2\.500(,00)?\s?€/);
-    await expect(cells.nth(2)).toContainText(/Fine mese\s*~/);
     await expect(cells.nth(0)).toHaveAccessibleName(/, apre Spese e budget per categoria$/);
-    for (let i = 0; i < 3; i++) expect((await cells.nth(i).boundingBox())!.height, `cell ${i}`).toBeGreaterThanOrEqual(TOUCH_FLOOR);
+    for (let i = 0; i < 2; i++) expect((await cells.nth(i).boundingBox())!.height, `cell ${i}`).toBeGreaterThanOrEqual(TOUCH_FLOOR);
 
     // THE tile is «Andamento del mese» (CF10, D-CF17): open, never a row, its pill and its plot drawn.
     const andamento = page.getByRole('region', { name: 'Andamento del mese' });
@@ -225,7 +224,7 @@ test.describe('Cashflow › Tracciamento, composed for a phone', () => {
     expect(pillTop).toBeGreaterThan(600);
     const bottomOf = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!.y + (await locator.boundingBox())!.height;
     expect(await bottomOf(page.locator('main h1').filter({ visible: true }).first()), 'title').toBeLessThanOrEqual(pillTop);
-    for (let i = 0; i < 3; i++) expect(await bottomOf(cells.nth(i)), `cell ${i}`).toBeLessThanOrEqual(pillTop);
+    for (let i = 0; i < 2; i++) expect(await bottomOf(cells.nth(i)), `cell ${i}`).toBeLessThanOrEqual(pillTop);
 
     // Then «Il resto della pagina» and the four rows in the sketch's order, closed, each with its answer.
     await expect(page.getByRole('heading', { level: 2, name: 'Il resto della pagina' })).toBeVisible();

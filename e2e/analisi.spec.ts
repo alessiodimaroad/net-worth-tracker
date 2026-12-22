@@ -310,7 +310,7 @@ test.describe('Flusso by 50/30/20 role', () => {
     // unclassified; Risparmi is the 1220 surplus (no row classified as a saving, so no «di cui»
     // clause). Shares of the 2000 that came in, in the order the Sankey draws the roles.
     await expect(flusso).toContainText(
-      /Delle entrate \(2000[\s\u00a0]*€\): necessità 15%, desideri 4%, da classificare 20%, risparmi 61%\. Il riferimento è 50\/30\/20\./
+      /Delle entrate \(2\.000[\s\u00a0]*€\): necessità 15%, desideri 4%, da classificare 20%, risparmi 61%\. Il riferimento è 50\/30\/20\./
     );
 
     const chart = flusso.getByRole('img');

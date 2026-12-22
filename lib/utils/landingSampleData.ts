@@ -14,13 +14,11 @@
  *      from the previous December — the same two windows the payload measures;
  *   3. the market digest is never larger than the monthly variation (what is left is the
  *      month's contributions, which is what a digest labelled "Mercato" must leave room for);
- *   4. income − expenses = net, in both months, and the expense delta is their real change;
- *   5. the month-end projection at the sample's day lands BELOW the previous month, so the
- *      figure the tile paints with the positive token deserves it.
+ *   4. income − expenses = net, in both months, and the expense delta is their real change.
  *
  * The month is FIXED (agosto 2026) rather than derived from today. A profile whose month
- * followed the clock would need its expenses to follow the day too, and a projection computed
- * on the 3rd of a month is nonsense; a snapshot that is honestly labelled ages better than a
+ * followed the clock would need its expenses to follow the day too, and a month told on
+ * its 3rd day is empty; a snapshot that is honestly labelled ages better than a
  * half-simulated "now" (PRODUCT.md → «Wrong beats missing»).
  */
 

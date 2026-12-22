@@ -305,8 +305,6 @@ const BUDGET_ALERT: BudgetAlert = {
   spent: 620,
   budgetAmount: 500,
   usedRatio: 1.24,
-  forecastedOverrun: true,
-  thresholdCrossed: true,
   crossedOn: null,
 };
 
@@ -442,8 +440,7 @@ describe('buildEmailAiPrompt', () => {
   });
 
   it('includes the budget alerts for a monthly email', () => {
-    // A warning row alongside the exceeded one: the projection note belongs to the former
-    // only — on an already-exceeded budget "sforamento previsto" says nothing.
+    // A warning row alongside the exceeded one: each says the threshold it crossed, never a forecast.
     const warning: BudgetAlert = {
       key: 'cat-casa',
       label: 'Casa',
@@ -455,8 +452,6 @@ describe('buildEmailAiPrompt', () => {
       spent: 460,
       budgetAmount: 500,
       usedRatio: 0.92,
-      forecastedOverrun: true,
-      thresholdCrossed: true,
       crossedOn: null,
     };
     const { userContent } = buildEmailAiPrompt(
@@ -471,7 +466,8 @@ describe('buildEmailAiPrompt', () => {
     expect(userContent).toContain('Cibo');
     expect(userContent).toContain('124%');
     expect(userContent).toContain('budget superato');
-    expect(userContent).toContain('sforamento previsto');
+    expect(userContent).toContain('soglia 90% superata');
+    expect(userContent).not.toContain('sforamento previsto');
   });
 
   it('omits the budget alerts on a non-monthly period even if some are attached', () => {

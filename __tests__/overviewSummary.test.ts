@@ -39,7 +39,6 @@ import {
   buildOverviewVerdict,
   liquidityShare,
   narrativeToText,
-  projectCashflowMonthEnd,
   resolveLivedCashflow,
   type OverviewVerdictInput,
 } from '@/lib/utils/overviewNarrative';
@@ -251,7 +250,7 @@ describe('describeOverviewAsides', () => {
     const asides = describeOverviewAsides(makeOverview());
     expect(asides).toEqual({
       [OVERVIEW_SECTION_IDS.sintesi]: 'cosa è liquidabile',
-      [OVERVIEW_SECTION_IDS.cashflow]: 'entrate, spese e fine mese',
+      [OVERVIEW_SECTION_IDS.cashflow]: 'entrate, spese e risparmio',
       [OVERVIEW_SECTION_IDS.composizione]: 'per asset class',
       [OVERVIEW_SECTION_IDS.costi]: 'stima annua',
       [OVERVIEW_SECTION_IDS.obiettivo]: 'in corso',
@@ -297,17 +296,15 @@ describe('the Cashflow tile\'s ratios (the whole month)', () => {
 });
 
 describe('describeOverviewClosedAnswers (the landscape index)', () => {
-  /** Day 15 of 30: the Cashflow projection is (2000 − 350) / 15 × 30 + 350 = 3.650 €. */
-  const CALENDAR = { dayOfMonth: 15, daysInMonth: 30 };
   const text = (answer: Narrative | null) => (answer === null ? null : plain(narrativeToText(answer)).trim());
   /** The fixture with a top asset whose weight is not Composizione's first share. */
   const overview = () => makeOverview({ topAssets: [{ id: 'a', name: 'VWCE', assetType: 'etf', assetClass: 'equity', totalValue: 76000, portfolioPercent: 40, returnPercent: 12 }] });
 
   it('answers every row with words and at most one figure, as the tile prints it', () => {
-    const answers = describeOverviewClosedAnswers(overview(), CALENDAR);
+    const answers = describeOverviewClosedAnswers(overview());
     expect(Object.fromEntries(Object.entries(answers).map(([id, answer]) => [id, text(answer)]))).toEqual({
       [OVERVIEW_SECTION_IDS.sintesi]: 'liquidabile 78,9%',
-      [OVERVIEW_SECTION_IDS.cashflow]: 'a fine mese ~3.650 €',
+      [OVERVIEW_SECTION_IDS.cashflow]: 'spesi 1.650 € finora',
       [OVERVIEW_SECTION_IDS.composizione]: 'Azioni 68,4%',
       [OVERVIEW_SECTION_IDS.costi]: 'costo annuo 680 €',
       [OVERVIEW_SECTION_IDS.obiettivo]: 'Casa 40%',
@@ -342,13 +339,13 @@ describe('describeOverviewClosedAnswers (the landscape index)', () => {
         reassign: [],
       },
     });
-    expect(text(describeOverviewClosedAnswers(withOwners, CALENDAR)[OVERVIEW_SECTION_IDS.intestatari])).toBe('Marco 53%');
+    expect(text(describeOverviewClosedAnswers(withOwners)[OVERVIEW_SECTION_IDS.intestatari])).toBe('Marco 53%');
   });
 
   it('never repeats a figure the strip prints (The Lifted-Figure Rule)', () => {
     const o = overview();
     const stripTexts = selectOverviewStrip(o).filter((cell) => cell.value !== null).map(cellText);
-    for (const answer of Object.values(describeOverviewClosedAnswers(o, CALENDAR))) {
+    for (const answer of Object.values(describeOverviewClosedAnswers(o))) {
       const figure = answer?.find((segment) => segment.mono);
       if (figure) expect(stripTexts).not.toContain(plain(figure.text));
     }
@@ -356,10 +353,10 @@ describe('describeOverviewClosedAnswers (the landscape index)', () => {
 
   it('keeps «Asset principali» on its scope when its weight prints Composizione\'s figure', () => {
     // The default fixture: VWCE is the only equity, 68,4% in both rows.
-    expect(describeOverviewClosedAnswers(makeOverview(), CALENDAR)[OVERVIEW_SECTION_IDS.asset]).toBeNull();
+    expect(describeOverviewClosedAnswers(makeOverview())[OVERVIEW_SECTION_IDS.asset]).toBeNull();
     // 68,44 and 68,4 print the same: the rule is on the printed text, not the value.
     const near = makeOverview({ topAssets: [{ id: 'a', name: 'VWCE', assetType: 'etf', assetClass: 'equity', totalValue: 130000, portfolioPercent: 68.44, returnPercent: 12 }] });
-    expect(describeOverviewClosedAnswers(near, CALENDAR)[OVERVIEW_SECTION_IDS.asset]).toBeNull();
+    expect(describeOverviewClosedAnswers(near)[OVERVIEW_SECTION_IDS.asset]).toBeNull();
   });
 
   it('is null where the tile has nothing to show', () => {
@@ -372,15 +369,12 @@ describe('describeOverviewClosedAnswers (the landscape index)', () => {
         topAssets: [],
         goalProgressList: [],
       }),
-      CALENDAR,
     );
     for (const id of ROW_IDS) expect(empty[id]).toBeNull();
-    // A calendar not yet started: the tile shows no projection, the row no answer.
-    expect(describeOverviewClosedAnswers(makeOverview(), { dayOfMonth: 0, daysInMonth: 30 })[OVERVIEW_SECTION_IDS.cashflow]).toBeNull();
     // A first class at zero, and stats with no rows of one kind.
     const zero = makeOverview({ charts: { assetClassData: [{ name: 'Azioni', value: 0, percentage: 0, color: '#000', assetClass: 'equity' }], assetData: [], liquidityData: [] } });
-    expect(describeOverviewClosedAnswers(zero, CALENDAR)[OVERVIEW_SECTION_IDS.composizione]).toBeNull();
-    const noIncome = describeOverviewClosedAnswers(makeOverview({ expenseStats: { ...STATS, topIncomeCategories: [] } }), CALENDAR);
+    expect(describeOverviewClosedAnswers(zero)[OVERVIEW_SECTION_IDS.composizione]).toBeNull();
+    const noIncome = describeOverviewClosedAnswers(makeOverview({ expenseStats: { ...STATS, topIncomeCategories: [] } }));
     expect(noIncome[OVERVIEW_SECTION_IDS.entrate]).toBeNull();
   });
 
@@ -390,7 +384,7 @@ describe('describeOverviewClosedAnswers (the landscape index)', () => {
       { category: 'Casa', categoryKey: 'casa', expenseType: 'fixed' as const, amount: 100, percentage: 100 - first },
     ];
     const answer = (first: number) =>
-      text(describeOverviewClosedAnswers(makeOverview({ expenseStats: { ...STATS, topExpenseCategories: rows(first) } }), CALENDAR)[OVERVIEW_SECTION_IDS.spese]);
+      text(describeOverviewClosedAnswers(makeOverview({ expenseStats: { ...STATS, topExpenseCategories: rows(first) } }))[OVERVIEW_SECTION_IDS.spese]);
     expect(answer(28.6)).toBe('Auto 29%');
     expect(answer(99.6)).toBe('quasi tutto in Auto');
     const income = (first: number) =>
@@ -405,7 +399,6 @@ describe('describeOverviewClosedAnswers (the landscape index)', () => {
               ],
             },
           }),
-          CALENDAR,
         )[OVERVIEW_SECTION_IDS.entrate],
       );
     expect(income(80)).toBe('Stipendio 80%');
@@ -414,12 +407,12 @@ describe('describeOverviewClosedAnswers (the landscape index)', () => {
 
   it('prints a negative liquid share with the typographic minus', () => {
     const debts = makeOverview({ metrics: { ...makeOverview().metrics, cashNetWorth: -30000, liquidInvestmentsNetWorth: 10000 } });
-    expect(text(describeOverviewClosedAnswers(debts, CALENDAR)[OVERVIEW_SECTION_IDS.sintesi])).toBe('liquidabile −10,5%');
+    expect(text(describeOverviewClosedAnswers(debts)[OVERVIEW_SECTION_IDS.sintesi])).toBe('liquidabile −10,5%');
   });
 
-  it('reads the projection and the annual cost from the tiles\' own functions', () => {
-    expect(projectCashflowMonthEnd(STATS.currentMonth, 15, 30)).toBe(3650);
-    expect(projectCashflowMonthEnd(STATS.currentMonth, 0, 30)).toBeNull();
+  it('leaves the rows still in the calendar out of «spesi», and reads the annual cost from the tile\'s own function', () => {
+    // The fixture's month: 2.000 € in all, 350 € of them dated ahead → 1.650 € spent so far.
+    expect(STATS.currentMonth).toMatchObject({ expenses: 2000, expensesScheduled: 350 });
     expect(annualPortfolioCostTotal({ annualPortfolioCost: 300, annualStampDuty: 380 })).toBe(680);
     expect(liquidityShare(20000, 130000, 0)).toBeNull();
   });

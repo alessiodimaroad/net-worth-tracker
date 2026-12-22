@@ -7,7 +7,7 @@ import { adminDb } from '@/lib/firebase/admin';
 import type { ServerTimingRecorder } from '@/lib/server/serverTiming';
 import { Asset, AssetAllocationSettings, MonthlySnapshot } from '@/types/assets';
 import { Expense, EXPENSE_TYPE_LABELS } from '@/types/expenses';
-import { splitSpendingAtDate, summarizeScheduled } from '@/lib/utils/tracciamentoSummary';
+import { summarizeScheduled } from '@/lib/utils/tracciamentoSummary';
 import { getCategoryKey, getCategoryName, resolveDisplayLabels } from '@/lib/utils/expenseGrouping';
 import { GoalBasedInvestingData } from '@/types/goals';
 import { getGoalDataAdmin } from '@/lib/server/goalData';
@@ -280,16 +280,14 @@ function buildExpenseStats(
   const previous = summarizeExpenses(previousExpenses);
 
   // Expose only the plain totals on currentMonth/previousMonth (no Maps on the wire). The
-  // scheduled share lets the Panoramica project the month the way Tracciamento does.
-  const spendingSplit = splitSpendingAtDate(currentExpenses, now);
+  // scheduled shares let the Panoramica declare what is still in the calendar, as Tracciamento does.
+  const scheduled = summarizeScheduled(currentExpenses, now);
   const currentMonth = {
     income: current.income,
     expenses: current.expenses,
     net: current.net,
-    expensesScheduled: spendingSplit.scheduled,
-    // What lands once (fixed, debt, «Fuori dal budget») inside the booked part: not paced (CF1).
-    expensesOnceToDate: spendingSplit.fixedToDate,
-    incomeScheduled: summarizeScheduled(currentExpenses, now).income,
+    expensesScheduled: scheduled.expenses,
+    incomeScheduled: scheduled.income,
   };
   const previousMonth = { income: previous.income, expenses: previous.expenses, net: previous.net };
 

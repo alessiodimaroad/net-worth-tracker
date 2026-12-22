@@ -350,8 +350,8 @@ describe('describeExpenseIntent', () => {
     expect(text).toContain('non entra in spese, entrate né budget');
   });
 
-  it('says an instalment is not projected, because it falls on a fixed day', () => {
-    expect(plain(describeExpenseIntent('debt'))).toContain('non viene proiettata a fine mese');
+  it('says where an instalment counts', () => {
+    expect(plain(describeExpenseIntent('debt'))).toBe('Una rata entra nelle spese del mese e nei budget per tipo.');
   });
 
   it('gives income its own consequence', () => {

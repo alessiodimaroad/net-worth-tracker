@@ -355,8 +355,6 @@ export function EntityDossier({ allExpenses, scope, color, period, periodLabel, 
   // The pace is measured on the months lived, and its chip says how many when the period
   // spans more (a running year): «sui primi 9 mesi», never a twelve-month total over nine.
   const paceCaption = runRate.livedMonths !== null && runRate.livedMonths > 0 && runRate.livedMonths < 12 ? `sui primi ${runRate.livedMonths} mesi` : undefined;
-  // A projection that only restates the calendar total says nothing the hero has not.
-  const showProjection = runRate.currentYearProjection !== null && Math.round(runRate.currentYearProjection) !== Math.round(runRate.periodTotal);
 
   // Hero: the period-scoped total (the ONLY period-scoped figure with the share)
   const hero = (
@@ -397,9 +395,6 @@ export function EntityDossier({ allExpenses, scope, color, period, periodLabel, 
         value={runRate.trailing12MonthlyAverage}
         caption={runRate.observedMonths < 12 ? `ultimi ${runRate.observedMonths} mesi` : undefined}
       />
-      {showProjection && runRate.currentYearProjection !== null && (
-        <DossierChip label={`Proiezione ${now.year}`} value={runRate.currentYearProjection} caption="al ritmo attuale, calendario incluso" />
-      )}
     </div>
   );
 

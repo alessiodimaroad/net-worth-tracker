@@ -1,6 +1,6 @@
 // Budget Utility Functions
 //
-// Pure functions for computing budget actuals, comparisons, forecasts, categories at risk
+// Pure functions for computing budget actuals, comparisons, crossing days
 // and alerts from the allExpenses array. No Firestore dependency — fully testable
 // with Vitest, and reused both client-side (Tracciamento) and server-side (email).
 //
@@ -13,14 +13,11 @@ import {
   BudgetAlert,
   BudgetComparison,
   BudgetItem,
-  BudgetPace,
   BudgetPeriod,
   DEFAULT_ALERT_THRESHOLDS,
-  SpendingForecast,
   SpendingSplit,
 } from '@/types/budget';
 import { getItalyDate, getItalyDateIso, getItalyMonth, getItalyMonthYear, getItalyYear, toDate } from './dateHelpers';
-import { FIXED_EXPENSE_TYPES, projectMonthEnd } from './spendingProjection';
 
 // Stable key for the overall (whole-portfolio) spending budget.
 export const OVERALL_BUDGET_KEY = '__overall__';
@@ -154,9 +151,7 @@ export function getMonthActualForItem(
 
 /**
  * The month's total spending split at `now`: booked up to today versus dated after it
- * (instalments, recurring rows of the rest of the month). The projection extrapolates only
- * the former and adds the latter as it is — the rule Tracciamento and the Panoramica apply
- * (`splitSpendingAtDate`), so the three surfaces print ONE month-end figure.
+ * (instalments, recurring rows of the rest of the month) — declared, never spent.
  */
 export function splitMonthlyTotalExpenses(
   expenses: Expense[],
@@ -164,7 +159,6 @@ export function splitMonthlyTotalExpenses(
   month: number,
   now: Date
 ): SpendingSplit {
-  let fixedToDate = 0;
   let spentToDate = 0;
   let scheduled = 0;
   const todayIso = getItalyDateIso(now);
@@ -175,12 +169,9 @@ export function splitMonthlyTotalExpenses(
     const { month: expMonth, year: expYear } = getItalyMonthYear(date);
     if (expYear !== year || expMonth !== month) continue;
     if (getItalyDateIso(date) > todayIso) scheduled += Math.abs(expense.amount);
-    else {
-      spentToDate += Math.abs(expense.amount);
-      if (FIXED_EXPENSE_TYPES.has(expense.type)) fixedToDate += Math.abs(expense.amount);
-    }
+    else spentToDate += Math.abs(expense.amount);
   }
-  return { fixedToDate, spentToDate, scheduled };
+  return { spentToDate, scheduled };
 }
 
 /**
@@ -436,11 +427,7 @@ export function validateBudgetAllocation(
   };
 }
 
-// ==================== Spending Forecast ====================
-
-// Below this many elapsed days the linear projection is too noisy to flag a
-// budget as "at risk" / forecast-overrun (one early purchase dominates).
-export const MIN_FORECAST_DAYS = 4;
+// ==================== The month's calendar ====================
 
 /** Number of days in the calendar month of `date` (Italy timezone). */
 function daysInMonthFor(date: Date): number {
@@ -457,15 +444,13 @@ export interface BudgetCalendar {
   dayOfMonth: number;
   daysInMonth: number;
   daysLeft: number;
-  /** False in the first days of the month, when a pace is not yet a pace. */
-  canForecast: boolean;
 }
 
 /** The month's calendar as the budget layer reads it: day, length, days left. */
 export function resolveBudgetCalendar(now: Date): BudgetCalendar {
   const daysInMonth = daysInMonthFor(now);
   const dayOfMonth = dayOfMonthFor(now);
-  return { dayOfMonth, daysInMonth, daysLeft: Math.max(0, daysInMonth - dayOfMonth), canForecast: dayOfMonth >= MIN_FORECAST_DAYS };
+  return { dayOfMonth, daysInMonth, daysLeft: Math.max(0, daysInMonth - dayOfMonth) };
 }
 
 export function daysInYear(year: number): number {
@@ -481,64 +466,6 @@ export function dayOfYear(date: Date): number {
 export function yearElapsedPctAt(now: Date): number {
   const italy = getItalyDate(now);
   return (dayOfYear(italy) / daysInYear(italy.getFullYear())) * 100;
-}
-
-const FIXED_TYPES = FIXED_EXPENSE_TYPES;
-
-/** The category fields the pace rule needs — the server can pass a slimmer record. */
-export type CategoryTypeRef = Pick<ExpenseCategory, 'id' | 'type'>;
-
-/**
- * How a budget item is projected. A type-scope item declares its own type; a category or
- * subcategory item takes the live category's. A category the list no longer holds (an
- * orphan about to be reconciled away, or a server call without categories) is treated as
- * variable — the conservative reading, it can only over-project.
- */
-export function resolveItemPace(item: BudgetItem, categories: ReadonlyArray<CategoryTypeRef>): BudgetPace {
-  const type = item.scope === 'type' ? item.expenseType : categories.find((c) => c.id === item.categoryId)?.type;
-  return type && FIXED_TYPES.has(type) ? 'fixed' : 'variable';
-}
-
-/**
- * Projects the month-end total of a budget scope from what is booked in the month, split
- * at today. Pure numeric core: callers compute the split for the scope
- * (splitMonthActualForItem / splitMonthlyTotalExpenses). `now` drives days elapsed and
- * days in month, both in Italy timezone.
- *
- * 'variable' → the app's one projection rule: the pace on spentToDate plus the scheduled
- * rows as they are. 'fixed' → no pace: the figure is what is booked, nothing more.
- */
-export function buildSpendingForecast(
-  split: SpendingSplit,
-  budgetAmount: number,
-  now: Date = new Date(),
-  pace: BudgetPace = 'variable'
-): SpendingForecast {
-  const { dayOfMonth: daysElapsed, daysInMonth, daysLeft } = resolveBudgetCalendar(now);
-  const spentSoFar = split.spentToDate + split.scheduled;
-
-  const projectedTotal =
-    pace === 'fixed'
-      ? spentSoFar
-      : (projectMonthEnd(split, daysElapsed, daysInMonth) ?? spentSoFar);
-  const remainingBudget = budgetAmount - projectedTotal;
-  const estimatedOverspend = Math.max(0, projectedTotal - budgetAmount);
-
-  const budgetLeftNow = Math.max(0, budgetAmount - spentSoFar);
-  const dailyAllowance = daysLeft > 0 ? budgetLeftNow / daysLeft : 0;
-
-  return {
-    spentSoFar,
-    spentToDate: split.spentToDate,
-    scheduled: split.scheduled,
-    budgetAmount,
-    projectedTotal,
-    remainingBudget,
-    estimatedOverspend,
-    dailyAllowance,
-    daysElapsed,
-    daysInMonth,
-  };
 }
 
 // ==================== The day a limit is crossed ====================
@@ -595,30 +522,7 @@ export function findCrossingDay(entries: DatedAmount[], limit: number): number |
   return null;
 }
 
-/**
- * The day the month-end pace crosses `limit`, if it does before the month ends: from tomorrow
- * on, what is booked to date grows by the daily pace, and each scheduled row lands on its own
- * day. Null when the limit holds to the last day (or is already over — that is a fact for
- * findCrossingDay, not a projection), and before MIN_FORECAST_DAYS like every projection.
- */
-export function projectCrossingDay(
-  spentToDate: number,
-  scheduled: DatedAmount[],
-  limit: number,
-  calendar: BudgetCalendar,
-  fixedToDate = 0
-): number | null {
-  if (!calendar.canForecast || limit <= 0 || calendar.dayOfMonth >= calendar.daysInMonth) return null;
-  // The pace is the variable rows' only: the fixed ones are already in `spentToDate` and land once.
-  const pace = (spentToDate - fixedToDate) / calendar.dayOfMonth;
-  for (let day = calendar.dayOfMonth + 1; day <= calendar.daysInMonth; day++) {
-    const landed = scheduled.filter((row) => row.day <= day).reduce((sum, row) => sum + row.amount, 0);
-    if (spentToDate + pace * (day - calendar.dayOfMonth) + landed > limit) return day;
-  }
-  return null;
-}
-
-// ==================== Categories at Risk ====================
+// ==================== Labels ====================
 
 /** Display label for a budget item (denormalized names; no live-category lookup). */
 export function budgetItemLabel(item: BudgetItem): string {
@@ -626,17 +530,6 @@ export function budgetItemLabel(item: BudgetItem): string {
     return `${item.categoryName ?? ''} › ${item.subCategoryName ?? ''}`;
   }
   return item.categoryName ?? item.expenseType ?? '';
-}
-
-/** A monthly expense budget's forecast for the current month, with its pace resolved. */
-export function forecastMonthlyItem(
-  item: BudgetItem,
-  expenses: Expense[],
-  now: Date,
-  categories: ReadonlyArray<CategoryTypeRef>
-): SpendingForecast {
-  const split = splitMonthActualForItem(item, expenses, getItalyYear(now), getItalyMonth(now), now);
-  return buildSpendingForecast(split, item.amount, now, resolveItemPace(item, categories));
 }
 
 // ==================== Budget Alerts ====================
@@ -653,11 +546,7 @@ function highestCrossedThreshold(ratioPct: number, thresholds: number[]): number
  * year-to-date), on what is BOOKED UP TO TODAY: a threshold is a fact, and a row dated
  * after today has not crossed anything yet (until 2026-09-14 the ceiling counted the
  * month's scheduled rows, so a mortgage due on the 27th put the ceiling «at 65%» on the
- * 14th). An alert fires when that spend crosses a configured threshold OR — for monthly
- * budgets only — the end-of-month projection is set to exceed the budget
- * (forecastedOverrun, `thresholdCrossed: false`). Annual budgets are spiky, so no
- * forecast; and the projection follows the item's pace (a fixed category never
- * extrapolates).
+ * 14th). An alert fires when that spend crosses a configured threshold, never on a pace.
  *
  * Every alert carries the share of ITS window elapsed today (`calendarPct`) and whether the
  * used share is ahead of it: the tile paints the warning colour only on the rows that are,
@@ -670,8 +559,7 @@ export function evaluateBudgetAlerts(
   overallMonthlyAmount: number | undefined,
   expenses: Expense[],
   thresholds: number[] = DEFAULT_ALERT_THRESHOLDS,
-  now: Date = new Date(),
-  categories: ReadonlyArray<CategoryTypeRef> = []
+  now: Date = new Date()
 ): BudgetAlert[] {
   const year = getItalyYear(now);
   const month = getItalyMonth(now);
@@ -686,35 +574,28 @@ export function evaluateBudgetAlerts(
     period: BudgetPeriod,
     spent: number,
     budgetAmount: number,
-    forecastedOverrun: boolean,
     crossedOn: number | null,
   ) => {
     if (budgetAmount <= 0) return;
     const usedRatio = spent / budgetAmount;
     const crossed = highestCrossedThreshold(usedRatio * 100, thresholds);
-    if (crossed === null && !forecastedOverrun) return;
+    if (crossed === null) return;
     const calendarPct = period === 'annual' ? yearCalendarPct : monthCalendarPct;
     alerts.push({
       key,
       label,
       level: usedRatio >= 1 ? 'exceeded' : 'warning',
       period,
-      threshold: crossed ?? 100,
-      thresholdCrossed: crossed !== null,
+      threshold: crossed,
       spent,
       budgetAmount,
       usedRatio,
       calendarPct,
       // Judged on the printed figures, like the ceiling's reading: 54% against «anno al 70%».
       aheadOfCalendar: Math.round(usedRatio * 100) > Math.round(calendarPct),
-      forecastedOverrun,
       crossedOn,
     });
   };
-
-  // Forecast-overrun only fires once enough days have passed to trust the pace;
-  // threshold alerts on actual spend fire regardless.
-  const { canForecast } = calendar;
 
   // Per-category expense budgets (skip subcategory to avoid double alerts)
   for (const item of expenseItems) {
@@ -723,22 +604,18 @@ export function evaluateBudgetAlerts(
       item.period === 'annual'
         ? splitYearActualForItem(item, expenses, year, now).spentToDate
         : splitMonthActualForItem(item, expenses, year, month, now).spentToDate;
-    const forecastedOverrun =
-      item.period === 'monthly' && canForecast && forecastMonthlyItem(item, expenses, now, categories).projectedTotal > item.amount;
     // The day the budget went over — monthly budgets only: an annual one crosses on a date of
     // the year, which is a different sentence the alerts do not tell yet.
     const crossedOn = item.period === 'monthly' ? findCrossingDay(collectMonthItemSpending(item, expenses, year, month), item.amount) : null;
-    evaluate(budgetItemKey(item), budgetItemLabel(item), item.period, spent, item.amount, forecastedOverrun, crossedOn);
+    evaluate(budgetItemKey(item), budgetItemLabel(item), item.period, spent, item.amount, crossedOn);
   }
 
   // Overall spending ceiling — measured against ALL month spending, not just
   // the budgeted categories (issue #148: "applies to all expenses combined").
   if (overallMonthlyAmount && overallMonthlyAmount > 0) {
     const split = splitMonthlyTotalExpenses(expenses, year, month, now);
-    const forecast = buildSpendingForecast(split, overallMonthlyAmount, now);
-    const overrun = canForecast && forecast.projectedTotal > overallMonthlyAmount;
     const crossedOn = findCrossingDay(collectMonthSpending(expenses, year, month), overallMonthlyAmount);
-    evaluate(OVERALL_BUDGET_KEY, 'Budget complessivo', 'monthly', split.spentToDate, overallMonthlyAmount, overrun, crossedOn);
+    evaluate(OVERALL_BUDGET_KEY, 'Budget complessivo', 'monthly', split.spentToDate, overallMonthlyAmount, crossedOn);
   }
 
   return alerts.sort((a, b) => b.usedRatio - a.usedRatio);

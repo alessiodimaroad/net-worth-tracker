@@ -669,7 +669,7 @@ const SUNDAY: BudgetEmailVerdictInput = {
   onTrackCount: 7,
   atRiskCount: 2,
   exceededCount: 1,
-  overall: { spent: 2870, limit: 3000, projected: 2965 },
+  overall: { spent: 2870, limit: 3000 },
   dayOfMonth: 30,
   daysInMonth: 31,
 };
@@ -681,8 +681,10 @@ describe('buildBudgetEmailVerdict', () => {
     expect(verdict.tone).toBe('negative');
   });
 
-  it('judges the ceiling on the projection, not on what is spent so far', () => {
-    expect(buildBudgetEmailVerdict({ ...SUNDAY, overall: { spent: 2870, limit: 3000, projected: 3240 } }).headline).toBe(
+  it('judges the ceiling on what is spent, never on a pace', () => {
+    // 2.870 by the 10th still holds under 3.000; 3.240 spent does not.
+    expect(buildBudgetEmailVerdict({ ...SUNDAY, dayOfMonth: 10 }).headline).toBe('Sette budget su nove sono in linea, il tetto del mese regge.');
+    expect(buildBudgetEmailVerdict({ ...SUNDAY, overall: { spent: 3240, limit: 3000 } }).headline).toBe(
       'Sette budget su nove sono in linea, e il tetto del mese non regge.',
     );
   });
@@ -690,8 +692,8 @@ describe('buildBudgetEmailVerdict', () => {
   it('names the month’s position, and never the week', () => {
     const sentence = plain(buildBudgetEmailVerdict(SUNDAY).sentence);
     expect(sentence).toBe(
-      'Al giorno 30 di 31 hai speso 2.870 € del tetto mensile di 3.000 €; ' +
-        'al ritmo attuale la proiezione a fine mese è 2.965 €. Uno è già oltre il limite, uno è vicino.',
+      'Al giorno 30 di 31 hai speso 2.870 € del tetto mensile di 3.000 €. ' +
+        'Uno è già oltre il limite, uno è vicino.',
     );
     expect(sentence).not.toMatch(/settiman/i);
   });

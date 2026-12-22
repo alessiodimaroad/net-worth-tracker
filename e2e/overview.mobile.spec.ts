@@ -71,7 +71,7 @@ test.describe('Panoramica, composed for a phone', () => {
     // The strip: three cells, each a thumb's target, each what the sentence prints.
     const cells = stripOf(page).getByRole('button');
     await expect(cells).toHaveCount(3);
-    await expect(cells.nth(0)).toContainText(/Questo mese\s*\+3000\s?€/);
+    await expect(cells.nth(0)).toContainText(/Questo mese\s*\+3\.000\s?€/);
     await expect(cells.nth(1)).toContainText(/Da inizio anno\s*\+15,00%/);
     await expect(cells.nth(2)).toContainText(/Messo da parte finora\s*59%/);
     // Each cell says what it opens: the rest, THE tile's curve, the Cashflow row (never its own label).

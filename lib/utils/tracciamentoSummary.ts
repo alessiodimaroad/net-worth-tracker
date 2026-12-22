@@ -20,7 +20,6 @@ import { endOfMonthBound, getItalyDate, getItalyDateIso, getItalyMonth, getItaly
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { getCategoryKey, getCategoryName, resolveDisplayLabels } from '@/lib/utils/expenseGrouping';
 import { MONTH_NAMES } from '@/lib/constants/months';
-import { FIXED_EXPENSE_TYPES } from '@/lib/utils/spendingProjection';
 import type { StripFigure } from '@/lib/utils/verdictStrip';
 
 // ─── The phone composition: the ids and the strip (since 2026-10-12) ──────────
@@ -232,33 +231,6 @@ export function summarizeScheduled(expenses: Expense[], now: Date): ScheduledSli
     if (throughMonth === null || month > throughMonth) throughMonth = month;
   }
   return { count, expenses: spending, income, throughMonth };
-}
-
-/**
- * Spending already booked up to `now` versus spending dated after it (instalments and
- * recurring rows of the rest of the month): the projection extrapolates only the former and
- * adds the latter as it is — a row due on the 27th is neither "spent" on the 22nd nor to be
- * scaled by 31/22.
- *
- * The split is by DAY, like `isScheduledRow`: today belongs to what is already booked, because
- * today is one of the days the pace divides by.
- */
-export function splitSpendingAtDate(expenses: Expense[], now: Date): { fixedToDate: number; spentToDate: number; scheduled: number } {
-  let fixedToDate = 0;
-  let spentToDate = 0;
-  let scheduled = 0;
-  const todayIso = getItalyDateIso(now);
-  for (const expense of expenses) {
-    if (!isSpendingRow(expense)) continue;
-    if (isScheduledAfterDay(expense, todayIso)) scheduled += Math.abs(expense.amount);
-    else {
-      spentToDate += Math.abs(expense.amount);
-      // Landing once: fixed and debt rows, and the «Fuori dal budget» ones (purchases made for
-      // someone else — counted once, never scaled by the days left; doc/cashflow-revisione § 5.1).
-      if (FIXED_EXPENSE_TYPES.has(expense.type) || expense.excludeFromBudget === true) fixedToDate += Math.abs(expense.amount);
-    }
-  }
-  return { fixedToDate, spentToDate, scheduled };
 }
 
 /** A year period that is still running — it reaches past today. */
@@ -813,10 +785,7 @@ export interface PeriodCalendar {
   daysInMonth: number;
 }
 
-/**
- * The day and the length of the month, for the month-end spending projection — only when
- * the period IS the current Italian month: a closed month has nothing left to project.
- */
+/** The day and the length of the month («giorno 14 di 30»), only when the period IS the current Italian month. */
 export function resolvePeriodCalendar(period: Period, now: Date): PeriodCalendar | null {
   if (period.kind !== 'month') return null;
   const today = getItalyMonthYear(now);

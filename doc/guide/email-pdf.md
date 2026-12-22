@@ -91,7 +91,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 - **Income targets have their own tile** (`Obiettivi di entrata`): «am I within my budgets?» and «did what I expected arrive?» are two questions, and only the first has a limit to breach. The budget track carries **today's mark on the row's own window** — day of month for a monthly budget, day of year for an annual one — drawn as a split table row, because out of the DOM there is no positioning to overlay it with.
 - **The weekly budget email is a SEPARATE module and nothing in it is weekly**: it is *sent* on Sunday, but its numbers
   are month-to-date and year-to-date. `buildCommentContext` (pure, exported, tested) states the day-of-month, tags the
-  overall as a MENSILE ceiling with an A FINE MESE projection and forbids "fine anno"/"settimana" for monthly budgets.
+  overall as a MENSILE ceiling, forbids any estimate of what will be spent (D-CF41) and forbids "fine anno"/"settimana" for monthly budgets.
   **When you add a figure here or to its prompt, name its window.**
 - Over-budget rows carry `overspendExpenses` (actual overruns only) sourced from `getPeriodExpensesForItem` so they
   reconcile with the row's `spent`. Always run user notes through `escapeHtml`.

@@ -23,8 +23,7 @@
  * THE DATES are relative to the day of the run, so every surface counts the same on any day of
  * the month: the month's rows sit on the 5th, the previous month is whole, the snapshots end last
  * month. Two windows break it, and `mobile:census` refuses to measure in them (owner, 2026-10-10):
- * - from the 1st to the 4th the rows of the 5th are still «in calendario», and the Budget makes
- *   no forecast before day 4 (`MIN_FORECAST_DAYS`, lib/utils/budgetUtils.ts);
+ * - from the 1st to the 4th the rows of the 5th are still «in calendario»;
  * - on the month's last day the row «in calendario» comes due.
  * Every past month's rows sit on the 5th too (`PAST`, 2026-10-15): Tracciamento and the
  * Panoramica compare the running month with the SAME DAYS of the previous one («sui primi 15

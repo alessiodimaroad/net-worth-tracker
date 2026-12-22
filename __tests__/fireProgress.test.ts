@@ -63,6 +63,6 @@ describe('the closed row', () => {
     expect(OVERVIEW_SECTION_IDS.fire).toBe('panoramica-fire');
     const overview = { expenseStats: null, charts: { assetClassData: [] }, metrics: {}, flags: {}, topAssets: [] } as never;
     expect(describeOverviewAsides(overview)[OVERVIEW_SECTION_IDS.fire]).toBe('a che punto sono');
-    expect(describeOverviewClosedAnswers(overview, { dayOfMonth: 10, daysInMonth: 30 })[OVERVIEW_SECTION_IDS.fire]).toBeNull();
+    expect(describeOverviewClosedAnswers(overview)[OVERVIEW_SECTION_IDS.fire]).toBeNull();
   });
 });

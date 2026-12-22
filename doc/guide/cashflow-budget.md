@@ -36,15 +36,15 @@
   target; the control line is `describeBudgetWindowCheck`. A new row's amount is last year's average
   (`getDefaultAmount` over `budgetSuggestionWindow`: WHOLE years from the floor to last year), read from the moment the
   window opens for a new row; a later pick drops an earlier answer.
-- **ONE month-end estimate** (CF1, D-CF4, D-CF23): `projectMonthEnd` in `lib/utils/spendingProjection.ts` — fixed and
-  debt rows booked count once, the variable pace runs on the days left, the scheduled rows are added. The weekly
-  email's per-item forecast keeps `buildSpendingForecast` with `resolveItemPace` (a fixed item never follows the pace;
-  every server caller passes the categories).
-- **The crossing day is a fact of the EXPENSE DATES** (`findCrossingDay`, `projectCrossingDay`): the first Italian day the
-  running total goes past the limit; a scheduled row can put it in the future, a backdated row moves it. The
-  Tracciamento verdict's «Il tetto è superato dal 12» reads it (CF4).
+- **No pace and no month-end estimate** (D-CF41, 2026-12-22, supersedes D-CF4 and D-CF23): `projectMonthEnd`,
+  `buildSpendingForecast`, `resolveItemPace` and `projectCrossingDay` are gone. What is left is
+  `ceiling − booked − scheduled` and that figure over the days left (`summarizeCeiling`, `resolveTrackingBudget`);
+  fixed or variable changes no budget figure. Do not bring a pace back for one surface.
+- **The crossing day is a fact of the EXPENSE DATES** (`findCrossingDay`): the first Italian day the running total
+  goes past the limit; a scheduled row can put it in the future, a backdated row moves it. The Tracciamento verdict's
+  «Il tetto è superato dal 12» reads it (CF4).
 - **Thresholds are facts of what is BOOKED** (`evaluateBudgetAlerts`, the monthly email): `BudgetAlert.spent` is the
-  spend up to today against its own calendar; forecast-only alerts are flagged `thresholdCrossed: false`.
+  spend up to today against its own calendar, and an alert exists only when a threshold is crossed.
 - **«Speso» is the booked part, «in calendario» its own clause** (DESIGN.md → The Scheduled-Is-Not-Spent Rule):
   `CeilingSummary.spent` includes the scheduled rows for ratios and `remaining`, but no sentence prints it as spending.
 - **The ceiling is historicised by the cron** (D-CF25): the `budget-history` phase of `/api/cron/monthly-snapshot`

@@ -14,7 +14,6 @@
  */
 
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
-import { projectMonthEnd } from '@/lib/utils/spendingProjection';
 import { formatPercentage } from '@/lib/services/chartService';
 import { MONTH_NAMES } from '@/lib/constants/months';
 import { atThePercent } from '@/lib/utils/patrimonioNarrative';
@@ -636,29 +635,6 @@ export function describeGoal(currentValue: number, targetAmount: number): Narrat
   const missing = targetAmount - currentValue;
   if (missing <= 0) return [prose('Traguardo raggiunto.')];
   return [prose('Mancano '), figure(cachedFormatCurrencyEUR(missing, true)), prose('.')];
-}
-
-// The projection rule lives in spendingProjection.ts (SDK-free, shared with the budget layer
-// and the emails); re-exported here for the two tiles that read it from this module.
-export { projectMonthEndSpending } from '@/lib/utils/spendingProjection';
-
-/**
- * The Cashflow tile's «Al ritmo attuale»: the pace on what is booked up to today, plus the rows
- * already in the calendar as they are (`projectMonthEnd`). Null on a calendar that
- * has not started. One source for the tile and its closed row's answer (2026-10-16).
- */
-export function projectCashflowMonthEnd(
-  currentMonth: { expenses: number; expensesScheduled?: number; expensesOnceToDate?: number },
-  dayOfMonth: number,
-  daysInMonth: number,
-): number | null {
-  const scheduled = currentMonth.expensesScheduled ?? 0;
-  // A payload from before source version 26 has no `expensesOnceToDate`: 0, the old estimate (never an invented figure).
-  return projectMonthEnd(
-    { fixedToDate: currentMonth.expensesOnceToDate ?? 0, spentToDate: currentMonth.expenses - scheduled, scheduled },
-    dayOfMonth,
-    daysInMonth,
-  );
 }
 
 /** The Costi tile's «Costo annuo»: TER and stamp duty together (one source with the row's answer, 2026-10-16). */
