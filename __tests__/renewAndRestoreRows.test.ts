@@ -12,6 +12,8 @@ import type { Expense } from '@/types/expenses';
 
 let minted = 0;
 const sets: { id: string; data: Record<string, unknown> }[] = [];
+/** The documents `updateDoc` touched. */
+const updates: { id: string; data: Record<string, unknown> }[] = [];
 const stored = new Map<string, Record<string, unknown>>();
 
 vi.mock('@/lib/firebase/config', () => ({ db: {} }));
@@ -31,6 +33,9 @@ vi.mock('firebase/firestore', () => ({
     id: ref.id,
     data: () => stored.get(ref.id),
   }),
+  updateDoc: async (ref: { id: string }, data: Record<string, unknown>) => {
+    updates.push({ id: ref.id, data });
+  },
   getDocs: vi.fn(),
   query: vi.fn(),
   where: vi.fn(),
@@ -40,7 +45,7 @@ vi.mock('firebase/firestore', () => ({
   Timestamp: { now: () => new Date(), fromDate: (date: Date) => date },
 }));
 
-import { renewRecurringSeries, restoreExpenseRows } from '@/lib/services/expenseService';
+import { renewRecurringSeries, restoreExpenseRows, startSeriesFromRow } from '@/lib/services/expenseService';
 
 const day = (iso: string) => new Date(`${iso}T12:00:00`);
 const NOW = day('2026-12-15');
@@ -51,7 +56,7 @@ function palestra(over: Partial<Expense> = {}): Expense {
   return {
     id: 'last',
     userId: 'u1',
-    type: 'fixed',
+    type: 'variable',
     categoryId: 'c1',
     categoryName: 'Sport',
     amount: -45,
@@ -73,6 +78,7 @@ function palestra(over: Partial<Expense> = {}): Expense {
 beforeEach(() => {
   minted = 0;
   sets.length = 0;
+  updates.length = 0;
   stored.clear();
 });
 
@@ -101,7 +107,7 @@ describe('renewRecurringSeries', () => {
   });
 
   it('carries the switch «non chiedere» and the last row\'s fee into every new row', async () => {
-    stored.set('fee-old', { userId: 'u1', type: 'fixed', categoryId: 'c-fee', categoryName: 'Commissioni', amount: -1, currency: 'EUR', date: ts('2027-01-10'), notes: 'Commissione', createdAt: ts('2026-01-02'), updatedAt: ts('2026-01-02'), feeOfTransferId: 'last' });
+    stored.set('fee-old', { userId: 'u1', type: 'variable', categoryId: 'c-fee', categoryName: 'Commissioni', amount: -1, currency: 'EUR', date: ts('2027-01-10'), notes: 'Commissione', createdAt: ts('2026-01-02'), updatedAt: ts('2026-01-02'), feeOfTransferId: 'last' });
     const result = await renewRecurringSeries('u1', palestra({ debitCheckOff: true, transferFeeExpenseId: 'fee-old' }), 3, NOW);
 
     expect(result.count).toBe(3);
@@ -118,6 +124,51 @@ describe('renewRecurringSeries', () => {
     const result = await renewRecurringSeries('u1', palestra({ recurringParentId: undefined }), 12, NOW);
     expect(result.count).toBe(0);
     expect(sets).toHaveLength(0);
+  });
+});
+
+describe('startSeriesFromRow (D-CF42)', () => {
+  const affitto = () =>
+    palestra({
+      id: 'rent',
+      notes: 'Affitto',
+      amount: -800,
+      date: day('2026-10-05'),
+      isRecurring: false,
+      recurringFrequency: 'monthly',
+      recurringDay: 5,
+      recurringParentId: undefined,
+      recurringTerm: undefined,
+    });
+
+  it('writes the rows after the saved one, then marks it: one series of 4, the length on every row', async () => {
+    const result = await startSeriesFromRow('u1', affitto(), 4, day('2026-12-15'));
+
+    expect(result.count).toBe(3);
+    expect(sets.map((s) => s.data.date)).toEqual([new Date(2026, 10, 5), new Date(2026, 11, 5), new Date(2027, 0, 5)]);
+    const seriesId = result.row.recurringParentId;
+    expect(seriesId).toMatch(/^recurring-/);
+    expect(sets.every((s) => s.data.recurringParentId === seriesId && s.data.recurringTerm === 4 && s.data.amount === -800)).toBe(true);
+    expect(updates).toEqual([
+      { id: 'rent', data: expect.objectContaining({ isRecurring: true, recurringParentId: seriesId, recurringTerm: 4, recurringDay: 5, recurringFrequency: 'monthly' }) },
+    ]);
+  });
+
+  it('returns the effects of the rows already past, and leaves the future one waiting', async () => {
+    const result = await startSeriesFromRow('u1', affitto(), 4, day('2026-12-15'));
+    // 5 November and 5 December have happened (−800 each), 5 January has not. The saved row moved its account already.
+    expect(result.appliedEffects).toEqual([
+      { assetId: 'acct-1', delta: -800 },
+      { assetId: 'acct-1', delta: -800 },
+    ]);
+    expect(sets.map((s) => s.data.balancePending)).toEqual([undefined, undefined, true]);
+  });
+
+  it('a series of one only marks the row', async () => {
+    const result = await startSeriesFromRow('u1', affitto(), 1, day('2026-12-15'));
+    expect(result.count).toBe(0);
+    expect(sets).toHaveLength(0);
+    expect(updates).toHaveLength(1);
   });
 });
 

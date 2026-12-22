@@ -15,19 +15,19 @@ describe('movement groups (CF8)', () => {
   it('signs a row by what it does to the money: income adds, a transfer is net-zero, the rest takes away', () => {
     expect(signedMovementAmount({ type: 'income', amount: 3100 })).toBe(3100);
     expect(signedMovementAmount({ type: 'variable', amount: 94.4 })).toBe(-94.4);
-    expect(signedMovementAmount({ type: 'fixed', amount: -50 })).toBe(-50);
+    expect(signedMovementAmount({ type: 'variable', amount: -50 })).toBe(-50);
     expect(signedMovementAmount({ type: 'transfer', amount: 500 })).toBe(0);
   });
 
   it('splits what is dated after today from what happened, by Italian day: a row dated today has happened', () => {
-    const rows = [row('a', 'variable', 10, 9), row('b', 'variable', 10, 10), row('c', 'fixed', 10, 11), row('d', 'income', 10, 27)];
+    const rows = [row('a', 'variable', 10, 9), row('b', 'variable', 10, 10), row('c', 'variable', 10, 11), row('d', 'income', 10, 27)];
     const { upcoming, happened } = splitUpcoming(rows, NOW);
     expect(upcoming.map((r) => r.id)).toEqual(['c', 'd']);
     expect(happened.map((r) => r.id)).toEqual(['a', 'b']);
   });
 
   it('prints the group total as spending and income apart: 30 + 64,40 out, 3.100 in → «−94,40 € · +3.100,00 €»', () => {
-    const rows = [row('a', 'fixed', 30, 12), row('b', 'variable', 64.4, 15), row('c', 'income', 3100, 27), row('d', 'transfer', 500, 20)];
+    const rows = [row('a', 'variable', 30, 12), row('b', 'variable', 64.4, 15), row('c', 'income', 3100, 27), row('d', 'transfer', 500, 20)];
     expect(plain(describeUpcomingTotal(rows))).toBe('−94,40 € · +3.100,00 €');
     expect(plain(describeUpcomingTotal([rows[0]]))).toBe('−30,00 €');
     expect(plain(describeUpcomingTotal([rows[2]]))).toBe('+3.100,00 €');

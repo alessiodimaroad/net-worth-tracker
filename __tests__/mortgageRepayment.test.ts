@@ -119,7 +119,7 @@ describe('planDebtRepayments', () => {
   });
 
   it('should ignore a row that repays no property', () => {
-    const plan = planDebtRepayments([instalment('a', PAST, { debtAssetId: undefined }), instalment('b', PAST, { type: 'fixed' })], new Map([['casa', { debt: 1000 }]]));
+    const plan = planDebtRepayments([instalment('a', PAST, { debtAssetId: undefined }), instalment('b', PAST, { type: 'variable' })], new Map([['casa', { debt: 1000 }]]));
     expect(plan.principals.size).toBe(0);
   });
 });
@@ -165,7 +165,7 @@ describe('planDebtEdit', () => {
   it('should only give back when the row is unlinked, re-typed or moved into the future', () => {
     for (const after of [
       { type: 'debt' as const, amount: -1012, debtAssetId: undefined, date: PAST },
-      { type: 'fixed' as const, amount: -1012, debtAssetId: 'casa', date: PAST },
+      { type: 'variable' as const, amount: -1012, debtAssetId: 'casa', date: PAST },
       { type: 'debt' as const, amount: -1012, debtAssetId: 'casa', date: FUTURE },
     ]) {
       expect(planDebtEdit(applied, after, TODAY)).toEqual({ giveBack: { assetId: 'casa', principal: 412 }, applyNow: false, unchanged: false });
@@ -196,7 +196,7 @@ describe('selectDebtLinkableOccurrences', () => {
       // A pre-2026-09-19 series moved its first row's account at save: flagging it pending would
       // debit the account a second time on the day.
       { id: 'legacy', type: 'debt' as const, date: FUTURE, linkedCashAssetId: 'bnl' },
-      { id: 'fixed', type: 'fixed' as const, date: FUTURE },
+      { id: 'variable', type: 'variable' as const, date: FUTURE },
     ];
     expect(selectDebtLinkableOccurrences(rows, TODAY).map((row) => row.id)).toEqual(['free', 'waiting']);
   });

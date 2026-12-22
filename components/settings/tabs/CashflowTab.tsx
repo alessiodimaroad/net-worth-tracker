@@ -587,7 +587,7 @@ export function CashflowTab({
             <p className="mt-3 text-[13px] text-muted-foreground">Caricamento delle categorie…</p>
           ) : (
             <div className="mt-1">
-              {(['income', 'fixed', 'variable', 'debt'] as ExpenseType[]).map((type) => {
+              {(['income', 'variable', 'debt'] as ExpenseType[]).map((type) => {
                 const categories = getCategoriesByType(type);
                 if (categories.length === 0) return null;
                 return (
@@ -736,7 +736,7 @@ export function CashflowTab({
                   </SelectTrigger>
                   <SelectContent>
                     {/* Any spending type can take the fee: an income or a transfer is not a cost. */}
-                    {(['variable', 'fixed', 'debt'] as ExpenseType[]).map((type) =>
+                    {(['variable', 'debt'] as ExpenseType[]).map((type) =>
                       getCategoriesByType(type).length === 0 ? null : (
                         <SelectGroup key={type}>
                           <SelectLabel>{EXPENSE_TYPE_LABELS[type]}</SelectLabel>

@@ -17,8 +17,8 @@ async function openExpenseForm(page: Page) {
   await page.goto('/dashboard/cashflow');
   await page.getByRole('button', { name: 'Nuova Spesa' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('radio', { name: /^Spesa variabile/ }).click();
-  await expect(dialog.getByText('Nuova voce · Passo 2 di 2 · Spesa variabile')).toBeVisible();
+  await dialog.getByRole('radio', { name: /^Spesa/ }).click();
+  await expect(dialog.getByText('Nuova voce · Passo 2 di 2 · Spesa')).toBeVisible();
   return dialog;
 }
 

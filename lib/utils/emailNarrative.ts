@@ -608,7 +608,7 @@ export function describeIncomeCategoriesTile(
 }
 
 /**
- * Spese per tipo — the Fisse/Variabili/Debiti split, as the expense tile's footer; with the 50/30/20
+ * Spese per tipo — the Spese/Debiti split, as the expense tile's footer; with the 50/30/20
  * roles on, the same footer over the roles (Necessità · Desideri · Da classificare · Risparmi).
  */
 export function describeExpenseTypes(

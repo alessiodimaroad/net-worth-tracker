@@ -95,11 +95,9 @@ test('draws the Flusso by type as a bar of the spending and rows, never a Sankey
   await expect(flusso.getByRole('img', { name: 'Quote delle spese per tipo' })).toBeVisible();
   await expect(flusso.getByRole('img', { name: SANKEY_NAME })).toHaveCount(0);
 
-  // The fixture's year: fixed 380 €, variable 400 €, income 2000 €. The bar is the SPENDING, so
-  // its legend prints the reading's own «variabili 51%, fisse 49%» — never 20/19 of the income.
-  await expect(legend.getByRole('listitem')).toHaveText([/^Variabili\s*51%$/, /^Fisse\s*49%$/]);
-  const reading = await flusso.locator('p').first().innerText();
-  expect(reading).toMatch(/variabili 51%, fisse 49%/i);
+  // The fixture's year: 380 € stored with the legacy `fixed` type and 400 € of `variable` are ONE type, «Spese»
+  // (D-CF42); income 2000 €. The bar is the SPENDING, so its legend prints 100% — never 39% of the income.
+  await expect(legend.getByRole('listitem')).toHaveText([/^Spese\s*100%$/]);
 
   // Savings stay out of the bar, in a closing block — hidden at 390, where the strip's «Risparmio»
   // cell prints the same 1220 € (the legend above is the positive anchor). The caption drops the
@@ -109,7 +107,7 @@ test('draws the Flusso by type as a bar of the spending and rows, never a Sankey
   await expect(flusso.getByText('Quote delle spese.', { exact: true })).toBeVisible();
 
   // A row opens the Scheda, like every other entry point.
-  await flusso.getByRole('region', { name: 'Spese Variabili' }).getByRole('button', { name: /^Alimentari, / }).click();
+  await flusso.getByRole('region', { name: 'Spese', exact: true }).getByRole('button', { name: /^Alimentari, / }).click();
   await expect(page.getByText(`Totale · ${CURRENT_YEAR}`)).toBeVisible();
   await expect(page.getByText(`Totale · ${CURRENT_YEAR}`).locator('..').getByText(/^400(,00)?[\s ]*€$/)).toBeVisible();
 });
@@ -184,7 +182,7 @@ test.describe('Flusso by 50/30/20 role at 390', () => {
     await openRow(page, 'analisi-flusso');
     const flusso = page.getByRole('region', { name: 'Flusso', exact: true });
     await flusso.getByRole('radio', { name: 'Per tipo' }).click();
-    await expect(flusso.getByRole('list', { name: 'Quote del flusso' }).getByRole('listitem')).toHaveText([/^Variabili\s*51%$/, /^Fisse\s*49%$/]);
+    await expect(flusso.getByRole('list', { name: 'Quote del flusso' }).getByRole('listitem')).toHaveText([/^Spese\s*100%$/]);
     await expect(flusso.getByRole('img', { name: 'Quote delle spese per tipo' })).toBeVisible();
     await expect(flusso.getByRole('img', { name: SANKEY_NAME })).toHaveCount(0);
   });
@@ -247,7 +245,7 @@ test.describe('Flusso in deficit at 390', () => {
     const flusso = page.getByRole('region', { name: 'Flusso', exact: true });
     const legend = flusso.getByRole('list', { name: 'Quote del flusso' });
     await expect(legend).toBeVisible({ timeout: 30_000 });
-    await expect(legend.getByRole('listitem')).toHaveText([/^Variabili\s*100%$/]);
+    await expect(legend.getByRole('listitem')).toHaveText([/^Spese\s*100%$/]);
 
     // 1500 spent on 30 of income, nothing put aside. The first sentence prints the 1500 and the strip's
     // «Risparmio» the −1470 the wealth covered, so the caption says both in words (it drops what the first screen prints).
@@ -268,7 +266,7 @@ test.describe('Flusso in deficit at 390', () => {
     await page.locator('#analisi-flusso-trigger').click({ timeout: 30_000 });
     const flusso = page.getByRole('region', { name: 'Flusso', exact: true });
     // Positive anchor: the bar's legend is drawn, so the missing line below is a decision, not a blank page.
-    await expect(flusso.getByRole('list', { name: 'Quote del flusso' }).getByRole('listitem')).toHaveText([/^Variabili\s*100%$/], { timeout: 30_000 });
+    await expect(flusso.getByRole('list', { name: 'Quote del flusso' }).getByRole('listitem')).toHaveText([/^Spese\s*100%$/], { timeout: 30_000 });
     await expect(flusso).toContainText('Quote delle spese. Nessuna entrata: tutto è coperto dal patrimonio.');
     await expect(flusso.getByText('entrate', { exact: true })).toHaveCount(0);
   });

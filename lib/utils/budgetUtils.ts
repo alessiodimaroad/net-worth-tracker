@@ -39,6 +39,16 @@ export function budgetItemKey(item: Pick<BudgetItem, 'scope' | 'expenseType' | '
   }
 }
 
+/**
+ * A budget over a whole spending type («Tutte le variabili», «Tutte le fisse», «Tutti i debiti»):
+ * retired by D-CF42, budgets are of categories and subcategories. Every reader of `budgets/{uid}` drops
+ * it; the window names what was dropped, and the next «Salva» writes the document without it. The
+ * income target over every income stays.
+ */
+export function isRetiredTypeBudget(item: { scope?: string; expenseType?: string }): boolean {
+  return item.scope === 'type' && item.expenseType !== 'income';
+}
+
 /** Returns the budget kind a category implies: income categories → 'income'. */
 export function categoryKind(category: Pick<ExpenseCategory, 'type'>): 'expense' | 'income' {
   return category.type === 'income' ? 'income' : 'expense';
@@ -61,8 +71,7 @@ export function countsTowardBudget(expense: Pick<Expense, 'type' | 'excludeFromB
 /**
  * Returns true if an expense matches the budget item's scope, kind and identifiers.
  *
- * Type-scope expense items match only spending types; type-scope income items match
- * income transactions. Category/subcategory items match by ID regardless of sign —
+ * A type-scope item is the target over every income (the spending ones are retired, D-CF42). Category/subcategory items match by ID regardless of sign —
  * a category is inherently income or expense, so its `kind` is fixed by the category.
  */
 function expenseMatchesItem(expense: Expense, item: BudgetItem): boolean {
@@ -70,12 +79,7 @@ function expenseMatchesItem(expense: Expense, item: BudgetItem): boolean {
 
   switch (item.scope) {
     case 'type':
-      if (item.kind === 'income') {
-        return expense.type === 'income' && expense.amount > 0;
-      }
-      // Expense type-scope budgets are spending-only: skip income and positive amounts
-      if (expense.type === 'income' || expense.amount > 0) return false;
-      return expense.type === item.expenseType;
+      return expense.type === 'income' && expense.amount > 0;
     case 'category':
       return expense.categoryId === item.categoryId;
     case 'subcategory':

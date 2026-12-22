@@ -244,7 +244,7 @@ function makeBundle(overrides: Partial<AssistantMonthContextBundle> = {}): Assis
       { categoryName: 'Cibo', total: -3000, transactionCount: 6, subCategories: [] },
     ],
     incomeByCategory: [{ categoryName: 'Stipendio', total: 9000, transactionCount: 3 }],
-    expensesByType: [{ type: 'fixed', label: 'Spese Fisse', total: -7000 }],
+    expensesByType: [{ type: 'debt', label: 'Debiti', total: -7000 }],
     topIndividualExpenses: [
       { categoryName: 'Casa', subCategoryName: 'Affitto', amount: -1000, date: '2026-07-03' },
     ],
@@ -252,7 +252,7 @@ function makeBundle(overrides: Partial<AssistantMonthContextBundle> = {}): Assis
     targetAllocation: null,
     targetAllocationSource: 'manual',
     goals: null,
-    expenseCategories: [{ name: 'Casa', type: 'fixed', subCategories: ['Affitto'] }],
+    expenseCategories: [{ name: 'Casa', type: 'debt', subCategories: ['Affitto'] }],
     dataQuality: {
       hasSnapshot: true,
       hasPreviousBaseline: true,
@@ -1047,7 +1047,7 @@ describe('aggregateExpenses', () => {
     const docs = [
       makeExpenseDoc({ amount: 500, type: 'transfer', categoryName: 'Giroconto' }),
       makeExpenseDoc({ amount: -500, type: 'transfer', categoryName: 'Giroconto' }),
-      makeExpenseDoc({ amount: -50, type: 'fixed', categoryName: 'Affitto' }),
+      makeExpenseDoc({ amount: -50, type: 'debt', categoryName: 'Affitto' }),
     ];
 
     const { totalIncome, totalExpenses } = aggregateExpenses(docs);
@@ -1377,8 +1377,8 @@ describe('generateEmailHtml', () => {
       makeMonthlyData({
         totalExpenses: 2000,
         expensesByType: [
-          { type: 'fixed', label: 'Spese Fisse', amount: 1000 },
-          { type: 'variable', label: 'Spese Variabili', amount: 500 },
+          { type: 'debt', label: 'Debiti', amount: 1000 },
+          { type: 'variable', label: 'Spese', amount: 500 },
         ],
       }),
     );
@@ -1391,12 +1391,12 @@ describe('generateEmailHtml', () => {
       makeMonthlyData({
         totalExpenses: 2000,
         expensesByType: [
-          { type: 'fixed', label: 'Spese Fisse', amount: 1200 },
-          { type: 'variable', label: 'Spese Variabili', amount: 800 },
+          { type: 'debt', label: 'Debiti', amount: 1200 },
+          { type: 'variable', label: 'Spese', amount: 800 },
         ],
       }),
     );
-    expect(html).toContain('Spese Fisse');
+    expect(html).toContain('Debiti');
     expect(html).not.toContain('Non classificate');
   });
 
@@ -1405,7 +1405,7 @@ describe('generateEmailHtml', () => {
       generateEmailHtml(
         makeMonthlyData({
           totalExpenses: 2000,
-          expensesByType: [{ type: 'fixed', label: 'Spese Fisse', amount: 1500 }],
+          expensesByType: [{ type: 'debt', label: 'Debiti', amount: 1500 }],
           expensesByRole: {
             base: 2500,
             income: 2500,
@@ -1426,7 +1426,7 @@ describe('generateEmailHtml', () => {
     expect(html).toContain('Sulle entrate: Necessità');
     expect(html).toContain('Risparmi');
     expect(html).toContain('20%');
-    expect(html).not.toContain('Spese Fisse');
+    expect(html).not.toContain('Debiti');
     expect(html).not.toContain('Non classificate');
   });
 
@@ -1503,7 +1503,7 @@ describe('buildMonthlyEmailData', () => {
     };
     collectionMocks['expenses'] = {
       docs: [
-        { id: 'e1', data: () => ({ amount: -600, type: 'fixed', categoryId: 'c-casa', categoryName: 'Casa' }) },
+        { id: 'e1', data: () => ({ amount: -600, type: 'debt', categoryId: 'c-casa', categoryName: 'Casa' }) },
         { id: 'e2', data: () => ({ amount: -100, type: 'variable', categoryId: 'c-cene', categoryName: 'Cene' }) },
         { id: 'e3', data: () => ({ amount: -50, categoryName: 'Importata' }) },
       ],
@@ -1511,7 +1511,7 @@ describe('buildMonthlyEmailData', () => {
     collectionMocks['dividends'] = { docs: [] };
     collectionMocks['expenseCategories'] = {
       docs: [
-        { id: 'c-casa', data: () => ({ type: 'fixed', spendingRole: 'need', subCategories: [] }) },
+        { id: 'c-casa', data: () => ({ type: 'debt', spendingRole: 'need', subCategories: [] }) },
         { id: 'c-cene', data: () => ({ type: 'variable', spendingRole: 'want' }) },
       ],
     };

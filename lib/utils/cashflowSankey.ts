@@ -16,8 +16,8 @@
  * `new Map(nodes.map(d => [id(d), d]))`, so two nodes sharing an id collapse into one —
  * the last one wins, the first is orphaned at value 0, and the survivor absorbs both
  * branches because `value = max(sum(sourceLinks), sum(targetLinks))`. Building ids from
- * category NAMES therefore merged "Casa" under Spese Fisse with "Casa" under Spese
- * Variabili, which are two different documents the product deliberately allows. Worse,
+ * category NAMES therefore merged "Casa" under Spese with "Casa" under
+ * Debiti, which are two different documents the product deliberately allows. Worse,
  * an income category sharing a name with an expense one closed a cycle through Budget
  * and made d3-sankey throw "circular link", blanking the chart.
  *
@@ -62,7 +62,7 @@ import {
 
 // Color palette for income category nodes. These are semantic hex values that
 // remain stable across themes — the Sankey uses intentional semantic colors
-// (blue=fixed, violet=variable, amber=debt) that should not follow the chart palette.
+// (violet=spending, amber=debt) that should not follow the chart palette.
 export const COLORS = [
   '#3b82f6', // blue
   '#ef4444', // red
@@ -78,8 +78,7 @@ export const COLORS = [
 
 /** Semantic per-type node colors. Deliberately theme-independent, see COLORS. */
 export const TYPE_COLORS: Record<ExpenseType, string> = {
-  fixed: '#3b82f6',     // blue
-  variable: '#8b5cf6',  // violet
+  variable: '#8b5cf6',  // violet: «Risparmi» is the blue one
   debt: '#f59e0b',      // amber
   income: '#10b981',    // green (not used in expense flow)
   transfer: '#6b7280',  // gray
@@ -510,7 +509,6 @@ export interface TypeFlowPalette {
   income: string;
   budget: string;
   savings: string;
-  fixed: string;
   variable: string;
   debt: string;
 }
@@ -523,7 +521,7 @@ interface BudgetFlowOptions {
 }
 
 const typeColorOf = (type: ExpenseType, palette?: TypeFlowPalette): string =>
-  palette && (type === 'fixed' || type === 'variable' || type === 'debt') ? palette[type] : TYPE_COLORS[type];
+  palette && (type === 'variable' || type === 'debt') ? palette[type] : TYPE_COLORS[type];
 
 /** Derived shades from the base colour, or the base colour itself for every child under a theme palette. */
 const childColors = (base: string, count: number, palette?: TypeFlowPalette): string[] =>
@@ -837,8 +835,8 @@ interface RoleCategoryLabelEntry {
  * A name can repeat for two reasons here, where the type view has one. The SAME category split by
  * a subcategory override sits under two roles: the role tells the two nodes apart («Abbonamenti
  * (Necessità)» / «Abbonamenti (Desideri)»). Two DIFFERENT categories that share a name sit under
- * one role with two types: the role they share says nothing, the type does («Casa (Spese Fisse)» /
- * «Casa (Spese Variabili)»). When both happen at once the qualifier carries both. An income
+ * one role with two types: the role they share says nothing, the type does («Casa (Spese)» /
+ * «Casa (Debiti)»). When both happen at once the qualifier carries both. An income
  * category is always «(Entrate)»: it has no role, and its type is what sets it apart.
  */
 function resolveRoleCategoryLabels(entries: RoleCategoryLabelEntry[]): Map<string, string> {

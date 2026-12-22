@@ -11,7 +11,7 @@ test('on touch the expense date stays the native date input', async ({ page }) =
   await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 45_000 });
   await page.getByRole('button', { name: 'Aggiungi nuova voce' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('radio', { name: /^Spesa variabile/ }).click();
+  await dialog.getByRole('radio', { name: /^Spesa/ }).click();
   const field = dialog.locator('#date');
   await expect(field).toHaveAttribute('type', 'date');
   await expect(field).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);

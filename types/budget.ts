@@ -1,10 +1,8 @@
-import { ExpenseType } from './expenses';
-
 // Budget feature types
 //
-// Budget items target expense types, categories, or subcategories.
+// Budget items target categories or subcategories; a target over every income has scope 'type'.
 // Scope drives which fields are populated:
-//   'type'        → expenseType only
+//   'type'        → expenseType 'income' only (spending types retired, D-CF42)
 //   'category'    → categoryId + categoryName
 //   'subcategory' → categoryId + categoryName + subCategoryId + subCategoryName
 //
@@ -30,8 +28,9 @@ export interface BudgetItem {
   kind: BudgetKind;
   scope: BudgetScope;
   period: BudgetPeriod;
-  // Populated only for scope='type' — expense items exclude 'income' and 'transfer'
-  expenseType?: Exclude<ExpenseType, 'transfer'>;
+  // Populated only for scope='type', and only 'income': an older document can still name a spending
+  // type, dropped at read (`isRetiredTypeBudget`)
+  expenseType?: 'income';
   // Populated for scope='category' | 'subcategory'
   categoryId?: string;
   categoryName?: string; // denormalized fallback if category is deleted
@@ -47,6 +46,9 @@ export interface BudgetItem {
 export interface BudgetConfig {
   userId: string;
   items: BudgetItem[];
+  // The budgets over a whole spending type found in the document and left out of `items` (D-CF42): the
+  // window names them until the next save, which writes the document without them.
+  retired?: { label: string; amount: number }[];
   // Overall monthly spending ceiling across all expenses. undefined = not set.
   // When set, the sum of expense Category budgets must not exceed it (validateBudgetAllocation).
   overallMonthlyAmount?: number;

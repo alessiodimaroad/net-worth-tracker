@@ -58,7 +58,7 @@ export const FixedExpense: Story = {
     expense: {
       ...BASE_EXPENSE,
       id: 'exp-2',
-      type: 'fixed',
+      type: 'variable',
       categoryName: 'Abbonamenti',
       notes: 'Netflix mensile',
       amount: -15.99,
@@ -137,7 +137,7 @@ export const Recurring: Story = {
     expense: {
       ...BASE_EXPENSE,
       id: 'exp-7',
-      type: 'fixed',
+      type: 'variable',
       categoryName: 'Palestra',
       notes: 'Abbonamento mensile',
       amount: -39.9,
@@ -207,7 +207,7 @@ export const MultipleRows: Story = {
           expense={{
             ...BASE_EXPENSE,
             id: 'r3',
-            type: 'fixed',
+            type: 'variable',
             categoryName: 'Netflix',
             notes: undefined,
             amount: -15.99,

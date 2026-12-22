@@ -88,12 +88,12 @@ function buildLedger(): Expense[] {
   for (let year = 2022; year <= 2028; year++) {
     for (let month = 1; month <= 12; month++) {
       const mm = String(month).padStart(2, '0');
-      rows.push(row(formDate(`${year}-${mm}-01`), 'fixed', 'c-home', 700 + serial++));
+      rows.push(row(formDate(`${year}-${mm}-01`), 'variable', 'c-home', 700 + serial++));
       rows.push(row(new Date(year, month - 1, 15, 12), 'variable', 'c-food', 100 + serial++));
       rows.push(row(formDate(`${year}-${mm}-27`), 'income', 'c-pay', 2000 + serial++));
       rows.push(row(new Date(year, month, 0, 23, 59), 'variable', 'c-fun', 30 + serial++));
     }
-    rows.push(row(formDate(`${year}-12-31`), 'fixed', 'c-fees', 50 + serial++));
+    rows.push(row(formDate(`${year}-12-31`), 'variable', 'c-fees', 50 + serial++));
   }
   return rows;
 }

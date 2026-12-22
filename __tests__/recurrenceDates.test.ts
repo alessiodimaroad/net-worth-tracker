@@ -36,7 +36,7 @@ function localMidnight(iso: string): Date {
 
 describe('recurrenceDates', () => {
   describe('canTypeRecur', () => {
-    it.each<ExpenseType>(['fixed', 'variable', 'debt'])('should allow %s to recur', (type) => {
+    it.each<ExpenseType>(['variable', 'variable', 'debt'])('should allow %s to recur', (type) => {
       expect(canTypeRecur(type)).toBe(true);
     });
 

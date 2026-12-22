@@ -38,7 +38,7 @@ describe('buildEntitySearchIndex', () => {
       makeCategory({
         id: 'cat-casa',
         name: 'Casa',
-        type: 'fixed',
+        type: 'debt',
         subCategories: [
           { id: 'sub-cond', name: 'Condominio' },
           { id: 'sub-elet', name: 'Elettricità' },
@@ -51,21 +51,21 @@ describe('buildEntitySearchIndex', () => {
 
     // Assert
     expect(index.map((item) => item.id)).toEqual([
-      'fixed:cat-casa',
-      'fixed:cat-casa:sub-cond',
-      'fixed:cat-casa:sub-elet',
+      'debt:cat-casa',
+      'debt:cat-casa:sub-cond',
+      'debt:cat-casa:sub-elet',
     ]);
-    const condominio = index.find((item) => item.id === 'fixed:cat-casa:sub-cond');
+    const condominio = index.find((item) => item.id === 'debt:cat-casa:sub-cond');
     expect(condominio?.label).toBe('Condominio');
     expect(condominio?.parentLabel).toBe('Casa');
-    expect(condominio?.qualifier).toBe('Spese Fisse');
-    expect(condominio?.target).toEqual({ expenseType: 'fixed', categoryKey: 'cat-casa', subCategoryKey: 'sub-cond' });
+    expect(condominio?.qualifier).toBe('Debiti');
+    expect(condominio?.target).toEqual({ expenseType: 'debt', categoryKey: 'cat-casa', subCategoryKey: 'sub-cond' });
   });
 
   it('should give two same-named categories under different types two entries told apart by qualifier', () => {
     // Arrange — two distinct documents that merely share the name "Casa"
     const categories = [
-      makeCategory({ id: 'cat-casa-fixed', name: 'Casa', type: 'fixed' }),
+      makeCategory({ id: 'cat-casa-fixed', name: 'Casa', type: 'debt' }),
       makeCategory({ id: 'cat-casa-var', name: 'Casa', type: 'variable' }),
     ];
 
@@ -75,8 +75,8 @@ describe('buildEntitySearchIndex', () => {
     // Assert — keyed by id, so neither swallows the other
     expect(index).toHaveLength(2);
     expect(index.map((item) => [item.id, item.label, item.qualifier])).toEqual([
-      ['fixed:cat-casa-fixed', 'Casa', 'Spese Fisse'],
-      ['variable:cat-casa-var', 'Casa', 'Spese Variabili'],
+      ['debt:cat-casa-fixed', 'Casa', 'Debiti'],
+      ['variable:cat-casa-var', 'Casa', 'Spese'],
     ]);
   });
 
@@ -91,18 +91,18 @@ describe('buildEntitySearchIndex', () => {
         type: 'transfer',
         subCategories: [{ id: 'sub-x', name: 'Interno' }],
       }),
-      makeCategory({ id: 'cat-casa', name: 'Casa', type: 'fixed' }),
+      makeCategory({ id: 'cat-casa', name: 'Casa', type: 'debt' }),
     ];
     const expenses = [
       makeExpense({ type: 'transfer', amount: 500, categoryId: 'cat-legacy-giro', categoryName: 'Giro Vecchio' }),
-      makeExpense({ type: 'fixed', amount: -100, categoryId: 'cat-casa', categoryName: 'Casa' }),
+      makeExpense({ type: 'debt', amount: -100, categoryId: 'cat-casa', categoryName: 'Casa' }),
     ];
 
     // Act
     const index = buildEntitySearchIndex(categories, expenses);
 
     // Assert — only the spending category survives; no transfer entry from either source
-    expect(index.map((item) => item.id)).toEqual(['fixed:cat-casa']);
+    expect(index.map((item) => item.id)).toEqual(['debt:cat-casa']);
   });
 
   it('should add a name-keyed entry for a legacy expense whose categoryId is missing', () => {
@@ -123,7 +123,7 @@ describe('buildEntitySearchIndex', () => {
 
   it('should add an entry for a stale categoryId absent from the taxonomy', () => {
     // Arrange — the category document was deleted; the row still points at its id
-    const categories = [makeCategory({ id: 'cat-casa', name: 'Casa', type: 'fixed' })];
+    const categories = [makeCategory({ id: 'cat-casa', name: 'Casa', type: 'debt' })];
     const expenses = [makeExpense({ type: 'variable', amount: -25, categoryId: 'cat-gone', categoryName: 'Sport' })];
 
     // Act
@@ -137,10 +137,10 @@ describe('buildEntitySearchIndex', () => {
 
   it('should not duplicate a taxonomy category referenced by expenses, and let the taxonomy name win', () => {
     // Arrange — the denormalized name is stale; the taxonomy is the fresher source
-    const categories = [makeCategory({ id: 'cat-casa', name: 'Casa', type: 'fixed' })];
+    const categories = [makeCategory({ id: 'cat-casa', name: 'Casa', type: 'debt' })];
     const expenses = [
-      makeExpense({ type: 'fixed', amount: -800, categoryId: 'cat-casa', categoryName: 'Casa Vecchia' }),
-      makeExpense({ type: 'fixed', amount: -100, categoryId: 'cat-casa', categoryName: 'Casa Vecchia' }),
+      makeExpense({ type: 'debt', amount: -800, categoryId: 'cat-casa', categoryName: 'Casa Vecchia' }),
+      makeExpense({ type: 'debt', amount: -100, categoryId: 'cat-casa', categoryName: 'Casa Vecchia' }),
     ];
 
     // Act
@@ -148,7 +148,7 @@ describe('buildEntitySearchIndex', () => {
 
     // Assert
     expect(index).toHaveLength(1);
-    expect(index[0].id).toBe('fixed:cat-casa');
+    expect(index[0].id).toBe('debt:cat-casa');
     expect(index[0].label).toBe('Casa');
   });
 
@@ -158,13 +158,13 @@ describe('buildEntitySearchIndex', () => {
       makeCategory({
         id: 'cat-casa',
         name: 'Casa',
-        type: 'fixed',
+        type: 'debt',
         subCategories: [{ id: 'sub-cond', name: 'Condominio' }],
       }),
     ];
     const expenses = [
       makeExpense({
-        type: 'fixed',
+        type: 'debt',
         amount: -60,
         categoryId: 'cat-casa',
         categoryName: 'Casa Vecchia',
@@ -177,17 +177,17 @@ describe('buildEntitySearchIndex', () => {
     const index = buildEntitySearchIndex(categories, expenses);
 
     // Assert — findable under its parent, whose taxonomy name is preferred
-    const giardino = index.find((item) => item.id === 'fixed:cat-casa:sub-gone');
+    const giardino = index.find((item) => item.id === 'debt:cat-casa:sub-gone');
     expect(giardino?.label).toBe('Giardino');
     expect(giardino?.parentLabel).toBe('Casa');
-    expect(giardino?.target).toEqual({ expenseType: 'fixed', categoryKey: 'cat-casa', subCategoryKey: 'sub-gone' });
+    expect(giardino?.target).toEqual({ expenseType: 'debt', categoryKey: 'cat-casa', subCategoryKey: 'sub-gone' });
   });
 
   it('should never index the senza sottocategoria bucket', () => {
     // Arrange — rows with no subcategory, under both a taxonomy and a legacy category
-    const categories = [makeCategory({ id: 'cat-casa', name: 'Casa', type: 'fixed' })];
+    const categories = [makeCategory({ id: 'cat-casa', name: 'Casa', type: 'debt' })];
     const expenses = [
-      makeExpense({ type: 'fixed', amount: -800, categoryId: 'cat-casa', categoryName: 'Casa' }),
+      makeExpense({ type: 'debt', amount: -800, categoryId: 'cat-casa', categoryName: 'Casa' }),
       makeExpense({ type: 'variable', amount: -40, categoryId: '', categoryName: 'Vecchia Palestra' }),
     ];
 
@@ -196,7 +196,7 @@ describe('buildEntitySearchIndex', () => {
 
     // Assert — that bucket is reached by drilling, not by name
     expect(index.some((item) => item.target.subCategoryKey === NO_SUBCATEGORY_KEY)).toBe(false);
-    expect(index.map((item) => item.id)).toEqual(['fixed:cat-casa', 'variable:Vecchia Palestra']);
+    expect(index.map((item) => item.id)).toEqual(['debt:cat-casa', 'variable:Vecchia Palestra']);
   });
 });
 
@@ -208,7 +208,7 @@ describe('searchEntities', () => {
         makeCategory({
           id: 'cat-casa',
           name: 'Casa',
-          type: 'fixed',
+          type: 'debt',
           subCategories: [{ id: 'sub-cond', name: 'Condominio' }],
         }),
         makeCategory({
@@ -229,12 +229,12 @@ describe('searchEntities', () => {
   });
 
   it('should rank label prefix, then label substring, then qualifier-only matches', () => {
-    // Arrange — "Casa" (fixed) matches "spese" only through its qualifier "Spese Fisse"
+    // Arrange — "Casa" (spending) matches "spese" only through its qualifier "Spese"
     const index = buildEntitySearchIndex(
       [
         makeCategory({ id: 'cat-med', name: 'Spese Mediche', type: 'variable' }),
         makeCategory({ id: 'cat-altre', name: 'Altre Spese', type: 'variable' }),
-        makeCategory({ id: 'cat-casa', name: 'Casa', type: 'fixed' }),
+        makeCategory({ id: 'cat-casa', name: 'Casa', type: 'variable' }),
       ],
       []
     );
@@ -253,7 +253,7 @@ describe('searchEntities', () => {
         makeCategory({
           id: 'cat-casa',
           name: 'Casa',
-          type: 'fixed',
+          type: 'debt',
           subCategories: [{ id: 'sub-elet', name: 'Elettricità' }],
         }),
       ],
@@ -273,19 +273,19 @@ describe('searchEntities', () => {
     // Arrange — two "Casa" documents; the second token discriminates by qualifier
     const index = buildEntitySearchIndex(
       [
-        makeCategory({ id: 'cat-casa-fixed', name: 'Casa', type: 'fixed' }),
+        makeCategory({ id: 'cat-casa-fixed', name: 'Casa', type: 'debt' }),
         makeCategory({ id: 'cat-casa-var', name: 'Casa', type: 'variable' }),
       ],
       []
     );
 
     // Act
-    const results = searchEntities(index, 'casa fisse');
+    const results = searchEntities(index, 'casa debiti');
 
     // Assert
     expect(results).toHaveLength(1);
-    expect(results[0].id).toBe('fixed:cat-casa-fixed');
-    expect(results[0].qualifier).toBe('Spese Fisse');
+    expect(results[0].id).toBe('debt:cat-casa-fixed');
+    expect(results[0].qualifier).toBe('Debiti');
   });
 
   it('should default the limit to 8, honor an explicit one, and break ties alphabetically', () => {
@@ -319,7 +319,7 @@ describe('searchEntities', () => {
     // Arrange
     const index = buildEntitySearchIndex(
       [
-        makeCategory({ id: 'cat-casa', name: 'Casa', type: 'fixed' }),
+        makeCategory({ id: 'cat-casa', name: 'Casa', type: 'debt' }),
         makeCategory({ id: 'cat-cibo', name: 'Cibo', type: 'variable' }),
       ],
       []

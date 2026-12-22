@@ -60,7 +60,7 @@ function form(overrides: Partial<ExpenseFormData> = {}): ExpenseFormData {
   };
 }
 
-const FEE: ExpenseFee = { amount: 1.5, category: { categoryId: 'cat-fees', categoryName: 'Commissioni bancarie', type: 'fixed' }, notes: 'Commissione' };
+const FEE: ExpenseFee = { amount: 1.5, category: { categoryId: 'cat-fees', categoryName: 'Commissioni bancarie', type: 'variable' }, notes: 'Commissione' };
 
 describe('createExpenseSettledOnDate → parents', () => {
   beforeEach(() => {

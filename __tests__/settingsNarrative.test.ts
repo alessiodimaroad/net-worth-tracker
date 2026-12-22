@@ -535,24 +535,24 @@ describe('summarizeExpenseCategories + describeExpenseCategories', () => {
     const counts = summarizeExpenseCategories([
       { type: 'income', subCategories: [] },
       { type: 'income', subCategories: [{}, {}] },
-      { type: 'fixed', subCategories: [{}] },
+      { type: 'variable', subCategories: [{}] },
       { type: 'variable', subCategories: [] },
       { type: 'debt', subCategories: [] },
     ]);
-    expect(counts).toEqual({ income: 2, fixed: 1, variable: 1, debt: 1, withSubcategories: 2 });
+    expect(counts).toEqual({ income: 2, variable: 2, debt: 1, withSubcategories: 2 });
   });
 
   it('reads the counts with singulars where due', () => {
     expect(
-      plain(describeExpenseCategories({ income: 4, fixed: 4, variable: 5, debt: 1, withSubcategories: 8 }))
-    ).toBe('14 categorie: 4 di entrate, 4 fisse, 5 variabili e 1 di debito; 8 con sottocategorie.');
-    expect(plain(describeExpenseCategories({ income: 0, fixed: 1, variable: 0, debt: 0, withSubcategories: 0 }))).toBe(
-      '1 categoria: 1 fissa.'
+      plain(describeExpenseCategories({ income: 4, variable: 9, debt: 1, withSubcategories: 8 }))
+    ).toBe('14 categorie: 4 di entrate, 9 di spesa e 1 di debito; 8 con sottocategorie.');
+    expect(plain(describeExpenseCategories({ income: 0, variable: 1, debt: 0, withSubcategories: 0 }))).toBe(
+      '1 categoria: 1 di spesa.'
     );
   });
 
   it('states the empty state', () => {
-    expect(plain(describeExpenseCategories({ income: 0, fixed: 0, variable: 0, debt: 0, withSubcategories: 0 }))).toBe(
+    expect(plain(describeExpenseCategories({ income: 0, variable: 0, debt: 0, withSubcategories: 0 }))).toBe(
       'Nessuna categoria: creane una per dare un nome ai movimenti.'
     );
   });

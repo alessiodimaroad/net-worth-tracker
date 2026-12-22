@@ -53,16 +53,16 @@ const OCTOBER: TrendMonthPeriod = { kind: 'month', year: 2026, month: 10 };
 const NOW = at(2026, 10, 25);
 
 const AUGUST_ROWS = [
-  row({ type: 'fixed', amount: -900, date: at(2026, 8, 1) }),
+  row({ type: 'variable', amount: -900, date: at(2026, 8, 1) }),
   row({ amount: -300, date: at(2026, 8, 5) }),
 ];
 const SEPTEMBER_ROWS = [
-  row({ type: 'fixed', amount: -900, date: at(2026, 9, 1) }),
+  row({ type: 'variable', amount: -900, date: at(2026, 9, 1) }),
   row({ amount: -250, date: at(2026, 9, 18) }),
   row({ amount: -100, date: at(2026, 9, 30) }),
 ];
 const OCTOBER_ROWS = [
-  row({ type: 'fixed', amount: -900, date: at(2026, 10, 1) }),
+  row({ type: 'variable', amount: -900, date: at(2026, 10, 1) }),
   row({ amount: -140, date: at(2026, 10, 10) }),
   row({ amount: -30, date: at(2026, 10, 12), excludeFromBudget: true }),
   row({ type: 'transfer', amount: 500, date: at(2026, 10, 15) }),

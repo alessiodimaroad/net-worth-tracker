@@ -33,12 +33,12 @@ const monthOf = (expense: Expense) => ({
   month: expense.date.getMonth() + 1,
 });
 
-/** A fixed-type entity row of the "Casa (Spese Fisse)" category. */
+/** A fixed-type entity row of the "Casa (Debiti)" category. */
 function casaFixed(year: number, month: number, amount: number): Expense {
-  return makeExpense({ type: 'fixed', amount, date: new Date(year, month - 1, 15) });
+  return makeExpense({ type: 'debt', amount, date: new Date(year, month - 1, 15) });
 }
 
-const casaFixedScope: EntityScope = { category: { expenseType: 'fixed', key: 'cat-casa-fixed' } };
+const casaFixedScope: EntityScope = { category: { expenseType: 'debt', key: 'cat-casa-fixed' } };
 
 describe('buildEntityYearRows', () => {
   it('should compare the partial year to the same months of the previous year, not the full year', () => {
@@ -168,8 +168,8 @@ describe('buildEntityYearRows', () => {
   it('should select exactly the rows without a subcategory when the scope uses the sentinel key', () => {
     // Arrange
     const expenses = [
-      makeExpense({ type: 'fixed', amount: -100, subCategoryId: 'sub-affitto', date: new Date(2026, 0, 15) }),
-      makeExpense({ type: 'fixed', amount: -40, date: new Date(2026, 0, 20) }),
+      makeExpense({ type: 'debt', amount: -100, subCategoryId: 'sub-affitto', date: new Date(2026, 0, 15) }),
+      makeExpense({ type: 'debt', amount: -40, date: new Date(2026, 0, 20) }),
     ];
     const scope: EntityScope = { category: casaFixedScope.category, subCategory: { key: NO_SUBCATEGORY_KEY } };
 
@@ -410,8 +410,8 @@ describe('buildEntityMonthlySeries', () => {
   it('should narrow the series to one subcategory when the scope carries one', () => {
     // Arrange — same category, two subcategories, scope on one of them
     const expenses = [
-      makeExpense({ type: 'fixed', amount: -100, subCategoryId: 'sub-affitto', date: new Date(2026, 1, 10) }),
-      makeExpense({ type: 'fixed', amount: -60, subCategoryId: 'sub-bollette', date: new Date(2026, 1, 12) }),
+      makeExpense({ type: 'debt', amount: -100, subCategoryId: 'sub-affitto', date: new Date(2026, 1, 10) }),
+      makeExpense({ type: 'debt', amount: -60, subCategoryId: 'sub-bollette', date: new Date(2026, 1, 12) }),
     ];
     const scope: EntityScope = { category: casaFixedScope.category, subCategory: { key: 'sub-affitto' } };
 
@@ -477,10 +477,10 @@ describe('resolveYearRowWindows', () => {
 
 // ── buildEntitySubCategoryDeltas ─────────────────────────────────────────────
 
-/** Casa (Spese Fisse) row on a named subcategory. */
+/** Casa (Debiti) row on a named subcategory. */
 function casaSub(year: number, month: number, amount: number, subId: string, subName: string): Expense {
   return makeExpense({
-    type: 'fixed',
+    type: 'debt',
     amount,
     date: new Date(year, month - 1, 15),
     subCategoryId: subId,

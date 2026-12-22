@@ -10,6 +10,7 @@ import { LAZY_CATEGORY_ICONS } from '@/components/expenses/IconPickerPopover';
 import type { Expense } from '@/types/expenses';
 import { rowSubtitle, rowTitle } from '@/lib/utils/expenseRowSubtitle';
 import { EXPENSE_TYPE_DOT_CLASS as TYPE_DOT_CLASS } from '@/lib/constants/expenseTypeColors';
+import { isFixedExpense } from '@/lib/utils/expenseKind';
 
 export interface CompactExpenseRowProps {
   expense: Expense;
@@ -120,9 +121,10 @@ export function CompactExpenseRow({
                 {expense.installmentNumber}/{expense.installmentTotal}
               </Badge>
             )}
+            {/* «Fissa» is the row's own fact (D-CF42); a recurring debt keeps «Ric.», an instalment its n/N. */}
             {expense.isRecurring && !expense.isInstallment && (
               <Badge variant="outline" className="h-4 flex-shrink-0 px-1.5 py-0 text-[11px]">
-                Ric.
+                {isFixedExpense(expense) ? 'Fissa' : 'Ric.'}
               </Badge>
             )}
             {scheduled && !inUpcomingGroup && (

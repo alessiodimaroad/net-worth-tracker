@@ -58,7 +58,7 @@ import { cn } from '@/lib/utils';
 // ---------------------------------------------------------------------------
 const categorySchema = z.object({
   name: z.string().min(1, 'Il nome è obbligatorio'),
-  type: z.enum(['fixed', 'variable', 'debt', 'income', 'transfer']),
+  type: z.enum(['variable', 'debt', 'income', 'transfer']),
   color: z.string().optional(),
   icon: z.string().optional(),
   spendingRole: z.enum(['need', 'want', 'saving']).optional(),
@@ -87,8 +87,7 @@ const COLOR_LABELS: Record<string, string> = Object.fromEntries(
 );
 
 const TYPE_OPTIONS: { value: ExpenseType; label: string; description: string }[] = [
-  { value: 'variable', label: EXPENSE_TYPE_LABELS.variable, description: 'Ristorante, shopping, svago, imprevisti' },
-  { value: 'fixed',    label: EXPENSE_TYPE_LABELS.fixed,    description: 'Affitto, abbonamenti, bollette, utenze' },
+  { value: 'variable', label: EXPENSE_TYPE_LABELS.variable, description: 'Affitto, bollette, supermercato, svago' },
   { value: 'debt',     label: EXPENSE_TYPE_LABELS.debt,     description: 'Mutuo, prestito, finanziamento ricorrente' },
   { value: 'income',   label: EXPENSE_TYPE_LABELS.income,   description: 'Stipendio, bonus, dividendi, rimborsi' },
   { value: 'transfer', label: EXPENSE_TYPE_LABELS.transfer, description: 'Spostamenti tra conti, investimenti' },

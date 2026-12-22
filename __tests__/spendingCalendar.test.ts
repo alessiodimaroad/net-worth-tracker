@@ -32,7 +32,7 @@ const noon = (m: number, d: number, y = 2026) => new Date(y, m - 1, d, 12);
 
 /** Fixture A (§ 10): amounts are magnitudes, stored negative like a real expense. */
 const FIXTURE_A: Expense[] = [
-  row({ date: noon(3, 1), amount: -900, type: 'fixed', categoryName: 'Affitto' }),
+  row({ date: noon(3, 1), amount: -900, type: 'variable', isRecurring: true, categoryName: 'Affitto' }),
   row({ date: noon(3, 7), amount: -40.5 }),
   row({ date: noon(3, 7), amount: -9.5, categoryName: 'Bar' }),
   row({ date: noon(3, 14), amount: -1240, categoryName: 'Officina' }),
@@ -87,8 +87,8 @@ describe('fixture A — year 2026, today 15/01/2027', () => {
     expect(stats.topDay?.date).toBe('2026-03-14');
   });
 
-  it('«Solo variabili» drops fixed and debt rows and keeps the variable fee', () => {
-    const variable = buildSpendingCalendar(FIXTURE_A, YEAR_2026, AFTER, 'variable')!;
+  it('«Senza fisse» drops the recurring and debt rows and keeps the fee', () => {
+    const variable = buildSpendingCalendar(FIXTURE_A, YEAR_2026, AFTER, 'unfixed')!;
     expect(cell(variable, '2026-03-20').total).toBe(62);
     expect(cell(variable, '2026-03-01').total).toBe(0);
     expect(cell(variable, '2026-03-28').total).toBe(0);
@@ -150,7 +150,7 @@ describe('fixture C — March 2026 picked, today 15/01/2027', () => {
 
 describe('fixture D — November 2026, today 03/11/2026', () => {
   const rows = [
-    row({ date: noon(11, 1), amount: -900, type: 'fixed' }),
+    row({ date: noon(11, 1), amount: -900, type: 'variable' }),
     row({ date: noon(11, 2), amount: -90.67 }),
     row({ date: noon(11, 28), amount: -320, type: 'debt' }),
   ];

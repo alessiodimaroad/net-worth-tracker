@@ -6,18 +6,8 @@
  */
 
 import type { BudgetItem, BudgetKind, BudgetPeriod } from '@/types/budget';
-import type { ExpenseCategory, ExpenseType } from '@/types/expenses';
+import type { ExpenseCategory } from '@/types/expenses';
 import { budgetItemKey, categoryKind } from '@/lib/utils/budgetUtils';
-
-/** The three expense types a budget can span: «Tutte le variabili», «Tutte le fisse», «Tutti i debiti». */
-export const BUDGET_TYPE_CHOICES = ['variable', 'fixed', 'debt'] as const;
-type BudgetTypeChoice = (typeof BUDGET_TYPE_CHOICES)[number];
-
-const TYPE_ROW_LABEL: Record<BudgetTypeChoice, string> = {
-  variable: 'Tutte le variabili',
-  fixed: 'Tutte le fisse',
-  debt: 'Tutti i debiti',
-};
 
 /** Which of the window's three lists a row belongs to. */
 export type BudgetSectionId = 'monthly' | 'annual' | 'income';
@@ -33,18 +23,15 @@ export function sectionShape(section: BudgetSectionId): { kind: BudgetKind; peri
   return { kind: 'expense', period: section };
 }
 
-/** The row's name as the window prints it — a type budget reads «Tutte le variabili», never the raw id. */
+/** The row's name as the window prints it — the income target over every income reads «Tutte le entrate». */
 export function budgetRowLabel(item: BudgetItem): string {
-  if (item.scope === 'type') {
-    if (item.expenseType === 'income') return 'Tutte le entrate';
-    return TYPE_ROW_LABEL[item.expenseType as BudgetTypeChoice] ?? item.expenseType ?? '';
-  }
+  if (item.scope === 'type') return 'Tutte le entrate';
   if (item.scope === 'subcategory') return `${item.categoryName ?? ''} › ${item.subCategoryName ?? ''}`;
   return item.categoryName ?? '';
 }
 
 /**
- * The rows of one section in the order the window prints them: the type budgets first (they span
+ * The rows of one section in the order the window prints them: «Tutte le entrate» first (it spans
  * the categories), then each category with its subcategories right under it; inside each group by
  * the saved `order`. A subcategory whose category has no row of its own keeps its place by the
  * category's first appearance, so the slice never floats away from its parent.
@@ -77,14 +64,13 @@ export function orderSectionRows(items: BudgetItem[], section: BudgetSectionId, 
   return [...out, ...loose];
 }
 
-/** One thing a new budget can point at: a type, a category or a subcategory. */
+/** One thing a new budget can point at: a category or a subcategory (never a type since D-CF42). */
 export interface BudgetChoice {
   /** `budgetItemKey` of the item it would create: the one-budget-per-target rule reads it. */
   key: string;
   label: string;
-  scope: BudgetItem['scope'];
-  group: 'Tipi' | 'Categorie' | 'Sottocategorie';
-  expenseType?: BudgetItem['expenseType'];
+  scope: 'category' | 'subcategory';
+  group: 'Categorie' | 'Sottocategorie';
   categoryId?: string;
   categoryName?: string;
   subCategoryId?: string;
@@ -92,7 +78,7 @@ export interface BudgetChoice {
 }
 
 /**
- * What a new row of `section` can point at: the types (expense sections only), the categories of
+ * What a new row of `section` can point at: the categories of
  * its kind and their subcategories — minus every target that already has a budget, in any
  * section (a target holds ONE budget, as the single-item dialog refused before).
  */
@@ -105,12 +91,6 @@ export function listBudgetChoices(
   const taken = new Set(items.map((i) => `${i.kind}:${budgetItemKey(i)}`));
   const out: BudgetChoice[] = [];
 
-  if (kind === 'expense') {
-    for (const type of BUDGET_TYPE_CHOICES) {
-      const key = budgetItemKey({ scope: 'type', expenseType: type });
-      if (!taken.has(`expense:${key}`)) out.push({ key, label: TYPE_ROW_LABEL[type], scope: 'type', group: 'Tipi', expenseType: type });
-    }
-  }
   for (const category of categories.filter((c) => categoryKind(c) === kind)) {
     const catKey = budgetItemKey({ scope: 'category', categoryId: category.id });
     if (!taken.has(`${kind}:${catKey}`)) {
@@ -147,7 +127,6 @@ export function buildBudgetItem(
   const { kind, period } = sectionShape(section);
   const maxOrder = existing.filter((i) => i.kind === kind && i.period === period).reduce((max, i) => Math.max(max, i.order), -1);
   const item: BudgetItem = { id, kind, period, scope: choice.scope, amount, order: maxOrder + 1 };
-  if (choice.scope === 'type') item.expenseType = choice.expenseType as Exclude<ExpenseType, 'transfer'>;
   if (choice.categoryId) {
     item.categoryId = choice.categoryId;
     item.categoryName = choice.categoryName;

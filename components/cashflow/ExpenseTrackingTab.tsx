@@ -114,11 +114,9 @@ import {
   buildBudgetMosaic,
   buildBudgetRows,
   collectMosaicSpending,
-  typeFrameLabel,
   type BudgetRow,
   type MosaicCell,
   type MosaicScope,
-  type SpendingType,
 } from '@/lib/utils/budgetMosaic';
 import { describeBudgetMosaic, describeExcludedLine, describeMosaicAnswer, describeMosaicHead } from '@/lib/utils/budgetMosaicNarrative';
 import { countsTowardBudget, reconcileBudgetItems } from '@/lib/utils/budgetUtils';
@@ -1031,25 +1029,21 @@ export function ExpenseTrackingTab({
     [budgetConfig, categories],
   );
   const mosaicSpending = useMemo(() => collectMosaicSpending(expenses, now), [expenses, now]);
-  // The pill's type and the category entered; a level the period no longer has falls back to the root (derived).
-  const [mosaicType, setMosaicType] = useState<SpendingType | null>(null);
+  // The category entered; a level the period no longer has falls back to the root (derived).
   const [mosaicDrill, setMosaicDrill] = useState<string | null>(null);
   const rootMosaic = useMemo(
     () => buildBudgetMosaic({ spending: mosaicSpending, items: budgetItems, ceiling: budgetConfig?.overallMonthlyAmount, budgetsOn, scope: { kind: 'all' } }),
     [mosaicSpending, budgetItems, budgetConfig, budgetsOn],
   );
-  const effectiveType = mosaicType && rootMosaic.typeBudgets.some((t) => t.type === mosaicType) ? mosaicType : null;
   const effectiveDrill = mosaicDrill && mosaicSpending.categories.some((c) => c.id === mosaicDrill) ? mosaicDrill : null;
   const viewMosaic = useMemo(() => {
     const scope: MosaicScope = effectiveDrill
       ? { kind: 'category', categoryId: effectiveDrill }
-      : effectiveType
-        ? { kind: 'type', type: effectiveType }
-        : { kind: 'all' };
+      : { kind: 'all' };
     return scope.kind === 'all'
       ? rootMosaic
       : buildBudgetMosaic({ spending: mosaicSpending, items: budgetItems, ceiling: budgetConfig?.overallMonthlyAmount, budgetsOn, scope });
-  }, [rootMosaic, mosaicSpending, budgetItems, budgetConfig, budgetsOn, effectiveDrill, effectiveType]);
+  }, [rootMosaic, mosaicSpending, budgetItems, budgetConfig, budgetsOn, effectiveDrill]);
   const budgetRows = useMemo(() => buildBudgetRows(rootMosaic, mosaicSpending), [rootMosaic, mosaicSpending]);
   // The year's budgets show while their year is open (D-CF40): a running or future month, or the running year's view.
   const annualYear = budgetsOn && period.kind === 'month' ? period.year : currentYear !== null && budgetConfigRead ? currentYear : null;
@@ -1431,6 +1425,7 @@ export function ExpenseTrackingTab({
             alertsEnabled: budgetConfig?.alertsEnabled ?? true,
             alertThresholds: budgetConfig?.alertThresholds ?? DEFAULT_ALERT_THRESHOLDS,
           }}
+          retired={budgetConfig?.retired}
           isDemo={isDemo}
           onSave={saveBudgetWindow}
         />
@@ -1802,18 +1797,9 @@ export function ExpenseTrackingTab({
             annualLabel={annualYear !== null ? `${annualYear}, da gennaio` : ''}
             excludedLine={describeExcludedLine(mosaicSpending.excluded, rootMosaic.frame?.kind === 'ceiling')}
             invite={nothingSet ? 'Imposta un tetto per vedere quanto puoi ancora spendere.' : null}
-            typePill={
-              rootMosaic.typeBudgets.length > 0 && !effectiveDrill
-                ? {
-                    options: [{ value: 'all', label: 'Tutte' }, ...rootMosaic.typeBudgets.map((t) => ({ value: t.type, label: typeFrameLabel(t.type).replace(/^Spese /, '').replace(/^./, (c) => c.toUpperCase()) }))],
-                    value: effectiveType ?? 'all',
-                    onChange: (value) => setMosaicType(value === 'all' ? null : (value as SpendingType)),
-                  }
-                : null
-            }
             drill={
               drilledCategory
-                ? { back: effectiveType ? typeFrameLabel(effectiveType) : 'Tetto', label: drilledCategory.name, onBack: leaveMosaicDrill }
+                ? { back: 'Tetto', label: drilledCategory.name, onBack: leaveMosaicDrill }
                 : null
             }
             selectedKey={mosaicSelectedKey}

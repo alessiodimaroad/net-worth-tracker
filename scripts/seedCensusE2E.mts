@@ -287,8 +287,8 @@ async function seedSnapshots(): Promise<void> {
 const CATEGORIES = [
   { id: 'census-cat-stipendio', name: 'Stipendio', type: 'income' },
   { id: 'census-cat-alimentari', name: 'Alimentari', type: 'variable' },
-  { id: 'census-cat-affitto', name: 'Affitto Lemure', type: 'fixed' },
-  { id: 'census-cat-bollette', name: 'Bollette Okapi', type: 'fixed' },
+  { id: 'census-cat-affitto', name: 'Affitto Lemure', type: 'variable' },
+  { id: 'census-cat-bollette', name: 'Bollette Okapi', type: 'variable' },
   { id: 'census-cat-auto', name: 'Auto Narvalo', type: 'variable' },
   { id: 'census-cat-svago', name: 'Svago Axolotl', type: 'variable' },
   { id: 'census-cat-progetti', name: 'Progetti', type: 'variable' },

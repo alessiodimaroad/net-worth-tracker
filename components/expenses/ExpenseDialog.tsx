@@ -49,7 +49,7 @@ import { useSettings } from '@/lib/hooks/useSettings';
 import { useExpenseCategories } from '@/lib/hooks/useExpenses';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Asset, FamilyMember } from '@/types/assets';
-import { createExpenseSettledOnDate, getFeeOf, saveExpenseFee, updateExpense, type ExpenseFee } from '@/lib/services/expenseService';
+import { createExpenseSettledOnDate, getFeeOf, saveExpenseFee, startSeriesFromRow, updateExpense, type ExpenseFee } from '@/lib/services/expenseService';
 import { setSeriesDebitCheck } from '@/lib/services/recurringReminderService';
 import { describeRenewed, reminderName, selectDebitChecks } from '@/lib/utils/recurringReminders';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
@@ -103,7 +103,6 @@ import {
   ChevronLeft,
   ArrowLeftRight,
   CreditCard,
-  Receipt,
   ShoppingCart,
   Tag,
   TrendingUp,
@@ -113,6 +112,7 @@ import { getLazyIcon } from '@/components/expenses/IconPickerPopover';
 import { formatCurrency } from '@/lib/utils/formatters';
 import {
   buildRecurrenceDates,
+  canStartSeries,
   canTypeRecur,
   DEFAULT_RECURRENCE_COUNT,
   DEFAULT_RECURRENCE_FREQUENCY,
@@ -145,7 +145,7 @@ import { cn } from '@/lib/utils';
 
 const expenseSchema = z
   .object({
-    type: z.enum(['fixed', 'variable', 'debt', 'income', 'transfer']),
+    type: z.enum(['variable', 'debt', 'income', 'transfer']),
     categoryId: z.string().min(1, "Categoria è obbligatoria"),
     subCategoryId: z.string().optional(),
     // Optional here, required by the superRefine below — an instalment plan states its cost in
@@ -243,8 +243,7 @@ type ExpenseFormValues = z.infer<typeof expenseSchema>;
 // Sentence case, like every other title in the app: a modal title is a sentence about an act,
 // not a headline in a newspaper.
 const CREATE_TITLES: Record<ExpenseType, string> = {
-  variable: 'Nuova spesa variabile',
-  fixed: 'Nuova spesa fissa',
+  variable: 'Nuova spesa',
   debt: 'Nuovo debito',
   income: 'Nuova entrata',
   transfer: 'Nuovo trasferimento',
@@ -252,7 +251,6 @@ const CREATE_TITLES: Record<ExpenseType, string> = {
 
 const EDIT_TITLES: Record<ExpenseType, string> = {
   variable: 'Modifica spesa',
-  fixed: 'Modifica spesa',
   debt: 'Modifica debito',
   income: 'Modifica entrata',
   transfer: 'Modifica trasferimento',
@@ -270,8 +268,7 @@ interface TypeOption {
 }
 
 const TYPE_OPTIONS: TypeOption[] = [
-  { value: 'variable', label: 'Spesa variabile', description: 'Ristorante, shopping, svago, imprevisti', Icon: ShoppingCart },
-  { value: 'fixed', label: 'Spesa fissa', description: 'Affitto, abbonamenti, bollette, utenze', Icon: Receipt },
+  { value: 'variable', label: 'Spesa', description: 'Affitto, bollette, supermercato, svago', Icon: ShoppingCart },
   { value: 'debt', label: 'Debito / rata', description: 'Mutuo, prestito, finanziamento ricorrente', Icon: CreditCard },
   { value: 'income', label: 'Entrata', description: 'Stipendio, bonus, dividendi, rimborsi', Icon: TrendingUp },
   { value: 'transfer', label: 'Trasferimento', description: 'Sposta denaro tra conti', Icon: ArrowLeftRight },
@@ -289,7 +286,7 @@ const RECURRENCE_FREQUENCY_OPTIONS = [
 
 function isAdvancedPrePopulated(expense: Expense | null | undefined): boolean {
   if (!expense) return false;
-  return !!(expense.costCenterId || expense.link || expense.isInstallment || expense.isRecurring);
+  return !!(expense.costCenterId || expense.link);
 }
 
 // ---------------------------------------------------------------------------
@@ -527,6 +524,8 @@ interface FormBodyProps {
   watchedAskDebitCheck: boolean | undefined;
   /** The dialog renews a series (`renewalOf`): rates and the recurrence switch are not offered. */
   isRenewal: boolean;
+  /** The edited row belongs to no series and can become the first of one (`canStartSeries`). */
+  canStart: boolean;
   /** The line under «Riduce il debito di»: principal vs interest of this instalment, on today's debt. */
   debtRepaymentHint: string;
   advancedOpen: boolean;
@@ -582,6 +581,7 @@ function ExpenseFormBody({
   watchedExcludeFromBudget,
   watchedAskDebitCheck,
   isRenewal,
+  canStart,
   debtRepaymentHint,
   advancedOpen,
   setAdvancedOpen,
@@ -1043,6 +1043,380 @@ function ExpenseFormBody({
         </fieldset>
       )}
 
+      {/* ---- Ricorrenza (spese e debiti: una voce nuova, o una salvata che non è di una serie) ----
+           A spending row that recurs is «Fissa» (D-CF42): the switch is in sight, not among the advanced ones.
+           One toggle, not one per cadence: the two are mutually exclusive, and two
+           switches kept out of sync by hand are a state machine the user has to run.
+           `canTypeRecur` is the single source on which types may recur. */}
+      {canTypeRecur(selectedType) && (!expense || canStart) && (
+        <div className="space-y-4 rounded-xl border border-border/60 bg-muted/30 p-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="space-y-0.5 min-w-0">
+              <Label htmlFor="isRecurring" className="text-sm font-medium cursor-pointer">
+                Ricorrenza
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                {canStart
+                  ? 'Si ripete ogni mese o ogni anno: questa voce diventa la prima della serie'
+                  : 'Si ripete ogni mese o ogni anno: le voci future vengono create in anticipo'}
+              </p>
+            </div>
+            <Switch
+              id="isRecurring"
+              checked={selectedIsRecurring || false}
+              onCheckedChange={(checked) => {
+                setValue('isRecurring', checked);
+                if (checked) setValue('isInstallment', false);
+              }}
+              disabled={watchedIsInstallment || isRenewal}
+            />
+          </div>
+
+          {selectedIsRecurring && (
+            <div className="space-y-4">
+              <Controller
+                control={control}
+                name="recurringFrequency"
+                render={({ field }) => (
+                  <SegmentedPill size="sm"
+                    options={RECURRENCE_FREQUENCY_OPTIONS}
+                    value={field.value ?? DEFAULT_RECURRENCE_FREQUENCY}
+                    onChange={(next) => {
+                      field.onChange(next);
+                      // The count means months on one cadence and years on the other, so
+                      // carrying "12" across the switch would silently turn a year of
+                      // payments into twelve. Re-propose the new cadence's default, but
+                      // only while the user is still sitting on the old one's.
+                      if (getValues('recurringCount') === DEFAULT_RECURRENCE_COUNT[recurringFrequency]) {
+                        setValue('recurringCount', DEFAULT_RECURRENCE_COUNT[next]);
+                      }
+                    }}
+                    layoutId="expense-recurrence-frequency"
+                    ariaLabel="Cadenza della ricorrenza"
+                  />
+                )}
+              />
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="recurringCount">
+                    {recurringFrequency === 'yearly' ? 'Numero di anni *' : 'Numero di mesi *'}
+                  </Label>
+                  <Input
+                    id="recurringCount"
+                    type="number"
+                    min="1"
+                    max={MAX_RECURRENCE_OCCURRENCES[recurringFrequency]}
+                    {...register('recurringCount', { valueAsNumber: true })}
+                    aria-invalid={errors.recurringCount ? true : undefined}
+                    className={errors.recurringCount ? 'border-destructive' : ''}
+                  />
+                  {errors.recurringCount && (
+                    <p className="text-sm text-destructive">
+                      {errors.recurringCount.message}
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="recurringDay">Giorno del mese *</Label>
+                  <Input
+                    id="recurringDay"
+                    type="number"
+                    min="1"
+                    max="31"
+                    {...register('recurringDay', { valueAsNumber: true })}
+                    aria-invalid={errors.recurringDay ? true : undefined}
+                    className={errors.recurringDay ? 'border-destructive' : ''}
+                  />
+                  {errors.recurringDay && (
+                    <p className="text-sm text-destructive">
+                      {errors.recurringDay.message}
+                    </p>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    {recurringFrequency === 'yearly'
+                      ? 'Es: il 10 dello stesso mese, ogni anno'
+                      : 'Es: il 10 di ogni mese'}
+                  </p>
+                </div>
+              </div>
+
+              {/* The series is materialised as real future-dated rows, so it shows up in
+                  Cashflow and Analisi straight away. Stating it costs one line; letting
+                  the user discover it from an unexpected projection costs their trust. */}
+              {recurrencePreview && (
+                <p className="text-xs text-muted-foreground">{recurrencePreview}</p>
+              )}
+
+              <div className="border-t border-border/60 pt-4">
+                <DebitCheckRow
+                  checked={watchedAskDebitCheck !== false}
+                  onCheckedChange={(checked) => setValue('askDebitCheck', checked)}
+                  hint={DEBIT_CHECK_CREATE_HINT}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ---- Acquisto rateale (solo spese, solo creazione) ---- */}
+      {!expense && !isRenewal && selectedType === 'variable' && (
+        <div className="space-y-4 rounded-xl border border-border/60 bg-muted/30 p-4">
+          <div className="flex items-center justify-between">
+            <div className="space-y-0.5">
+              <Label htmlFor="isInstallment" className="text-sm font-medium cursor-pointer">
+                Acquisto rateale
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                Crea rate mensili con importi personalizzabili
+              </p>
+            </div>
+            <Switch
+              id="isInstallment"
+              checked={watchedIsInstallment || false}
+              onCheckedChange={(checked) => {
+                setValue('isInstallment', checked);
+                if (checked) {
+                  setValue('isRecurring', false);
+                  setValue('installmentMode', 'auto');
+                  setValue('installmentStartDate', getValues('date'));
+                  // Carry over an amount already typed before the toggle was flipped —
+                  // the field is hidden from here on, so this is its last chance to
+                  // become the plan's total instead of being silently dropped.
+                  const currentAmount = getValues('amount');
+                  if (currentAmount && currentAmount > 0) {
+                    setValue('installmentTotalAmount', currentAmount);
+                  }
+                }
+              }}
+            />
+          </div>
+
+          {watchedIsInstallment && (
+            <Tabs
+              defaultValue="auto"
+              onValueChange={(mode) =>
+                setValue('installmentMode', mode as 'auto' | 'manual')
+              }
+            >
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="auto">Calcolo automatico</TabsTrigger>
+                <TabsTrigger value="manual">Importi personalizzati</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="auto" className="space-y-4 mt-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="installmentTotalAmount">Importo totale *</Label>
+                    <Input
+                      id="installmentTotalAmount"
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      placeholder="333.41"
+                      {...register('installmentTotalAmount', { valueAsNumber: true })}
+                      aria-invalid={errors.installmentTotalAmount ? true : undefined}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="installmentCount">Numero di rate *</Label>
+                    <Input
+                      id="installmentCount"
+                      type="number"
+                      min="2"
+                      max="60"
+                      placeholder="5"
+                      {...register('installmentCount', { valueAsNumber: true })}
+                      aria-invalid={errors.installmentCount ? true : undefined}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="installmentStartDate">Prima rata il *</Label>
+                  <Controller
+                    control={control}
+                    name="installmentStartDate"
+                    render={({ field }) => (
+                      <DateField
+                        id="installmentStartDate"
+                        value={field.value ? format(field.value, 'yyyy-MM-dd') : ''}
+                        onChange={(iso) => {
+                          if (!iso) return;
+                          const date = new Date(iso + 'T00:00:00');
+                          if (!Number.isNaN(date.getTime())) field.onChange(date);
+                        }}
+                        onBlur={field.onBlur}
+                      />
+                    )}
+                  />
+                </div>
+
+                {watchedInstallmentTotalAmount && (watchedInstallmentCount ?? 0) > 1 && (
+                  <div className="p-3 rounded-lg bg-primary/5 border border-primary/10">
+                    <p className="text-xs font-medium text-muted-foreground mb-1.5">
+                      Divisione
+                    </p>
+                    <InstallmentPreview
+                      total={watchedInstallmentTotalAmount}
+                      count={watchedInstallmentCount ?? 2}
+                    />
+                  </div>
+                )}
+              </TabsContent>
+
+              <TabsContent value="manual" className="space-y-4 mt-4">
+                {/* The total lives here too, not only in «auto»: it is the ONE place that
+                    declares what the purchase costs, and the seed «Genera campi rate»
+                    divides. The per-instalment fields below still win on save. */}
+                <div className="space-y-2">
+                  <Label htmlFor="installmentTotalAmountManual">Importo totale *</Label>
+                  <Input
+                    id="installmentTotalAmountManual"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    placeholder="333.41"
+                    {...register('installmentTotalAmount', { valueAsNumber: true })}
+                    aria-invalid={errors.installmentTotalAmount ? true : undefined}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="installmentCountManual">Numero di rate *</Label>
+                    <Input
+                      id="installmentCountManual"
+                      type="number"
+                      min="2"
+                      max="60"
+                      placeholder="5"
+                      {...register('installmentCount', { valueAsNumber: true })}
+                      aria-invalid={errors.installmentCount ? true : undefined}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="installmentStartDateManual">Prima rata il *</Label>
+                    <Controller
+                      control={control}
+                      name="installmentStartDate"
+                      render={({ field }) => (
+                        <DateField
+                          id="installmentStartDateManual"
+                          value={field.value ? format(field.value, 'yyyy-MM-dd') : ''}
+                          onChange={(iso) => {
+                            if (!iso) return;
+                            const date = new Date(iso + 'T00:00:00');
+                            if (!Number.isNaN(date.getTime())) field.onChange(date);
+                          }}
+                          onBlur={field.onBlur}
+                        />
+                      )}
+                    />
+                  </div>
+                </div>
+
+                {(watchedInstallmentCount ?? 0) > 1 && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        const count = getValues('installmentCount') || 2;
+                        const baseAmount = getValues('installmentTotalAmount') || 0;
+                        const perInstallment = Number((baseAmount / count).toFixed(2));
+                        setValue(
+                          'installmentAmounts',
+                          new Array(count).fill(perInstallment)
+                        );
+                      }}
+                    >
+                      Genera campi rate
+                    </Button>
+
+                    {watchedInstallmentAmounts &&
+                      watchedInstallmentAmounts.length > 0 && (
+                        <div className="space-y-2 max-h-[240px] overflow-y-auto">
+                          {Array.from({ length: watchedInstallmentCount || 0 }).map(
+                            (_, index) => {
+                              const installmentDate = calculateInstallmentDate(
+                                watchedInstallmentStartDate || new Date(),
+                                index
+                              );
+                              return (
+                                <div key={`installment-${index}`} className="flex items-center gap-2">
+                                  <Label className="w-36 text-sm shrink-0 text-muted-foreground">
+                                    Rata {index + 1} (
+                                    {format(installmentDate, 'MMM yyyy', {
+                                      locale: it,
+                                    })}
+                                    ):
+                                  </Label>
+                                  <Input
+                                    type="number"
+                                    step="0.01"
+                                    placeholder="0.00"
+                                    {...register(`installmentAmounts.${index}`, {
+                                      valueAsNumber: true,
+                                    })}
+                                  />
+                                </div>
+                              );
+                            }
+                          )}
+                        </div>
+                      )}
+
+                    {watchedInstallmentAmounts &&
+                      watchedInstallmentAmounts.length > 0 && (
+                        <div className="flex justify-end px-1">
+                          <span className="text-sm font-medium font-mono">
+                            Totale:{' '}
+                            {formatCurrency(
+                              (watchedInstallmentAmounts || []).reduce(
+                                (sum: number, amt: number) => sum + (amt || 0),
+                                0
+                              )
+                            )}
+                          </span>
+                        </div>
+                      )}
+                  </>
+                )}
+              </TabsContent>
+            </Tabs>
+          )}
+
+          {watchedIsInstallment && (
+            <div className="space-y-3 border-t border-border/60 pt-4">
+              <DebitCheckRow
+                checked={watchedAskDebitCheck !== false}
+                onCheckedChange={(checked) => setValue('askDebitCheck', checked)}
+                hint={DEBIT_CHECK_CREATE_HINT}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ---- Serie (modifica di una voce di una ricorrenza o di una rata) ----
+           The switch of a series that exists: it writes every row of the series on save
+           (`setSeriesDebitCheck`), not just this one. Fees and transfers belong to no series. */}
+      {expense && (expense.recurringParentId || expense.installmentParentId) && (
+        <div className="space-y-3 rounded-xl border border-border/60 bg-muted/30 p-4">
+          <div className="space-y-0.5">
+            <p className="text-sm font-medium">Serie</p>
+            <p className="text-xs text-muted-foreground">{describeSeries(expense)}</p>
+          </div>
+          <DebitCheckRow
+            checked={watchedAskDebitCheck !== false}
+            onCheckedChange={(checked) => setValue('askDebitCheck', checked)}
+            hint={DEBIT_CHECK_EDIT_HINT}
+          />
+        </div>
+      )}
+
       {/* ================================================================
           IMPOSTAZIONI AVANZATE
       ================================================================ */}
@@ -1117,378 +1491,6 @@ function ExpenseFormBody({
               <p className="text-sm text-destructive">{errors.link.message}</p>
             )}
           </div>
-
-          {/* ---- Acquisto rateale (solo spese variabili/fisse, solo creazione) ---- */}
-          {!expense && !isRenewal && (selectedType === 'variable' || selectedType === 'fixed') && (
-            <div className="space-y-4 rounded-xl border border-border/60 bg-muted/30 p-4">
-              <div className="flex items-center justify-between">
-                <div className="space-y-0.5">
-                  <Label htmlFor="isInstallment" className="text-sm font-medium cursor-pointer">
-                    Acquisto rateale
-                  </Label>
-                  <p className="text-xs text-muted-foreground">
-                    Crea rate mensili con importi personalizzabili
-                  </p>
-                </div>
-                <Switch
-                  id="isInstallment"
-                  checked={watchedIsInstallment || false}
-                  onCheckedChange={(checked) => {
-                    setValue('isInstallment', checked);
-                    if (checked) {
-                      setValue('isRecurring', false);
-                      setValue('installmentMode', 'auto');
-                      setValue('installmentStartDate', getValues('date'));
-                      // Carry over an amount already typed before the toggle was flipped —
-                      // the field is hidden from here on, so this is its last chance to
-                      // become the plan's total instead of being silently dropped.
-                      const currentAmount = getValues('amount');
-                      if (currentAmount && currentAmount > 0) {
-                        setValue('installmentTotalAmount', currentAmount);
-                      }
-                    }
-                  }}
-                />
-              </div>
-
-              {watchedIsInstallment && (
-                <Tabs
-                  defaultValue="auto"
-                  onValueChange={(mode) =>
-                    setValue('installmentMode', mode as 'auto' | 'manual')
-                  }
-                >
-                  <TabsList className="grid w-full grid-cols-2">
-                    <TabsTrigger value="auto">Calcolo automatico</TabsTrigger>
-                    <TabsTrigger value="manual">Importi personalizzati</TabsTrigger>
-                  </TabsList>
-
-                  <TabsContent value="auto" className="space-y-4 mt-4">
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <Label htmlFor="installmentTotalAmount">Importo totale *</Label>
-                        <Input
-                          id="installmentTotalAmount"
-                          type="number"
-                          step="0.01"
-                          min="0.01"
-                          placeholder="333.41"
-                          {...register('installmentTotalAmount', { valueAsNumber: true })}
-                          aria-invalid={errors.installmentTotalAmount ? true : undefined}
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="installmentCount">Numero di rate *</Label>
-                        <Input
-                          id="installmentCount"
-                          type="number"
-                          min="2"
-                          max="60"
-                          placeholder="5"
-                          {...register('installmentCount', { valueAsNumber: true })}
-                          aria-invalid={errors.installmentCount ? true : undefined}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label htmlFor="installmentStartDate">Prima rata il *</Label>
-                      <Controller
-                        control={control}
-                        name="installmentStartDate"
-                        render={({ field }) => (
-                          <DateField
-                            id="installmentStartDate"
-                            value={field.value ? format(field.value, 'yyyy-MM-dd') : ''}
-                            onChange={(iso) => {
-                              if (!iso) return;
-                              const date = new Date(iso + 'T00:00:00');
-                              if (!Number.isNaN(date.getTime())) field.onChange(date);
-                            }}
-                            onBlur={field.onBlur}
-                          />
-                        )}
-                      />
-                    </div>
-
-                    {watchedInstallmentTotalAmount && (watchedInstallmentCount ?? 0) > 1 && (
-                      <div className="p-3 rounded-lg bg-primary/5 border border-primary/10">
-                        <p className="text-xs font-medium text-muted-foreground mb-1.5">
-                          Divisione
-                        </p>
-                        <InstallmentPreview
-                          total={watchedInstallmentTotalAmount}
-                          count={watchedInstallmentCount ?? 2}
-                        />
-                      </div>
-                    )}
-                  </TabsContent>
-
-                  <TabsContent value="manual" className="space-y-4 mt-4">
-                    {/* The total lives here too, not only in «auto»: it is the ONE place that
-                        declares what the purchase costs, and the seed «Genera campi rate»
-                        divides. The per-instalment fields below still win on save. */}
-                    <div className="space-y-2">
-                      <Label htmlFor="installmentTotalAmountManual">Importo totale *</Label>
-                      <Input
-                        id="installmentTotalAmountManual"
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        placeholder="333.41"
-                        {...register('installmentTotalAmount', { valueAsNumber: true })}
-                        aria-invalid={errors.installmentTotalAmount ? true : undefined}
-                      />
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <Label htmlFor="installmentCountManual">Numero di rate *</Label>
-                        <Input
-                          id="installmentCountManual"
-                          type="number"
-                          min="2"
-                          max="60"
-                          placeholder="5"
-                          {...register('installmentCount', { valueAsNumber: true })}
-                          aria-invalid={errors.installmentCount ? true : undefined}
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="installmentStartDateManual">Prima rata il *</Label>
-                        <Controller
-                          control={control}
-                          name="installmentStartDate"
-                          render={({ field }) => (
-                            <DateField
-                              id="installmentStartDateManual"
-                              value={field.value ? format(field.value, 'yyyy-MM-dd') : ''}
-                              onChange={(iso) => {
-                                if (!iso) return;
-                                const date = new Date(iso + 'T00:00:00');
-                                if (!Number.isNaN(date.getTime())) field.onChange(date);
-                              }}
-                              onBlur={field.onBlur}
-                            />
-                          )}
-                        />
-                      </div>
-                    </div>
-
-                    {(watchedInstallmentCount ?? 0) > 1 && (
-                      <>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            const count = getValues('installmentCount') || 2;
-                            const baseAmount = getValues('installmentTotalAmount') || 0;
-                            const perInstallment = Number((baseAmount / count).toFixed(2));
-                            setValue(
-                              'installmentAmounts',
-                              new Array(count).fill(perInstallment)
-                            );
-                          }}
-                        >
-                          Genera campi rate
-                        </Button>
-
-                        {watchedInstallmentAmounts &&
-                          watchedInstallmentAmounts.length > 0 && (
-                            <div className="space-y-2 max-h-[240px] overflow-y-auto">
-                              {Array.from({ length: watchedInstallmentCount || 0 }).map(
-                                (_, index) => {
-                                  const installmentDate = calculateInstallmentDate(
-                                    watchedInstallmentStartDate || new Date(),
-                                    index
-                                  );
-                                  return (
-                                    <div key={`installment-${index}`} className="flex items-center gap-2">
-                                      <Label className="w-36 text-sm shrink-0 text-muted-foreground">
-                                        Rata {index + 1} (
-                                        {format(installmentDate, 'MMM yyyy', {
-                                          locale: it,
-                                        })}
-                                        ):
-                                      </Label>
-                                      <Input
-                                        type="number"
-                                        step="0.01"
-                                        placeholder="0.00"
-                                        {...register(`installmentAmounts.${index}`, {
-                                          valueAsNumber: true,
-                                        })}
-                                      />
-                                    </div>
-                                  );
-                                }
-                              )}
-                            </div>
-                          )}
-
-                        {watchedInstallmentAmounts &&
-                          watchedInstallmentAmounts.length > 0 && (
-                            <div className="flex justify-end px-1">
-                              <span className="text-sm font-medium font-mono">
-                                Totale:{' '}
-                                {formatCurrency(
-                                  (watchedInstallmentAmounts || []).reduce(
-                                    (sum: number, amt: number) => sum + (amt || 0),
-                                    0
-                                  )
-                                )}
-                              </span>
-                            </div>
-                          )}
-                      </>
-                    )}
-                  </TabsContent>
-                </Tabs>
-              )}
-
-              {watchedIsInstallment && (
-                <div className="space-y-3 border-t border-border/60 pt-4">
-                  <DebitCheckRow
-                    checked={watchedAskDebitCheck !== false}
-                    onCheckedChange={(checked) => setValue('askDebitCheck', checked)}
-                    hint={DEBIT_CHECK_CREATE_HINT}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* ---- Ricorrenza (spese fisse/variabili/debiti, solo creazione) ----
-               One toggle, not one per cadence: the two are mutually exclusive, and two
-               switches kept out of sync by hand are a state machine the user has to run.
-               `canTypeRecur` is the single source on which types may recur. */}
-          {canTypeRecur(selectedType) && !expense && (
-            <div className="space-y-4 rounded-xl border border-border/60 bg-muted/30 p-4">
-              <div className="flex items-center justify-between gap-3">
-                <div className="space-y-0.5 min-w-0">
-                  <Label htmlFor="isRecurring" className="text-sm font-medium cursor-pointer">
-                    Ricorrenza
-                  </Label>
-                  <p className="text-xs text-muted-foreground">
-                    Crea questa voce in anticipo per più mesi o più anni
-                  </p>
-                </div>
-                <Switch
-                  id="isRecurring"
-                  checked={selectedIsRecurring || false}
-                  onCheckedChange={(checked) => {
-                    setValue('isRecurring', checked);
-                    if (checked) setValue('isInstallment', false);
-                  }}
-                  disabled={watchedIsInstallment || isRenewal}
-                />
-              </div>
-
-              {selectedIsRecurring && (
-                <div className="space-y-4">
-                  <Controller
-                    control={control}
-                    name="recurringFrequency"
-                    render={({ field }) => (
-                      <SegmentedPill size="sm"
-                        options={RECURRENCE_FREQUENCY_OPTIONS}
-                        value={field.value ?? DEFAULT_RECURRENCE_FREQUENCY}
-                        onChange={(next) => {
-                          field.onChange(next);
-                          // The count means months on one cadence and years on the other, so
-                          // carrying "12" across the switch would silently turn a year of
-                          // payments into twelve. Re-propose the new cadence's default, but
-                          // only while the user is still sitting on the old one's.
-                          if (getValues('recurringCount') === DEFAULT_RECURRENCE_COUNT[recurringFrequency]) {
-                            setValue('recurringCount', DEFAULT_RECURRENCE_COUNT[next]);
-                          }
-                        }}
-                        layoutId="expense-recurrence-frequency"
-                        ariaLabel="Cadenza della ricorrenza"
-                      />
-                    )}
-                  />
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="recurringCount">
-                        {recurringFrequency === 'yearly' ? 'Numero di anni *' : 'Numero di mesi *'}
-                      </Label>
-                      <Input
-                        id="recurringCount"
-                        type="number"
-                        min="1"
-                        max={MAX_RECURRENCE_OCCURRENCES[recurringFrequency]}
-                        {...register('recurringCount', { valueAsNumber: true })}
-                        aria-invalid={errors.recurringCount ? true : undefined}
-                        className={errors.recurringCount ? 'border-destructive' : ''}
-                      />
-                      {errors.recurringCount && (
-                        <p className="text-sm text-destructive">
-                          {errors.recurringCount.message}
-                        </p>
-                      )}
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="recurringDay">Giorno del mese *</Label>
-                      <Input
-                        id="recurringDay"
-                        type="number"
-                        min="1"
-                        max="31"
-                        {...register('recurringDay', { valueAsNumber: true })}
-                        aria-invalid={errors.recurringDay ? true : undefined}
-                        className={errors.recurringDay ? 'border-destructive' : ''}
-                      />
-                      {errors.recurringDay && (
-                        <p className="text-sm text-destructive">
-                          {errors.recurringDay.message}
-                        </p>
-                      )}
-                      <p className="text-xs text-muted-foreground">
-                        {recurringFrequency === 'yearly'
-                          ? 'Es: il 10 dello stesso mese, ogni anno'
-                          : 'Es: il 10 di ogni mese'}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* The series is materialised as real future-dated rows, so it shows up in
-                      Cashflow and Analisi straight away. Stating it costs one line; letting
-                      the user discover it from an unexpected projection costs their trust. */}
-                  {recurrencePreview && (
-                    <p className="text-xs text-muted-foreground">{recurrencePreview}</p>
-                  )}
-
-                  <div className="border-t border-border/60 pt-4">
-                    <DebitCheckRow
-                      checked={watchedAskDebitCheck !== false}
-                      onCheckedChange={(checked) => setValue('askDebitCheck', checked)}
-                      hint={DEBIT_CHECK_CREATE_HINT}
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* ---- Serie (modifica di una voce di una ricorrenza o di una rata) ----
-               The switch of a series that exists: it writes every row of the series on save
-               (`setSeriesDebitCheck`), not just this one. Fees and transfers belong to no series. */}
-          {expense && (expense.recurringParentId || expense.installmentParentId) && (
-            <div className="space-y-3 rounded-xl border border-border/60 bg-muted/30 p-4">
-              <div className="space-y-0.5">
-                <p className="text-sm font-medium">Serie</p>
-                <p className="text-xs text-muted-foreground">{describeSeries(expense)}</p>
-              </div>
-              <DebitCheckRow
-                checked={watchedAskDebitCheck !== false}
-                onCheckedChange={(checked) => setValue('askDebitCheck', checked)}
-                hint={DEBIT_CHECK_EDIT_HINT}
-              />
-            </div>
-          )}
-
         </CollapsibleContent>
       </Collapsible>
 
@@ -1537,6 +1539,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
   const loans = useMemo(() => allAssets.filter((a) => isRepayableDebt(a) || a.id === expense?.debtAssetId), [allAssets, expense?.debtAssetId]);
   // A fee row names the row it was charged for and takes no fee of its own.
   const isFeeRowEdit = !!expense && isFeeRow(expense);
+  // A saved row of no series can become the first of one (D-CF42).
+  const canStart = !!expense && canStartSeries(expense);
   const defaultDebitCashAssetId = settings?.defaultDebitCashAssetId || '__none__';
   const defaultCreditCashAssetId = settings?.defaultCreditCashAssetId || '__none__';
   const costCentersEnabled = settings?.costCentersEnabled ?? false;
@@ -1635,6 +1639,15 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       dayOfMonth: selectedRecurringDay,
     });
     if (dates.length === 0) return null;
+    if (expense) {
+      // The row itself is the first occurrence and stays on its date: only the ones after it are written.
+      if (dates.length === 1) return 'Questa voce resta l’unica della serie.';
+      const after = format(dates[1], 'dd/MM/yyyy');
+      const end = format(dates[dates.length - 1], 'dd/MM/yyyy');
+      return dates.length === 2
+        ? `Verrà creata un’altra voce, il ${after}.`
+        : `Verranno create altre ${dates.length - 1} voci, dal ${after} al ${end}.`;
+    }
     const first = format(dates[0], 'dd/MM/yyyy');
     const last = format(dates[dates.length - 1], 'dd/MM/yyyy');
     if (dates.length === 1) return `Verrà creata 1 voce, il ${first}.`;
@@ -1645,6 +1658,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     selectedRecurringFrequency,
     selectedRecurringCount,
     selectedRecurringDay,
+    expense,
   ]);
 
   // A category written from here (a new one, the transfer stub) reaches the key every reader
@@ -1737,10 +1751,10 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         link: expense.link || '',
         isRecurring: expense.isRecurring || false,
         recurringFrequency: resolveRecurrenceFrequency(expense.recurringFrequency),
-        recurringDay: expense.recurringDay,
-        // The length of a saved series is not editable from a single row: the toggle and its
-        // fields are creation-only. 1 keeps the value valid without implying anything.
-        recurringCount: 1,
+        recurringDay: expense.recurringDay ?? (canStartSeries(expense) ? expense.date.getDate() : undefined),
+        // The length of a saved series is not editable from a single row: 1 keeps the value valid
+        // without implying anything. A row of no series can become the first of one: the default count.
+        recurringCount: canStartSeries(expense) ? DEFAULT_RECURRENCE_COUNT[DEFAULT_RECURRENCE_FREQUENCY] : 1,
         linkedCashAssetId: expense.linkedCashAssetId || '__none__',
         transferCashAssetId: expense.transferCashAssetId || '__none__',
         // Filled in when the fee row has been read (the effect below).
@@ -1856,7 +1870,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
 
   useEffect(() => {
     // A renewal keeps the series' own day: its first date can be a clamped one (the 30th of April for a 31st).
-    if (selectedDate && selectedIsRecurring && !expense && !renewalOf) {
+    if (selectedDate && selectedIsRecurring && (!expense || canStartSeries(expense)) && !renewalOf) {
       setValue('recurringDay', selectedDate.getDate());
     }
   }, [selectedDate, selectedIsRecurring, expense, renewalOf, setValue]);
@@ -1935,7 +1949,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
                 : null,
             savedAmount: savedFee.fee ? Math.abs(savedFee.fee.amount) : null,
             type: selectedType,
-            isSeries: !isEdit && (!!selectedIsRecurring || !!watchedIsInstallment),
+            isSeries: (!isEdit || canStart) && (!!selectedIsRecurring || !!watchedIsInstallment),
           });
 
   const debtRepaymentHint = useMemo(() => {
@@ -2033,6 +2047,28 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     }
   };
 
+  /**
+   * The saved row becomes the first occurrence of a series (D-CF42): the ones after it are written, and
+   * those already past move their account and loan now, like a new series' would. It rejects when a write fails (the caller says it, no try here: the React
+   * Compiler does not compile this body inside one).
+   */
+  const startSeries = async (owner: string, row: Expense, data: ExpenseFormValues, now: Date) => {
+    const first: Expense = {
+      ...row,
+      recurringFrequency: data.recurringFrequency ?? DEFAULT_RECURRENCE_FREQUENCY,
+      recurringDay: data.recurringDay ?? row.date.getDate(),
+      debitCheckOff: data.askDebitCheck === false ? true : undefined,
+    };
+    const term = data.recurringCount ?? 1;
+    const started = await startSeriesFromRow(owner, first, term, now);
+    const debtMoved = await applyDebtRepayments(started.appliedDebtRows);
+    if ((await applyBalanceEffects(started.appliedEffects)) || debtMoved) {
+      queryClient.invalidateQueries({ queryKey: queryKeys.assets.all(owner) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.overview(owner) });
+    }
+    return started;
+  };
+
   const onSubmit = async (data: ExpenseFormValues) => {
     // Every refusal lands on the modal's reading line, where the reader is already looking —
     // a toast in the corner asks them to look away from the form that caused it.
@@ -2088,6 +2124,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       destinationName: allAssets.find((asset) => asset.id === transferCashAssetId)?.name,
       label: data.notes?.trim() || category.name,
     });
+    const startsSeries = canStart && canTypeRecur(data.type) && data.isRecurring === true;
     const newFee: ExpenseFee | undefined = requestedFee !== null && feeCategory ? { amount: requestedFee, category: feeCategory, notes: feeNote } : undefined;
 
     // The save is a function of its own, awaited in the try below: the React Compiler does not
@@ -2104,7 +2141,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         date: data.date,
         notes: data.notes,
         link: data.link,
-        isRecurring: canTypeRecur(data.type) ? data.isRecurring : false,
+        // A saved row that starts a series is written as a plain edit first, then `startSeriesFromRow` marks it.
+        isRecurring: canTypeRecur(data.type) && !startsSeries ? data.isRecurring : false,
         recurringFrequency: data.isRecurring
           ? (data.recurringFrequency ?? DEFAULT_RECURRENCE_FREQUENCY)
           : undefined,
@@ -2266,7 +2304,25 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
           },
         };
 
-        toast.success(data.type === 'transfer' ? 'Trasferimento aggiornato con successo' : 'Spesa aggiornata con successo');
+        if (startsSeries) {
+          // The edit above is saved whatever happens here: a failure says so instead of asking to save it twice.
+          const started = await startSeries(ownerId, saved.row, data, now).catch((error: unknown) => {
+            console.error('Error starting a series from a saved row:', error);
+            return null;
+          });
+          if (!started) {
+            toast.error('Le modifiche sono salvate, ma la ricorrenza non è stata completata. Controlla i movimenti prima di riprovare.');
+          } else {
+            saved = { id: expense.id, row: started.row };
+            toast.success(
+              started.count === 0
+                ? 'Spesa aggiornata con successo'
+                : `Spesa aggiornata: ${started.count === 1 ? 'creata un’altra voce' : `create altre ${started.count} voci`} della serie`
+            );
+          }
+        } else {
+          toast.success(data.type === 'transfer' ? 'Trasferimento aggiornato con successo' : 'Spesa aggiornata con successo');
+        }
       } else {
         // Every row of the shape carries its account; the rows already happened move it now
         // (in one transaction, BEFORE the success toast), the ones to come on their own date.
@@ -2354,8 +2410,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
 
   // The eyebrow carries the context and, after a centred dot, the scope — which is where the
   // type badge went: a Badge beside the title was a second label register for the same fact.
-  // The scope names ONE row's type, so it takes the picker's singular label («Spesa variabile»)
-  // and not `EXPENSE_TYPE_LABELS`, which is the plural of a category group («Spese Variabili»).
+  // The scope names ONE row's type, so it takes the picker's singular label («Spesa»)
+  // and not `EXPENSE_TYPE_LABELS`, which is the plural of a category group («Spese»).
   const dialogEyebrow = isTypePicker
     ? 'Nuova voce · Passo 1 di 2'
     // Step 2 keeps the counter: the eyebrow used to drop from «Passo 1 di 2» to the type alone.
@@ -2407,7 +2463,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       }
       setStep(2);
     },
-    [handleTypeChange, setValue]
+    [handleTypeChange, setValue, setStep]
   );
 
   /**
@@ -2430,7 +2486,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       notices.push(
         'Era un trasferimento: il movimento verrà stornato da entrambi i conti e il nuovo importo applicato al conto selezionato.'
       );
-      notices.push('La voce entrerà nei totali di spesa/entrata e nei budget per tipo, se configurati.');
+      notices.push('La voce entrerà nei totali di spesa/entrata e nei budget, se configurati.');
       if (savedFee.fee) {
         notices.push('La sua commissione verrà eliminata e il conto di origine riaccreditato di quanto aveva pagato.');
       }
@@ -2445,7 +2501,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
           `L'importo cambierà segno (da ${EXPENSE_TYPE_LABELS[expense.type]} a ${EXPENSE_TYPE_LABELS[selectedType]}) e il saldo del conto collegato verrà corretto.`
         );
       }
-      notices.push('La voce passerà sotto un altro budget per tipo, se ne hai configurati.');
+      notices.push('La voce passerà ai budget della nuova categoria, se ne hai configurati.');
     }
     if (expense.type === 'debt' && expense.debtAssetId) {
       notices.push('Non sarà più una rata del mutuo: la quota capitale che aveva ridotto il debito dell’immobile torna sul debito.');
@@ -2491,6 +2547,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     onTypeChange: handleTypeChange,
     onBackToTypePicker: isEdit || isRenewal ? undefined : () => setStep(1),
     isRenewal,
+    canStart,
     typeChangeNotice,
     feeEnabled,
     feeHint,

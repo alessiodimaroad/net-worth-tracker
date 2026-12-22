@@ -1,6 +1,7 @@
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import { BudgetConfig, BudgetItem } from '@/types/budget';
+import { isRetiredTypeBudget } from '@/lib/utils/budgetUtils';
 
 // Budget Service
 //
@@ -28,11 +29,13 @@ export async function getBudgetConfig(userId: string): Promise<BudgetConfig | nu
     }
 
     const data = docSnap.data();
+    const stored = (data.items || []) as BudgetItem[];
     return {
       userId: data.userId,
       // Migrate items saved before income/expense kind, period, or the
       // monthlyAmount→amount rename existed.
-      items: ((data.items || []) as BudgetItem[]).map(normalizeItem),
+      items: stored.filter((item) => !isRetiredTypeBudget(item)).map(normalizeItem),
+      retired: stored.filter(isRetiredTypeBudget).map(describeRetired),
       overallMonthlyAmount: data.overallMonthlyAmount,
       alertsEnabled: data.alertsEnabled,
       alertThresholds: data.alertThresholds,
@@ -86,6 +89,17 @@ export async function saveBudgetConfig(
     console.error('Error saving budget config:', error);
     throw error;
   }
+}
+
+const RETIRED_LABELS: Record<string, string> = {
+  variable: 'Spese variabili',
+  fixed: 'Spese fisse',
+  debt: 'Debiti',
+};
+
+/** What the window says of a dropped type budget: the name it had, and its amount. */
+function describeRetired(item: { expenseType?: string; amount?: number; monthlyAmount?: number }): { label: string; amount: number } {
+  return { label: RETIRED_LABELS[item.expenseType ?? ''] ?? 'Tipo di spesa', amount: item.amount ?? item.monthlyAmount ?? 0 };
 }
 
 /**

@@ -10,7 +10,7 @@
 
 import type { ExpenseType } from '@/types/expenses';
 
-export const MOVEMENT_TYPE_ORDER: ExpenseType[] = ['income', 'fixed', 'variable', 'debt', 'transfer'];
+export const MOVEMENT_TYPE_ORDER: ExpenseType[] = ['income', 'variable', 'debt', 'transfer'];
 
 export interface MovementCategorySelection {
   selectedTypes: ExpenseType[];

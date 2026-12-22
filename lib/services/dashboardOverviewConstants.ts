@@ -64,7 +64,7 @@ export const DASHBOARD_OVERVIEW_SUMMARY_COLLECTION = 'dashboardOverviewSummaries
 // debt and «Fuori dal budget» rows already booked, which the month-end estimate counts once instead of
 // scaling by the days left; a stored summary would keep the old, inflated estimate.
 // Bumped from 26→27 (solo fork, 2026-12-22, D-CF41): `expensesOnceToDate` is gone with the month-end estimate.
-export const DASHBOARD_OVERVIEW_SOURCE_VERSION = 27;
+export const DASHBOARD_OVERVIEW_SOURCE_VERSION = 28;
 // The materialized summary is stale when invalidated, of another source version, computed on an
 // earlier Italian DAY (the payload is the day's: the current/previous month and the month-end
 // projection are read from «today»), or older than this. Every mutation of an input already

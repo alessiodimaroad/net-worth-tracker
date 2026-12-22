@@ -1,11 +1,12 @@
 // Expense categories for cashflow tracking.
 // These are mutually exclusive and determine UI filtering/display logic.
-// - fixed: Regular fixed expenses (rent, subscriptions)
-// - variable: Variable expenses (groceries, entertainment)
+// - variable: Every spending («Spese»). The one spending type since D-CF42; documents written before
+//   may still store `fixed`, read as this one through lib/utils/expenseKind.ts. Whether a row is
+//   «fissa» is a fact of the row (it repeats, or is an instalment: `isFixedExpense`), not of the type
 // - debt: Debt payments (loan installments, mortgages)
 // - income: Income entries (salary, bonuses, gifts)
 // - transfer: Inter-account transfers (net-zero for portfolio, excluded from all metrics)
-export type ExpenseType = 'fixed' | 'variable' | 'debt' | 'income' | 'transfer';
+export type ExpenseType = 'variable' | 'debt' | 'income' | 'transfer';
 
 // How often a recurring expense series repeats.
 // Declared here rather than next to the date arithmetic (lib/utils/recurrenceDates.ts) so that
@@ -13,8 +14,7 @@ export type ExpenseType = 'fixed' | 'variable' | 'debt' | 'income' | 'transfer';
 export type RecurrenceFrequency = 'monthly' | 'yearly';
 
 export const EXPENSE_TYPE_LABELS: Record<ExpenseType, string> = {
-  fixed: 'Spese Fisse',
-  variable: 'Spese Variabili',
+  variable: 'Spese',
   debt: 'Debiti',
   income: 'Entrate',
   transfer: 'Trasferimento',
@@ -37,7 +37,7 @@ export const UNCATEGORIZED_LABEL = 'Senza categoria';
 // The 50/30/20 role of a spending category (opt-in, settings.spendingRolesEnabled).
 // Lives ONLY on the category/subcategory documents, never on an Expense row: rows carry
 // categoryId, so a reclassification is retroactive with no bulk update. Absent = «Da
-// classificare». Meaningful only for spending types (fixed/variable/debt) — resolved in
+// classificare». Meaningful only for spending types (variable/debt) — resolved in
 // lib/utils/spendingRoles.ts, the one place that decides a row's role.
 export type SpendingRole = 'need' | 'want' | 'saving';
 
@@ -307,5 +307,6 @@ export interface ExpenseFormData {
   excludeFromBudget?: boolean; // «Fuori dal budget»: Budget skips the row, every other total keeps it (see Expense)
   debitCheckOff?: true; // «Chiedimi se è arrivato» switched off on a new series: written on every row (see Expense)
   recurringParentId?: string; // A renewal joins the series it extends instead of opening a new one (doc/promemoria-ricorrenze § 5.5)
+  recurringTerm?: number; // The length the rows carry when it is not the count written (a series started from a saved row)
 }
 

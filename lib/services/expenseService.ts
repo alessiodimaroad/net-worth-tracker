@@ -5,13 +5,13 @@
  *
  * Features:
  * - CRUD operations for expenses (create, read, update, delete)
- * - Recurring expenses (monthly or yearly series of fixed/variable/debt entries)
+ * - Recurring expenses (monthly or yearly series of spending or debt entries)
  * - Installment expenses (BNPL - Buy Now Pay Later)
  * - Monthly summaries and statistics with month-over-month comparison
  * - Category and subcategory management integration
  *
  * Amount sign convention:
- * - Expenses (fixed, variable, debt): stored as negative values
+ * - Expenses (variable, debt): stored as negative values
  * - Income: stored as positive values
  * - Transfers: stored as positive values (direction encoded by origin/destination asset IDs)
  * This allows simple summing for net cashflow calculations.
@@ -41,7 +41,7 @@ import { invalidateDashboardOverviewSummary } from '@/lib/services/dashboardOver
 import { markExpenseMonthsChanged } from '@/lib/services/expenseTotalsClient';
 import { needsSignFlip, crossesTransferBoundary } from '@/lib/utils/expenseTypeTransition';
 import { buildRecurrenceDates, resolveRecurrenceFrequency } from '@/lib/utils/recurrenceDates';
-import { buildRenewal } from '@/lib/utils/recurringReminders';
+import { buildRenewal, type Renewal } from '@/lib/utils/recurringReminders';
 import { appliedBalanceEffectsOf, editBalanceEffects, hasDatedEffects, repaysDebt, reverseBalanceEffects, selectLinkableOccurrences, settlesLater, type BalanceEffect, type SettlementRow } from '@/lib/utils/cashSettlement';
 import { buildExpenseFeeFormData, type ExpenseFeeCategory, type ExpenseFeePlan } from '@/lib/utils/expenseFee';
 import { selectDebtLinkableOccurrences, type DebtRow } from '@/lib/utils/mortgageRepayment';
@@ -50,6 +50,7 @@ import {
   ExpenseFormData,
   ExpenseType
 } from '@/types/expenses';
+import { withNormalizedType } from '@/lib/utils/expenseKind';
 
 const EXPENSES_COLLECTION = 'expenses';
 
@@ -85,7 +86,7 @@ export async function getAllExpenses(userId: string): Promise<Expense[]> {
 
     const expenses = querySnapshot.docs.map(doc => ({
       id: doc.id,
-      ...doc.data(),
+      ...withNormalizedType(doc.data()),
       date: doc.data().date?.toDate() || new Date(),
       createdAt: doc.data().createdAt?.toDate() || new Date(),
       updatedAt: doc.data().updatedAt?.toDate() || new Date(),
@@ -155,7 +156,7 @@ export async function getExpensesByDateRange(
 
     const expenses = querySnapshot.docs.map(doc => ({
       id: doc.id,
-      ...doc.data(),
+      ...withNormalizedType(doc.data()),
       date: doc.data().date?.toDate() || new Date(),
       createdAt: doc.data().createdAt?.toDate() || new Date(),
       updatedAt: doc.data().updatedAt?.toDate() || new Date(),
@@ -486,7 +487,7 @@ async function writeExpenseRows(
 }
 
 /**
- * Create a recurring expense series (fixed, variable or debt).
+ * Create a recurring expense series (spending or debt).
  *
  * The series is MATERIALISED: one real, future-dated document per occurrence, all sharing a
  * `recurringParentId` so they can be deleted together. Nothing downstream evaluates a rule —
@@ -561,7 +562,8 @@ async function createRecurringExpenses(
         recurringDay,
         recurringParentId: parentId,
         // The length the user chose, for «Rinnova per N mesi» (doc/promemoria-ricorrenze § 5.1, D-PR11).
-        recurringTerm: dates.length,
+        // A series started from a saved row passes the whole length, the first row included.
+        recurringTerm: expenseData.recurringTerm ?? dates.length,
         linkedCashAssetId,
         debtAssetId,
         ...settlement,
@@ -846,7 +848,7 @@ function expenseFromSnapshot(snapshot: DocumentSnapshot): Expense {
   const data = snapshot.data()!;
   return {
     id: snapshot.id,
-    ...data,
+    ...withNormalizedType(data),
     date: data.date?.toDate() || new Date(),
     createdAt: data.createdAt?.toDate() || new Date(),
     updatedAt: data.updatedAt?.toDate() || new Date(),
@@ -971,7 +973,7 @@ export function calculateTotalIncome(expenses: Expense[]): number {
 }
 
 /** Expense types that count as real spending (excludes income and transfers). */
-export const COUNTABLE_EXPENSE_TYPES: ExpenseType[] = ['fixed', 'variable', 'debt'];
+export const COUNTABLE_EXPENSE_TYPES: ExpenseType[] = ['variable', 'debt'];
 
 /** Returns true if the expense is a real spending entry (not income or transfer). */
 export function isCountableExpense(e: Expense): boolean {
@@ -1498,7 +1500,7 @@ export async function getExpensesByRecurringParentId(
 
     return snapshot.docs.map(doc => ({
       id: doc.id,
-      ...doc.data(),
+      ...withNormalizedType(doc.data()),
       date: doc.data().date?.toDate() || new Date(),
       createdAt: doc.data().createdAt?.toDate() || new Date(),
       updatedAt: doc.data().updatedAt?.toDate() || new Date(),
@@ -1539,7 +1541,7 @@ export async function getExpensesByInstallmentParentId(
 
     return snapshot.docs.map(doc => ({
       id: doc.id,
-      ...doc.data(),
+      ...withNormalizedType(doc.data()),
       date: doc.data().date?.toDate() || new Date(),
       createdAt: doc.data().createdAt?.toDate() || new Date(),
       updatedAt: doc.data().updatedAt?.toDate() || new Date(),
@@ -1637,8 +1639,64 @@ export async function renewRecurringSeries(
   term: number,
   now: Date
 ): Promise<{ count: number; first: Date | null; last: Date | null }> {
-  const renewal = buildRenewal(last, term);
-  if (renewal.count === 0 || !last.recurringParentId) return { count: 0, first: null, last: null };
+  const { renewal } = await writeOccurrencesAfter(userId, last, term, undefined, now);
+  if (renewal.count === 0) return { count: 0, first: null, last: null };
+  return { count: renewal.count, first: renewal.rows[0].date, last: renewal.rows[renewal.rows.length - 1].date };
+}
+
+/**
+ * Turn a saved row into the first occurrence of a series of `term` (D-CF42, «Ricorrenza» on an edited
+ * row). The `term − 1` rows after it are written first, then the row itself is marked: a failure in between
+ * leaves the row as it was. Unlike a renewal's, these rows can be in the past: their effects are returned
+ * for the caller to apply, exactly like `createExpenseSettledOnDate`.
+ */
+export async function startSeriesFromRow(
+  userId: string,
+  row: Expense,
+  term: number,
+  now: Date
+): Promise<{ row: Expense; count: number; appliedEffects: BalanceEffect[]; appliedDebtRows: DebtRow[] }> {
+  const first: Expense = {
+    ...row,
+    isRecurring: true,
+    recurringFrequency: resolveRecurrenceFrequency(row.recurringFrequency),
+    recurringDay: row.recurringDay ?? row.date.getDate(),
+    recurringParentId: `recurring-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
+    recurringTerm: term,
+  };
+  const { renewal, written } = await writeOccurrencesAfter(userId, first, term - 1, term, now);
+  await updateDoc(
+    doc(db, EXPENSES_COLLECTION, row.id),
+    removeUndefinedFields({
+      isRecurring: true,
+      recurringFrequency: first.recurringFrequency,
+      recurringDay: first.recurringDay,
+      recurringParentId: first.recurringParentId,
+      recurringTerm: term,
+      debitCheckOff: first.debitCheckOff,
+      updatedAt: now,
+    })
+  );
+  const rows = written?.rows ?? [];
+  const ids = written?.ids ?? [];
+  return {
+    row: first,
+    count: renewal.count,
+    appliedEffects: rows.flatMap(appliedBalanceEffectsOf),
+    appliedDebtRows: rows.map((r, index) => ({ ...r, id: ids[index] })).filter((r) => repaysDebt(r) && !r.balancePending),
+  };
+}
+
+/** `count` rows after `last` in its series, copied from it with its fee row; `term` is the length they carry (default `count`). */
+async function writeOccurrencesAfter(
+  userId: string,
+  last: Expense,
+  count: number,
+  term: number | undefined,
+  now: Date
+): Promise<{ renewal: Renewal; written: WrittenRows | null }> {
+  const renewal = buildRenewal(last, last.recurringParentId ? count : 0);
+  if (renewal.count === 0) return { renewal, written: null };
   const feeRow = await getFeeOf(last);
   const fee: ExpenseFee | undefined = feeRow
     ? {
@@ -1667,6 +1725,7 @@ export async function renewRecurringSeries(
     recurringFrequency: fields.recurringFrequency,
     recurringDay: fields.recurringDay,
     recurringCount: renewal.count,
+    recurringTerm: term,
     recurringParentId: fields.recurringParentId,
     linkedCashAssetId: fields.linkedCashAssetId,
     debtAssetId: fields.debtAssetId,
@@ -1676,8 +1735,7 @@ export async function renewRecurringSeries(
     excludeFromBudget: fields.excludeFromBudget,
     debitCheckOff: fields.debitCheckOff,
   };
-  await writeExpenseRows(userId, formData, fields.categoryName, fields.subCategoryName, now, fee);
-  return { count: renewal.count, first: renewal.rows[0].date, last: renewal.rows[renewal.rows.length - 1].date };
+  return { renewal, written: await writeExpenseRows(userId, formData, fields.categoryName, fields.subCategoryName, now, fee) };
 }
 
 /**

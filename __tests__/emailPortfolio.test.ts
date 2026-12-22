@@ -75,7 +75,7 @@ const LEDGER = [
 
 function context(overrides: Partial<GrowthDriverContext> = {}): GrowthDriverContext {
   return {
-    expenses: [flow('income', 1000, 2026, 9, 5), flow('fixed', -700, 2026, 9, 6), flow('fixed', -400, 2026, 9, 25)],
+    expenses: [flow('income', 1000, 2026, 9, 5), flow('variable', -700, 2026, 9, 6), flow('variable', -400, 2026, 9, 25)],
     transactions: LEDGER,
     assets: ASSETS,
     pension: { contributions: [contribution('fund', 100, new Date(2026, 8, 10, 12))], startMonth: '2026-01' },

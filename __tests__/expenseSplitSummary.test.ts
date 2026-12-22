@@ -169,7 +169,7 @@ describe('summarizeExpenseSplit', () => {
   const input = (expenses: Expense[]) => ({ expenses, members: MEMBERS, now: NOW });
 
   it('treats a row with no owner as common and pools it', () => {
-    const summary = summarizeExpenseSplit(input([makeRow('fixed', 800), makeRow('variable', 200)]));
+    const summary = summarizeExpenseSplit(input([makeRow('debt', 800), makeRow('variable', 200)]));
 
     expect(summary.common.total).toBe(1000);
     expect(summary.common.rowCount).toBe(2);
@@ -205,7 +205,7 @@ describe('summarizeExpenseSplit', () => {
       input([
         incomeOf(GIUSEPPE, 2400),
         incomeOf(MARCELLA, 1600),
-        makeRow('fixed', 1000),
+        makeRow('debt', 1000),
         makeRow('variable', 300, { personalMemberId: GIUSEPPE.id }),
       ])
     );
@@ -220,7 +220,7 @@ describe('summarizeExpenseSplit', () => {
 
   it('leaves every split-dependent figure null when the basis is unavailable', () => {
     const summary = summarizeExpenseSplit(
-      input([incomeOf(GIUSEPPE, 2400), makeRow('fixed', 1000), makeRow('variable', 300, { personalMemberId: MARCELLA.id })])
+      input([incomeOf(GIUSEPPE, 2400), makeRow('debt', 1000), makeRow('variable', 300, { personalMemberId: MARCELLA.id })])
     );
 
     expect(summary.basis.kind).toBe('unavailable');
@@ -235,7 +235,7 @@ describe('summarizeExpenseSplit', () => {
   // admitting the row lost its owner.
   it('parks a row whose member no longer exists instead of folding it into the pool', () => {
     const summary = summarizeExpenseSplit(
-      input([makeRow('fixed', 1000), makeRow('variable', 250, { personalMemberId: 'm-deleted' })])
+      input([makeRow('debt', 1000), makeRow('variable', 250, { personalMemberId: 'm-deleted' })])
     );
 
     expect(summary.common.total).toBe(1000);
@@ -245,8 +245,8 @@ describe('summarizeExpenseSplit', () => {
   it('carries the part of the pool still ahead, by calendar day', () => {
     const summary = summarizeExpenseSplit(
       input([
-        makeRow('fixed', 700, { date: new Date(2026, 7, 10, 12, 0, 0) }),
-        makeRow('fixed', 300, { date: new Date(2026, 7, 28, 12, 0, 0) }),
+        makeRow('debt', 700, { date: new Date(2026, 7, 10, 12, 0, 0) }),
+        makeRow('debt', 300, { date: new Date(2026, 7, 28, 12, 0, 0) }),
       ])
     );
 
@@ -261,8 +261,8 @@ describe('summarizeExpenseSplit', () => {
       input([
         incomeOf(GIUSEPPE, 2400),
         incomeOf(MARCELLA, 1600),
-        makeRow('fixed', 700, { date: new Date(2026, 7, 10, 12, 0, 0) }),
-        makeRow('fixed', 300, { date: new Date(2026, 7, 28, 12, 0, 0) }),
+        makeRow('debt', 700, { date: new Date(2026, 7, 10, 12, 0, 0) }),
+        makeRow('debt', 300, { date: new Date(2026, 7, 28, 12, 0, 0) }),
       ])
     );
 
@@ -296,7 +296,7 @@ describe('summarizeExpenseSplit', () => {
       input([
         incomeOf(GIUSEPPE, 2400, { date: new Date(2026, 7, 28, 12, 0, 0) }),
         incomeOf(MARCELLA, 1600),
-        makeRow('fixed', 1000, { date: new Date(2026, 7, 10, 12, 0, 0) }),
+        makeRow('debt', 1000, { date: new Date(2026, 7, 10, 12, 0, 0) }),
       ])
     );
 
@@ -316,8 +316,8 @@ describe('summarizeExpenseSplit', () => {
         incomeOf(GIUSEPPE, 1000),
         incomeOf(MARCELLA, 1000),
         makeRow('income', 1000, { personalMemberId: 'm-luca' }),
-        makeRow('fixed', 100.01, { date: new Date(2026, 7, 10, 12, 0, 0) }),
-        makeRow('fixed', 50, { date: new Date(2026, 7, 28, 12, 0, 0) }),
+        makeRow('debt', 100.01, { date: new Date(2026, 7, 10, 12, 0, 0) }),
+        makeRow('debt', 50, { date: new Date(2026, 7, 28, 12, 0, 0) }),
       ],
       members: THREE,
       now: NOW,
@@ -342,7 +342,7 @@ describe('summarizeExpenseSplit — income left «in comune»', () => {
 
   it('subtracts the common income from the pool before splitting it', () => {
     const summary = summarizeExpenseSplit(
-      input([incomeOf(GIUSEPPE, 2400), incomeOf(MARCELLA, 1600), makeRow('fixed', 1000), commonIncome(300)])
+      input([incomeOf(GIUSEPPE, 2400), incomeOf(MARCELLA, 1600), makeRow('debt', 1000), commonIncome(300)])
     );
 
     expect(summary.common).toMatchObject({ total: 1000, rowCount: 1, income: 300, incomeRowCount: 1, toSplit: 700, surplus: 0 });
@@ -359,7 +359,7 @@ describe('summarizeExpenseSplit — income left «in comune»', () => {
   // nobody a share, and the basis still declares it: two facts about one row, both stated.
   it('counts a salary left in comune as common income too, and still declares it in the basis', () => {
     const summary = summarizeExpenseSplit(
-      input([incomeOf(GIUSEPPE, 2400), incomeOf(MARCELLA, 1600), makeRow('income', 1000), makeRow('fixed', 1500)])
+      input([incomeOf(GIUSEPPE, 2400), incomeOf(MARCELLA, 1600), makeRow('income', 1000), makeRow('debt', 1500)])
     );
 
     expect(summary.common.income).toBe(1000);
@@ -376,7 +376,7 @@ describe('summarizeExpenseSplit — income left «in comune»', () => {
       input([
         incomeOf(GIUSEPPE, 2400),
         incomeOf(MARCELLA, 1600),
-        makeRow('fixed', 1000),
+        makeRow('debt', 1000),
         commonIncome(1300),
         makeRow('variable', 300, { personalMemberId: GIUSEPPE.id }),
       ])
@@ -397,8 +397,8 @@ describe('summarizeExpenseSplit — income left «in comune»', () => {
       input([
         incomeOf(GIUSEPPE, 2400),
         incomeOf(MARCELLA, 1600),
-        makeRow('fixed', 1000, { date: new Date(2026, 7, 10, 12, 0, 0) }),
-        makeRow('fixed', 1500, { date: new Date(2026, 7, 28, 12, 0, 0) }),
+        makeRow('debt', 1000, { date: new Date(2026, 7, 10, 12, 0, 0) }),
+        makeRow('debt', 1500, { date: new Date(2026, 7, 28, 12, 0, 0) }),
         commonIncome(1000, { date: new Date(2026, 7, 10, 12, 0, 0) }),
       ])
     );
@@ -415,7 +415,7 @@ describe('summarizeExpenseSplit — income left «in comune»', () => {
       input([
         incomeOf(GIUSEPPE, 2400),
         incomeOf(MARCELLA, 1600),
-        makeRow('fixed', 1000, { date: new Date(2026, 7, 10, 12, 0, 0) }),
+        makeRow('debt', 1000, { date: new Date(2026, 7, 10, 12, 0, 0) }),
         commonIncome(400, { date: new Date(2026, 7, 28, 12, 0, 0) }),
       ])
     );
@@ -434,7 +434,7 @@ describe('summarizeExpenseSplit — income left «in comune»', () => {
       input([
         incomeOf(GIUSEPPE, 2000),
         incomeOf(MARCELLA, 1600),
-        makeRow('fixed', 1000),
+        makeRow('debt', 1000),
         commonIncome(400, { personalMemberId: GIUSEPPE.id }),
         commonIncome(80, { personalMemberId: MARCELLA.id, date: new Date(2026, 7, 28, 12, 0, 0) }),
       ])
@@ -460,7 +460,7 @@ describe('summarizeExpenseSplit — income left «in comune»', () => {
       input([
         incomeOf(GIUSEPPE, 2400),
         incomeOf(MARCELLA, 1600),
-        makeRow('fixed', 1000),
+        makeRow('debt', 1000),
         commonIncome(200, { personalMemberId: 'm-deleted' }),
       ])
     );
@@ -562,9 +562,9 @@ describe('selectSplitStrip', () => {
       input([
         incomeOf(GIUSEPPE, 2400),
         incomeOf(MARCELLA, 1600),
-        makeRow('fixed', 1000),
+        makeRow('debt', 1000),
         // Still ahead: inside the period's residual, outside the booked one.
-        makeRow('fixed', 1500, { date: new Date(2026, 7, 28, 12) }),
+        makeRow('debt', 1500, { date: new Date(2026, 7, 28, 12) }),
         makeRow('variable', 1100, { personalMemberId: MARCELLA.id }),
       ])
     );

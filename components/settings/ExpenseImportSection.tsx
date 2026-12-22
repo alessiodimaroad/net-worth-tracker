@@ -46,8 +46,7 @@ interface ExpenseImportSectionProps {
 }
 
 const TYPE_LABELS: Record<string, string> = {
-  fixed: 'Spese Fisse',
-  variable: 'Spese Variabili',
+  variable: 'Spese',
   debt: 'Debiti',
   income: 'Entrate',
 };

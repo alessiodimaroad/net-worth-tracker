@@ -5,7 +5,7 @@
  *
  * Features:
  * - CRUD operations for categories and subcategories
- * - Filter categories by type (fixed, variable, debt, income)
+ * - Filter categories by type (variable, debt, income)
  * - Cascading updates: When category/subcategory names change, all associated expenses are updated
  * - Subcategories stored as nested array within category documents
  *
@@ -37,6 +37,7 @@ import {
   updateExpensesCategoryName,
   updateExpensesType,
 } from './expenseService';
+import { withNormalizedType } from '@/lib/utils/expenseKind';
 
 const CATEGORIES_COLLECTION = 'expenseCategories';
 
@@ -56,7 +57,7 @@ export async function getAllCategories(userId: string): Promise<ExpenseCategory[
 
     const categories = querySnapshot.docs.map(doc => ({
       id: doc.id,
-      ...doc.data(),
+      ...withNormalizedType(doc.data()),
       createdAt: doc.data().createdAt?.toDate() || new Date(),
       updatedAt: doc.data().updatedAt?.toDate() || new Date(),
       subCategories: doc.data().subCategories || [],
@@ -100,7 +101,7 @@ export async function getCategoryById(categoryId: string): Promise<ExpenseCatego
 
     return {
       id: categoryDoc.id,
-      ...categoryDoc.data(),
+      ...withNormalizedType(categoryDoc.data()),
       createdAt: categoryDoc.data().createdAt?.toDate() || new Date(),
       updatedAt: categoryDoc.data().updatedAt?.toDate() || new Date(),
       subCategories: categoryDoc.data().subCategories || [],

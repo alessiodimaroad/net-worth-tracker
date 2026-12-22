@@ -7,16 +7,11 @@ import type { MultiSelectGroup } from '@/components/ui/multi-select';
 
 const CATEGORY_OPTIONS: MultiSelectGroup[] = [
   {
-    heading: 'Spese Fisse',
+    heading: 'Spese',
     options: [
       { value: 'cat-1', label: 'Affitto' },
       { value: 'cat-2', label: 'Abbonamenti' },
       { value: 'cat-3', label: 'Assicurazioni' },
-    ],
-  },
-  {
-    heading: 'Spese Variabili',
-    options: [
       { value: 'cat-4', label: 'Alimentari' },
       { value: 'cat-5', label: 'Trasporti' },
       { value: 'cat-6', label: 'Ristoranti' },

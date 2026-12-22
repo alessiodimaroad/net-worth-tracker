@@ -2,7 +2,7 @@
 type PT = 'monthly' | 'quarterly' | 'semiannual' | 'yearly';
 type Mood = 'risk-on' | 'risk-off' | 'neutral' | 'mixed';
 
-export interface Cat { name: string; type: 'fixed' | 'variable' | 'debt'; role: 'need' | 'want' | 'saving'; cur: number; prev: number; yoy: number | null; tx: number; subs?: Array<[string, number, number]> }
+export interface Cat { name: string; type: 'variable' | 'debt'; role: 'need' | 'want' | 'saving'; cur: number; prev: number; yoy: number | null; tx: number; subs?: Array<[string, number, number]> }
 export interface Move { band: string; market: number; traded?: number; paidIn?: number; other?: number }
 export interface Trade { name: string; legs: Array<{ assetClass: string; percentage: number; subCategory?: string }>; lev?: number; buys?: number; bq?: number; inv?: number; sells?: number; sq?: number; proc?: number; tax?: number | null }
 export interface Scenario {
@@ -40,12 +40,12 @@ export interface Scenario {
 function std(months: number, over: Partial<Record<string, Partial<Cat>>> = {}, drift = { prev: 0.96, yoy: 0.93 }): Cat[] {
   const base: Cat[] = [
     { name: 'Mutuo', type: 'debt', role: 'need', cur: 780, prev: 780, yoy: 780, tx: 1, subs: [['Rata', 780, 1]] },
-    { name: 'Casa', type: 'fixed', role: 'need', cur: 290, prev: 0, yoy: 0, tx: 3, subs: [['Bollette', 205, 2], ['Condominio', 85, 1]] },
+    { name: 'Casa', type: 'variable', role: 'need', cur: 290, prev: 0, yoy: 0, tx: 3, subs: [['Bollette', 205, 2], ['Condominio', 85, 1]] },
     { name: 'Alimentari', type: 'variable', role: 'need', cur: 540, prev: 0, yoy: 0, tx: 9, subs: [['Supermercato', 470, 7], ['Mercato', 70, 2]] },
     { name: 'Trasporti', type: 'variable', role: 'need', cur: 210, prev: 0, yoy: 0, tx: 5, subs: [['Carburante', 140, 3], ['Abbonamento treno', 70, 1]] },
     { name: 'Ristoranti', type: 'variable', role: 'want', cur: 240, prev: 0, yoy: 0, tx: 5 },
     { name: 'Shopping', type: 'variable', role: 'want', cur: 170, prev: 0, yoy: 0, tx: 3 },
-    { name: 'Abbonamenti', type: 'fixed', role: 'want', cur: 55, prev: 0, yoy: 0, tx: 4, subs: [['Streaming', 30, 2], ['Palestra', 25, 1]] },
+    { name: 'Abbonamenti', type: 'variable', role: 'want', cur: 55, prev: 0, yoy: 0, tx: 4, subs: [['Streaming', 30, 2], ['Palestra', 25, 1]] },
     { name: 'Salute', type: 'variable', role: 'need', cur: 60, prev: 0, yoy: 0, tx: 2 },
   ];
   return base.map((c) => {

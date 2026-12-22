@@ -114,7 +114,7 @@ export function selectSplitStrip(summary: ExpenseSplitSummary): StripFigure[] {
 export const SPLIT_UNASSIGNED_LABEL = 'Senza intestatario';
 
 /** Spending types, in this app's convention: a transfer is net-zero and never spending. */
-const SPENDING_TYPES = new Set(['fixed', 'variable', 'debt']);
+const SPENDING_TYPES = new Set(['variable', 'debt']);
 
 export interface SplitMember {
   id: string;

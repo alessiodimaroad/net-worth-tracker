@@ -30,6 +30,7 @@ import {
   type ItalyMonth,
 } from '@/types/expenseTotals';
 import { ITALY_TIMEZONE, getItalyMonthYear } from '@/lib/utils/dateHelpers';
+import { normalizeExpenseType } from '@/lib/utils/expenseKind';
 
 /** An aggregated row's id prefix: never a Firestore id (those have no colon). */
 export const AGGREGATED_ROW_PREFIX = 'agg:';
@@ -196,7 +197,7 @@ export function aggregatedRowsOf(
       id: `${AGGREGATED_ROW_PREFIX}${italyMonthLabel(m)}:${index}`,
       userId,
       // A legacy row without `type` stays without it: every reader skips it the same way.
-      type: (cell.type === 'unclassified' ? undefined : cell.type) as Expense['type'],
+      type: (cell.type === 'unclassified' ? undefined : normalizeExpenseType(cell.type)) as Expense['type'],
       categoryId: cell.categoryId,
       categoryName: cell.categoryName,
       amount: cell.sum,

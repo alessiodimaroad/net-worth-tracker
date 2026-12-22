@@ -20,7 +20,6 @@ import { cn } from '@/lib/utils';
 import type { Narrative } from '@/lib/utils/narrative';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { Tile, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
-import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { DrillBreadcrumb } from '@/components/ui/drill-breadcrumb';
 import { DrillSlide } from '@/components/ui/drill-slide';
 import type { AnnualQuota } from '@/lib/utils/annualQuota';
@@ -629,12 +628,6 @@ export interface MosaicoTileProps {
   excludedLine: string | null;
   /** «Imposta un tetto…»: a running month with nothing set. */
   invite: string | null;
-  /** The pill «Tutte · Variabili» (D-CF19); null without a type budget. */
-  typePill: {
-    options: { value: string; label: string }[];
-    value: string;
-    onChange: (value: string) => void;
-  } | null;
   /** Inside a category: the crumb back and the label of the filter it set. */
   drill: { back: string; label: string; onBack: () => void } | null;
   selectedKey: string | null;
@@ -692,7 +685,6 @@ export function MosaicoTile({
   quotaChosenIsToday = false,
   excludedLine,
   invite,
-  typePill,
   drill,
   selectedKey,
   selectedCategoryId,
@@ -751,27 +743,11 @@ export function MosaicoTile({
     </span>
   );
 
-  // The pill belongs to the mosaic: below `tablet:` the type budgets are rows of their own (D-CF17).
-  const beside = typePill ? (
-    <span className="tablet:inline-flex hidden">
-      <SegmentedPill
-        size="sm"
-        options={typePill.options}
-        value={typePill.value}
-        onChange={typePill.onChange}
-        layoutId="mosaico-tipo"
-        ariaLabel="Budget per tipo"
-        semantics="radio"
-      />
-    </span>
-  ) : undefined;
-
   return (
     <Tile
       {...(collapse ? { collapse: collapse } : { id: id })}
       eyebrow="Spese e budget per categoria"
       aside={head}
-      beside={beside}
       asideWhenClosed={asideWhenClosed}
       className={className}
       ariaLabel="Spese e budget per categoria"

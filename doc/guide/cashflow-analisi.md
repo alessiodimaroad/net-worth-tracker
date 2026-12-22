@@ -200,7 +200,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 - **Three rules the owner's tour found on real data (2026-09-27)**, each pinned by a Vitest case seen red.
   (a) **A name that repeats is qualified by what actually differs** (`resolveRoleCategoryLabels`): the same category
   split across two roles takes the role («Abbonamenti (Necessità)»), two DIFFERENT categories that share a name inside
-  one role take the type («Casa (Spese Fisse)» / «Casa (Spese Variabili)» — the role they share printed «Casa (Da
+  one role take the type («Casa (Spese)» / «Casa (Debiti)» — the role they share printed «Casa (Da
   classificare)» twice), and both when both happen; the phone's rows do the same per role (`labelRoleSlices`), and the
   roles summary keys its slices by type AND key, as the Sankey's aggregation does. (b) **A derived shade never goes below
   55% of its base** (`MIN_SHADE_FACTOR` in `deriveSubcategoryColors`): the ramp had no floor and painted every node from
@@ -222,7 +222,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   absent in a deficit: the base is the spending because `describeFlow` prints the types over the spending and the
   savings over the income, and `buildTypeFlowBreakdown`'s blocks ARE `flow.typeShares`. Both print
   `TypeShare.printedPercentage`, rounded ONCE in `summarizeFlow` with the drift on the largest type (no type is a
-  remainder), so three equal types read 34 + 33 + 33 and never 99; `percentage` stays unrounded and nothing on screen
+  remainder), so the two types always add up to 100; `percentage` stays unrounded and nothing on screen
   prints it. Colours: the one type map
   (`EXPENSE_TYPE_COLOR_VAR`, savings `CASHFLOW_SERIES_COLOR.income`), never the Sankey's hex. The subcategory toggle
   and the node count are hidden there. The rules of the roles themselves are in doc/guide/cashflow.md § Ruoli 50/30/20.
@@ -279,14 +279,14 @@ Composed for a small screen on 2026-10-14 (its spec, retired on 2026-10-15, is i
   - Spese maggiori: «la più grande {€ compact}»; null with no expense.
   - Spese / Entrate: the first category «{cat} {%}» (`Math.round`); «tutto in/da {cat}» with one, «quasi tutto in/da {cat}» when the first rounds to 100 beside others; null with no row (`describeCategoryShareAnswer`).
   - Scheda: null — the entity's name is the answer, and it opens by itself.
-  - Flusso: the LARGEST printed share of the tile's default view — by 50/30/20 role with the setting on («{role} {%}»; null while the roles' summary names an absence), else by type («Variabili 91%», «tutte {adjective}» with one type; null with none); never the savings rate (THE tile's). A view switched by hand while open does not change the closed answer.
+  - Flusso: the LARGEST printed share of the tile's default view — by 50/30/20 role with the setting on («{role} {%}»; null while the roles' summary names an absence), else by type («Spese 91%»; with one type «2 categorie», or «tutte rate di debiti»; null with none); never the savings rate (THE tile's). A view switched by hand while open does not change the closed answer.
 - **The specs**: `e2e/mobile-composition.analisi.mobile.spec.ts` (`analisi-mobile`; a decoy row on the 28th of December carries the scope), the scope at 1440 in `e2e/analisi.spec.ts`; `analisi.mobile.spec.ts` and `bundle.lazy.mobile.spec.ts` open their rows first; `__tests__/analisiSummary.test.ts` (`selectAnalisiStrip`, the cell's identity) and `__tests__/analisiNarrative.test.ts` (`describeAnalisiClosedAnswers`); `npm run mobile:budget` holds the surface `analisi` of `perf/mobile-budget.json`.
 
 ## Calendario delle spese (CS1, 2026-11-03)
 
 Dossier `doc/calendario-spese/README.md` (D-CS1–D-CS8). «In quali giorni spendo, e c'è uno schema?» — a 12-column tile after Spese/Entrate per categoria and before the Scheda (`components/cashflow/analisi/tiles/CalendarioTile.tsx`), mounted for `ytd`, `current`, `year` and a picked month, never in `history`, and only when the period holds a spending row (the pill never makes it vanish). No new read: `buildSpendingCalendar(allExpenses, period, now, filter)` in `lib/utils/spendingCalendar.ts` works on the list Analisi already holds, whose period's year is real rows (§ Analisi); the sentences (`describeSpendingCalendar`, `describeCalendarAnswer`, `describeCalendarCell`) are in `analisiNarrative.ts`.
 
-- **What counts**: `isSpendingRow` in absolute value, fees and «Fuori dal budget» included; «Solo variabili» (`type === 'variable'`; a fee row carries its category's type) is the pill, remembered in `localStorage` `analisi.calendario.filtro` (read and written by module-level helpers in `AnalisiTab.tsx`: a try/catch inside the component is a React Compiler skip). With «Tutte» the cells add up to the trio's spending (test).
+- **What counts**: `isSpendingRow` in absolute value, fees and «Fuori dal budget» included; «Senza fisse» (`SpendingCalendarFilter` `'unfixed'`: no debt and no `isFixedExpense` row, D-CF42) is the pill, remembered in `localStorage` `analisi.calendario.filtro` (read and written by module-level helpers in `AnalisiTab.tsx`: a try/catch inside the component is a React Compiler skip). With «Tutte» the cells add up to the trio's spending (test).
 - **The scale** (`SPENDING_CALENDAR_STEPS`, one source for cell and legend): four steps by the 25°/50°/75° percentile (index `floor(f·n)`) of the PAST days with spending of the period shown, filter applied; `--flow-out` at 35/55/75/100% over `--card`, a quiet day `--muted`, never red. A step nobody wears has no legend entry; the legend's limits are whole euros (borders, not spendings).
 - **Days after today** (D-CS5): no fill, no scale, no reading — a dashed `--flow-out` frame with diagonal strokes where rows are scheduled, an empty frame otherwise (not interactive); today has a ring.
 - **The reading** (D-CS7): days with spending, the weekday that weighs most (mean over ALL its past days, zero days included — a year has 52 or 53 of each: counted, not assumed) against the other six, the costliest day. Means are estimates in whole euros; a real day or sum prints its cents (the cents rule of 2026-11-03). Equal printed means drop the weekday clause. No colour.

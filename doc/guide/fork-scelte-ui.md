@@ -100,7 +100,7 @@ returns heatmap, the Driver's losing market) keep the sign but **lighter** (`--s
 
 **Categories.** Icons in the feed and the table are neutral (no saved hues). The 50/30/20 triad: Necessità ice 232,
 Desideri lavender 295, Risparmi green-teal 175, Da classificare Liquidità's grey, deficit the sign red. The Sankey's
-«Per tipo» view uses the same register (`--type-flow-*`): income green, fixed ice, variable lavender, debt muted
+«Per tipo» view uses the same register (`--type-flow-*`): income green, spending ice (one type since D-CF42), debt muted
 amber, categories flat in their type colour.
 
 **Measured floors (R9).** Text ≥ 4.5:1 on tile and ground; series ≥ 3:1 on white; tile vs ground ≥ 1.1:1

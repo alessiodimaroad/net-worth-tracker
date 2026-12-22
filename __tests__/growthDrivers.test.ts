@@ -65,7 +65,7 @@ const LEDGER = [
 
 function context(overrides: Partial<GrowthDriverContext> = {}): GrowthDriverContext {
   return {
-    expenses: [flow('income', 1000, 2026, 9, 5), flow('fixed', -700, 2026, 9, 6), flow('fixed', -400, 2026, 9, 25)],
+    expenses: [flow('income', 1000, 2026, 9, 5), flow('variable', -700, 2026, 9, 6), flow('variable', -400, 2026, 9, 25)],
     transactions: LEDGER,
     assets: ASSETS,
     pension: { contributions: [contribution('fund', 100, new Date(2026, 8, 10, 12))], startMonth: '2026-01' },
@@ -177,7 +177,7 @@ describe('buildYearlyGrowthDrivers — the savings window is the growth window',
   it('should count a closed year on the full calendar year and give the growth in percent of the baseline', () => {
     const rows = buildYearlyGrowthDrivers(
       [plain(2024, 12, 100000), plain(2025, 6, 120000), plain(2025, 12, 144966)],
-      bare([flow('income', 30000, 2025, 1), flow('fixed', -6322, 2025, 12), flow('transfer', 5000, 2025, 3)]),
+      bare([flow('income', 30000, 2025, 1), flow('variable', -6322, 2025, 12), flow('transfer', 5000, 2025, 3)]),
     );
     expect(rows).toEqual([
       { year: '2025', netSavings: 23678, market: 21288, taxes: 0, debtRepaid: 0, pensionContributions: 0, other: 0, isMarketMeasured: false, netWorthGrowth: 44966, growthPct: 44.966, baseline: { year: 2024, month: 12 }, latest: { year: 2025, month: 12 } },
@@ -187,7 +187,7 @@ describe('buildYearlyGrowthDrivers — the savings window is the growth window',
   it('should stop a running year at its last snapshot: rows already in the calendar after it do not count', () => {
     const rows = buildYearlyGrowthDrivers(
       [plain(2025, 12, 200000), plain(2026, 8, 234436)],
-      { ...bare([flow('income', 3000, 2026, 3), flow('fixed', -800, 2026, 8), flow('fixed', -800, 2026, 8, 30), flow('fixed', -800, 2026, 11)]), today: new Date(2026, 7, 20, 12) },
+      { ...bare([flow('income', 3000, 2026, 3), flow('variable', -800, 2026, 8), flow('variable', -800, 2026, 8, 30), flow('variable', -800, 2026, 11)]), today: new Date(2026, 7, 20, 12) },
     );
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ year: '2026', netSavings: 2200, market: 32236, netWorthGrowth: 34436, latest: { year: 2026, month: 8 } });

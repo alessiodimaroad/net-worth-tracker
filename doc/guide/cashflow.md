@@ -118,14 +118,14 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   icons statically (tree-shaken, ~30 KB raw by the 2026-09-26 estimate) and only the render by name keeps the lazy map.
 
 ## Expense Grouping: key by id, label by name (`lib/utils/expenseGrouping.ts`)
-- **Category names are NOT unique and never will be** — the product deliberately allows "Casa" as both a *Spese Fisse*
-  and a *Spese Variabili* category, so anything keyed on `categoryName` merges them.
+- **Category names are NOT unique and never will be** — the product deliberately allows "Casa" as both a *Spese*
+  and a *Debiti* category (and an account older than D-CF42 may hold two *Spese* called "Casa"), so anything keyed on `categoryName` merges them.
 - **The one rule: group by `getCategoryKey`/`getSubCategoryKey`, display via `resolveDisplayLabels`.** `getCategoryKey` =
   `categoryId || trimmed name || UNCATEGORIZED_LABEL`; `getSubCategoryKey` maps missing/blank to `NO_SUBCATEGORY_KEY`, a
   key like any other — which is what lets callers drop their `=== 'Altro'` special cases.
 - **`resolveDisplayLabels` qualifies ONLY where the rendered surface actually collides**: ambiguity is measured over the
   set of KEYS per name, not a row count. `selectExpensesForDrillDown` matches the type **EXACTLY** — `type !== 'income'` would lump
-  fixed+variable+debt together and let transfers through.
+  spending and debts together and let transfers through.
 
 ## Expense Sign Convention and Type Changes
 - **A cash account's balance is stored to the cent, not only the movement** (2026-10-07): every movement was already
@@ -233,11 +233,30 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 - Changing the type always invalidates the category (categories are type-scoped) — `resolveEquivalentCategory` re-points
   to the same-named one under the new type.
 
+## One spending type, «Spesa» (D-CF42, 2026-12-22, fork — `lib/utils/expenseKind.ts`)
+- **The types a reader picks are Spesa · Debito · Entrata · Trasferimento.** «Fissa» and «variabile» are gone as types:
+  the category says where the money goes, the ROW says whether it comes back.
+- **«Fissa» = `isFixedExpense`**: a spending row of a series (`isRecurring`) or of an instalment plan. It draws the
+  «Fissa» label in Movimenti, «Spesa fissa» in the detail's eyebrow and «Senza fisse» in the Calendario, and it changes
+  NO total and no budget. A debt is never «Fissa»: its own type says it comes back.
+- **Stored as `variable`; a stored `fixed` is legacy and never written.** No bulk rewrite: an older deploy still reads
+  every document. Every reader of `expenses`, `expenseCategories` and `expense-totals` passes the document through
+  `withNormalizedType` / `normalizeExpenseType` at the boundary, so nothing past a service sees `fixed`. A new reader that
+  skips it loses those rows from every total: pinned by `__tests__/expenseKind.test.ts`.
+- **Two categories of the same name that were one Fissa and one Variabile are now two «Spese» with the same name**, kept
+  apart by id; the type cannot tell them apart any more. Merging them is a task of its own.
+- **The CSV import still accepts** `fissa`, `variabile`, `fixed`, `variable` as Spesa (`TYPE_ALIASES` in `expenseImport.ts`).
+
 ## Recurring Series (`lib/utils/recurrenceDates.ts`)
+- **A SAVED row can become the first of a series** (D-CF42): the switch «Ricorrenza» sits in the form's body, in creation
+  and in edit, for a row of no series, no instalment plan and no fee (`canStartSeries`). The form saves the edit first,
+  then `startSeriesFromRow` writes the `term − 1` rows after it and marks the row LAST, so a failure in between never
+  leaves a series without its rows; the ones already past move their account and loan at once, the saved row does not
+  move its own again.
 - **A recurring expense is not a rule, it is N documents.** `createRecurringExpenses` materialises the whole series as
   real future-dated rows sharing a `recurringParentId`, which is why Cashflow, Analisi, Budget and the assistant know
   nothing about recurrence — and why the form states how many rows it is about to write, and over which span.
-- **`canTypeRecur` is the single source on which types may recur** (`fixed`/`variable`/`debt`). `income` is a product
+- **`canTypeRecur` is the single source on which types may recur** (`variable`/`debt`). `income` is a product
   decision; **`transfer` is structural** — the settlement would handle its two legs per occurrence
   (`balanceEffectsOf`), but the form, the series writers and `createRecurringExpenses`' negative sign were never widened
   to it; a monthly card payment is one transfer a month, typed on the day. Widening the set

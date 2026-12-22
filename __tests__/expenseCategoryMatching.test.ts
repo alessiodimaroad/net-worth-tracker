@@ -17,7 +17,7 @@ function makeCategory(
 const casaFixed = makeCategory({
   id: 'cat-casa-fixed',
   name: 'Casa',
-  type: 'fixed',
+  type: 'debt',
   subCategories: [
     { id: 'sub-luce-fixed', name: 'Elettricità' },
     { id: 'sub-gas-fixed', name: 'Gas' },
@@ -70,13 +70,13 @@ describe('resolveEquivalentCategory', () => {
 
   it('should ignore case and surrounding whitespace', () => {
     // Arrange
-    const messy = makeCategory({ id: 'cat-casa-debt', name: '  CASA ', type: 'debt' });
+    const messy = makeCategory({ id: 'cat-casa-messy', name: '  CASA ', type: 'variable' });
 
     // Act
-    const match = resolveEquivalentCategory([casaFixed, messy], 'cat-casa-fixed', undefined, 'debt');
+    const match = resolveEquivalentCategory([casaFixed, messy], 'cat-casa-fixed', undefined, 'variable');
 
     // Assert
-    expect(match).toEqual({ categoryId: 'cat-casa-debt', subCategoryId: '' });
+    expect(match).toEqual({ categoryId: 'cat-casa-messy', subCategoryId: '' });
   });
 
   it('should return null when no category of the target type shares the name', () => {
@@ -98,7 +98,7 @@ describe('resolveEquivalentCategory', () => {
   it('should not match the category against itself', () => {
     // Act — asking for the type it already has finds itself, which is a no-op the caller
     // never triggers (the dialog only calls this when the type actually changed)
-    const match = resolveEquivalentCategory([casaFixed, casaVariable], 'cat-casa-fixed', undefined, 'fixed');
+    const match = resolveEquivalentCategory([casaFixed, casaVariable], 'cat-casa-fixed', undefined, 'debt');
 
     // Assert
     expect(match).toEqual({ categoryId: 'cat-casa-fixed', subCategoryId: '' });
@@ -106,10 +106,10 @@ describe('resolveEquivalentCategory', () => {
 
   it('should tolerate a category document with no subcategories array', () => {
     // Arrange — legacy documents predate the field
-    const legacy = { id: 'cat-legacy', name: 'Casa', type: 'debt', userId: 'u1' } as unknown as ExpenseCategory;
+    const legacy = { id: 'cat-legacy', name: 'Casa', type: 'variable', userId: 'u1' } as unknown as ExpenseCategory;
 
     // Act
-    const match = resolveEquivalentCategory([casaFixed, legacy], 'cat-casa-fixed', 'sub-luce-fixed', 'debt');
+    const match = resolveEquivalentCategory([casaFixed, legacy], 'cat-casa-fixed', 'sub-luce-fixed', 'variable');
 
     // Assert
     expect(match).toEqual({ categoryId: 'cat-legacy', subCategoryId: '' });

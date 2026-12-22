@@ -29,6 +29,7 @@ import {
   splitMonthlyTotalExpenses,
   evaluateBudgetAlerts,
   countsTowardBudget,
+  isRetiredTypeBudget,
   OVERALL_BUDGET_KEY,
 } from '@/lib/utils/budgetUtils';
 import type { Expense, ExpenseCategory } from '@/types/expenses';
@@ -42,7 +43,7 @@ function makeExpense(overrides: Partial<Expense> & { amount: number; date: Date 
   return {
     id: crypto.randomUUID(),
     userId: 'u1',
-    type: 'fixed',
+    type: 'variable',
     categoryId: 'cat1',
     categoryName: 'Affitto',
     ...overrides,
@@ -57,7 +58,7 @@ function makeExpense(overrides: Partial<Expense> & { amount: number; date: Date 
 function makeCategory(overrides: Partial<ExpenseCategory> & { id: string; name: string }): ExpenseCategory {
   return {
     userId: 'u1',
-    type: 'fixed',
+    type: 'variable',
     subCategories: [],
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -81,37 +82,37 @@ function makeItem(overrides: Partial<BudgetItem> & { id: string }): BudgetItem {
 // Fixtures
 // ---------------------------------------------------------------------------
 
-const TYPE_ITEM = makeItem({ id: 'b1', scope: 'type', expenseType: 'fixed', amount: 1000 });
+const WIDE_ITEM = makeItem({ id: 'b1', categoryId: 'cat1', categoryName: 'Affitto', amount: 1000 });
 const CAT_ITEM = makeItem({ id: 'b2', categoryId: 'cat1', categoryName: 'Affitto', amount: 800 });
 const SUB_ITEM = makeItem({ id: 'b3', scope: 'subcategory', categoryId: 'cat1', subCategoryId: 'sub1', amount: 200, order: 1 });
 
 // Expenses spread across Jan 2025, Mar 2025, Jan 2024, Mar 2024
 const EXPENSES: Expense[] = [
-  makeExpense({ type: 'fixed', categoryId: 'cat1', amount: -500, date: new Date(2025, 0, 10) }),
-  makeExpense({ type: 'fixed', categoryId: 'cat1', amount: -300, date: new Date(2025, 0, 20) }),
+  makeExpense({ type: 'variable', categoryId: 'cat1', amount: -500, date: new Date(2025, 0, 10) }),
+  makeExpense({ type: 'variable', categoryId: 'cat1', amount: -300, date: new Date(2025, 0, 20) }),
   makeExpense({ type: 'variable', categoryId: 'cat2', amount: -200, date: new Date(2025, 2, 5) }),
-  makeExpense({ type: 'fixed', categoryId: 'cat1', amount: -600, date: new Date(2024, 0, 15) }),
-  makeExpense({ type: 'fixed', categoryId: 'cat1', amount: -400, date: new Date(2024, 2, 1) }),
+  makeExpense({ type: 'variable', categoryId: 'cat1', amount: -600, date: new Date(2024, 0, 15) }),
+  makeExpense({ type: 'variable', categoryId: 'cat1', amount: -400, date: new Date(2024, 2, 1) }),
   makeExpense({ type: 'income', categoryId: 'cat3', amount: 3000, date: new Date(2025, 0, 1) }),
-  makeExpense({ type: 'fixed', categoryId: 'cat1', subCategoryId: 'sub1', amount: -150, date: new Date(2025, 0, 5) }),
+  makeExpense({ type: 'variable', categoryId: 'cat1', subCategoryId: 'sub1', amount: -150, date: new Date(2025, 0, 5) }),
 ];
 
 // ---------------------------------------------------------------------------
-describe('getActualForItem — type scope', () => {
-  it('sums absolute amounts for matching type and year', () => {
-    // 2025 fixed cat1: 500 + 300 + 150 (sub1 also has type=fixed, cat1) = 950
-    expect(getActualForItem(TYPE_ITEM, EXPENSES, 2025)).toBeCloseTo(950);
+describe('getActualForItem — the year', () => {
+  it('sums absolute amounts for the category and the year', () => {
+    // 2025 cat1: 500 + 300 + 150 (sub1 is a slice of cat1) = 950
+    expect(getActualForItem(WIDE_ITEM, EXPENSES, 2025)).toBeCloseTo(950);
   });
 
   it('returns 0 when no expenses in year', () => {
-    expect(getActualForItem(TYPE_ITEM, EXPENSES, 2020)).toBe(0);
+    expect(getActualForItem(WIDE_ITEM, EXPENSES, 2020)).toBe(0);
   });
 
   it('never matches income expenses for an expense item', () => {
     const incomeOnly: Expense[] = [
       makeExpense({ type: 'income', categoryId: 'cat3', amount: 5000, date: new Date(2025, 0, 1) }),
     ];
-    expect(getActualForItem(TYPE_ITEM, incomeOnly, 2025)).toBe(0);
+    expect(getActualForItem(WIDE_ITEM, incomeOnly, 2025)).toBe(0);
   });
 });
 
@@ -146,13 +147,13 @@ describe('getActualForItem — subcategory scope', () => {
 // ---------------------------------------------------------------------------
 describe('getMonthlyActualsForItem', () => {
   it('returns array of 12 entries', () => {
-    expect(getMonthlyActualsForItem(TYPE_ITEM, EXPENSES, 2025)).toHaveLength(12);
+    expect(getMonthlyActualsForItem(WIDE_ITEM, EXPENSES, 2025)).toHaveLength(12);
   });
 
   it('correctly assigns spending to month index (0-based)', () => {
-    const result = getMonthlyActualsForItem(TYPE_ITEM, EXPENSES, 2025);
+    const result = getMonthlyActualsForItem(WIDE_ITEM, EXPENSES, 2025);
     expect(result[0]).toBeCloseTo(950); // January
-    expect(result[2]).toBe(0); // March (the 200 is cat2/variable)
+    expect(result[2]).toBe(0); // March (the 200 is cat2)
     expect(result.filter((_, i) => i !== 0).every((v) => v === 0)).toBe(true);
   });
 });
@@ -256,12 +257,12 @@ describe('getDefaultAmount', () => {
   });
 
   it('returns previous year annual total / 12 for a monthly budget', () => {
-    const partial = { kind: 'expense', scope: 'type', expenseType: 'fixed' } as const;
+    const partial = { kind: 'expense', scope: 'category', categoryId: 'cat1' } as const;
     expect(getDefaultAmount(partial, EXPENSES, 2024)).toBeCloseTo(950 / 12, 1);
   });
 
   it('returns the full previous-year total for an annual budget', () => {
-    const partial = { kind: 'expense', scope: 'type', expenseType: 'fixed' } as const;
+    const partial = { kind: 'expense', scope: 'category', categoryId: 'cat1' } as const;
     expect(getDefaultAmount(partial, EXPENSES, 2024, 'annual')).toBeCloseTo(950, 1);
   });
 
@@ -276,7 +277,7 @@ describe('getDefaultAmount', () => {
   });
 
   it('returns 0 when historyStartYear >= currentYear', () => {
-    const partial = { kind: 'expense', scope: 'type', expenseType: 'fixed' } as const;
+    const partial = { kind: 'expense', scope: 'category', categoryId: 'cat1' } as const;
     expect(getDefaultAmount(partial, EXPENSES, 2026)).toBe(0);
   });
 });
@@ -284,7 +285,7 @@ describe('getDefaultAmount', () => {
 // ---------------------------------------------------------------------------
 describe('buildBudgetComparison', () => {
   it('populates totals and arrays', () => {
-    const result = buildBudgetComparison(TYPE_ITEM, EXPENSES, 2025, 2024);
+    const result = buildBudgetComparison(WIDE_ITEM, EXPENSES, 2025, 2024);
     expect(result.currentYearTotal).toBeCloseTo(950);
     expect(result.previousYearTotal).toBeCloseTo(1000);
     expect(result.historicalAverage).toBeCloseTo(1000);
@@ -292,12 +293,12 @@ describe('buildBudgetComparison', () => {
   });
 
   it('computes budgetUsedRatio against the annual budget (monthly amount × 12)', () => {
-    const result = buildBudgetComparison(TYPE_ITEM, EXPENSES, 2025, 2024);
+    const result = buildBudgetComparison(WIDE_ITEM, EXPENSES, 2025, 2024);
     expect(result.budgetUsedRatio).toBeCloseTo(950 / 12000, 3);
   });
 
   it('uses the amount directly for an annual budget', () => {
-    const annual = makeItem({ id: 'a', scope: 'type', expenseType: 'fixed', amount: 12000, period: 'annual' });
+    const annual = makeItem({ id: 'a', categoryId: 'cat1', amount: 12000, period: 'annual' });
     const result = buildBudgetComparison(annual, EXPENSES, 2025, 2024);
     expect(result.budgetUsedRatio).toBeCloseTo(950 / 12000, 3);
   });
@@ -306,7 +307,7 @@ describe('buildBudgetComparison', () => {
 // ---------------------------------------------------------------------------
 describe('reconcileBudgetItems', () => {
   const categories: ExpenseCategory[] = [
-    makeCategory({ id: 'cat1', name: 'Affitto', type: 'fixed', subCategories: [{ id: 'sub1', name: 'Garage' }] }),
+    makeCategory({ id: 'cat1', name: 'Affitto', type: 'variable', subCategories: [{ id: 'sub1', name: 'Garage' }] }),
     makeCategory({ id: 'cat3', name: 'Stipendio', type: 'income' }),
   ];
 
@@ -340,7 +341,7 @@ describe('reconcileBudgetItems', () => {
   });
 
   it('always keeps type-scope items', () => {
-    expect(reconcileBudgetItems(categories, [TYPE_ITEM])).toHaveLength(1);
+    expect(reconcileBudgetItems(categories, [WIDE_ITEM])).toHaveLength(1);
   });
 });
 
@@ -467,7 +468,7 @@ describe('evaluateBudgetAlerts', () => {
   const marchExpenses: Expense[] = [
     makeExpense({ categoryId: 'c1', amount: -600, date: new Date(2026, 2, 10) }),
     makeExpense({ categoryId: 'c2', amount: -90, date: new Date(2026, 2, 8) }),
-    makeExpense({ categoryId: 'c-home', type: 'fixed', amount: -1150, date: new Date(2026, 2, 1) }),
+    makeExpense({ categoryId: 'c-home', type: 'variable', amount: -1150, date: new Date(2026, 2, 1) }),
     makeExpense({ categoryId: 'c3', amount: -110, date: new Date(2026, 2, 12) }),
     makeExpense({ type: 'income', categoryId: 'inc', amount: 2000, date: new Date(2026, 2, 3) }),
   ];
@@ -518,7 +519,7 @@ describe('evaluateBudgetAlerts — a threshold is a fact of what is BOOKED, read
   // September on the 14th: 656 booked, a 1297 mortgage dated the 27th; Tecnologia 643 since March.
   const expenses: Expense[] = [
     makeExpense({ categoryId: 'c-food', amount: -656, date: new Date(2026, 8, 10) }),
-    makeExpense({ categoryId: 'c-home', type: 'fixed', amount: -1297, date: new Date(2026, 8, 27) }),
+    makeExpense({ categoryId: 'c-home', type: 'variable', amount: -1297, date: new Date(2026, 8, 27) }),
     makeExpense({ categoryId: 'c-tech', amount: -643, date: new Date(2026, 2, 3) }),
     makeExpense({ categoryId: 'c-tech', amount: -900, date: new Date(2026, 11, 20) }),
   ];
@@ -553,5 +554,14 @@ describe('evaluateBudgetAlerts — a threshold is a fact of what is BOOKED, read
     expect(alert.threshold).toBe(50);
     expect(alert.calendarPct).toBeCloseTo((257 / 365) * 100);
     expect(alert.aheadOfCalendar).toBe(false); // 54% with the year at 70%
+  });
+});
+
+describe('isRetiredTypeBudget (D-CF42)', () => {
+  it('retires a budget over a spending type, and nothing else', () => {
+    for (const expenseType of ['variable', 'fixed', 'debt']) expect(isRetiredTypeBudget({ scope: 'type', expenseType })).toBe(true);
+    expect(isRetiredTypeBudget({ scope: 'type', expenseType: 'income' })).toBe(false);
+    expect(isRetiredTypeBudget({ scope: 'category' })).toBe(false);
+    expect(isRetiredTypeBudget({ scope: 'subcategory' })).toBe(false);
   });
 });

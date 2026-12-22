@@ -176,8 +176,8 @@ describe('assistant prompt data block', () => {
       // Arrange
       const bundle = makeBundle({
         expensesByType: [
-          { type: 'fixed', label: 'Spese Fisse', total: -750 },
-          { type: 'variable', label: 'Spese Variabili', total: -250 },
+          { type: 'variable', label: 'Spese', total: -750 },
+          { type: 'variable', label: 'Spese', total: -250 },
         ],
       });
 
@@ -186,7 +186,7 @@ describe('assistant prompt data block', () => {
 
       // Assert
       expect(content).toContain('--- SPESE PER TIPO ---');
-      expect(content).toContain('Spese Fisse: -750 € (75,0%)');
+      expect(content).toContain('Spese: -750 € (75,0%)');
     });
 
     it('should render income by category and say dividends are reported elsewhere', () => {

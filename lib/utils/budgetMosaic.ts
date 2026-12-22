@@ -18,8 +18,8 @@ import type { BudgetItem } from '@/types/budget';
 import { countsTowardBudget } from '@/lib/utils/budgetUtils';
 import { getItalyDate, getItalyDateIso, toDate } from '@/lib/utils/dateHelpers';
 
-/** The spending types a budget «per tipo» can name. */
-export type SpendingType = Exclude<ExpenseType, 'income' | 'transfer'>;
+/** A category's spending type. */
+type SpendingType = Exclude<ExpenseType, 'income' | 'transfer'>;
 
 /** A category's share of the base below which, with no budget and no calendar, it joins «Altre N» (§ 5.5 rule 8). */
 export const OTHERS_SHARE = 0.02;
@@ -131,10 +131,9 @@ export function collectMosaicSpending(rows: readonly Expense[], now: Date): Mosa
 
 // ─── The mosaic ──────────────────────────────────────────────────────────────
 
-/** Which level the mosaic shows: the ceiling, a type's budget (the pill, D-CF19), a category (the drill, D-CF18). */
+/** Which level the mosaic shows: the ceiling or a category (the drill, D-CF18). */
 export type MosaicScope =
   | { kind: 'all' }
-  | { kind: 'type'; type: SpendingType }
   | { kind: 'category'; categoryId: string };
 
 export type MosaicCellKind = 'budget' | 'category' | 'others';
@@ -170,7 +169,7 @@ export interface MosaicCell {
 export type MosaicFrameKind = 'ceiling' | 'budget' | 'plain';
 
 export interface MosaicFrame {
-  /** «Tetto», «Spese variabili», the category's name. */
+  /** «Tetto», the category's name. */
   label: string;
   kind: MosaicFrameKind;
   /** The frame's area: the ceiling, the budget, or — `plain`, a category without budget — what it used. */
@@ -196,8 +195,6 @@ export interface BudgetMosaic {
   overFrame: number;
   /** Past the frame: the budgets that still had room, which the frame no longer leaves (criterion 4). */
   vanished: { label: string; amount: number }[];
-  /** The type budgets of the month, for the pill «Tutte · Variabili» (only at the root). */
-  typeBudgets: { type: SpendingType; amount: number }[];
   /** True when budgets are read at all (a running or future month); false for a closed period. */
   budgetsOn: boolean;
 }
@@ -274,16 +271,6 @@ function mergeOthers(cells: MosaicCell[], base: number): MosaicCell[] {
   return [...cells.filter((c) => !smallKeys.has(c.key)), others];
 }
 
-const TYPE_FRAME_LABEL: Record<SpendingType, string> = {
-  fixed: 'Spese fisse',
-  variable: 'Spese variabili',
-  debt: 'Debiti',
-};
-
-export function typeFrameLabel(type: SpendingType): string {
-  return TYPE_FRAME_LABEL[type];
-}
-
 /**
  * The mosaic of one level. The rules of § 5.5, with P5 (D-CF33): when the containers' empty tops hold more
  * than the frame leaves, each is scaled by `(frame − used) ÷ Σ left`, so the frame is worth its amount and
@@ -299,14 +286,11 @@ export function buildBudgetMosaic({
   const monthly = budgetsOn ? items.filter(isMonthlyExpense) : [];
   const categoryBudget = new Map<string, number>();
   const subBudget = new Map<string, number>();
-  const typeBudgets: { type: SpendingType; amount: number }[] = [];
   for (const item of monthly) {
     if (item.scope === 'category' && item.categoryId)
       categoryBudget.set(item.categoryId, item.amount);
     else if (item.scope === 'subcategory' && item.categoryId && item.subCategoryId)
       subBudget.set(`${item.categoryId}/${item.subCategoryId}`, item.amount);
-    else if (item.scope === 'type' && item.expenseType && item.expenseType !== 'income')
-      typeBudgets.push({ type: item.expenseType as SpendingType, amount: item.amount });
   }
 
   let frame: MosaicFrame | null = null;
@@ -350,37 +334,28 @@ export function buildBudgetMosaic({
       amount: budget ?? used,
     };
   } else {
-    const typeBudget =
-      scope.kind === 'type' ? typeBudgets.find((t) => t.type === scope.type) : undefined;
-    const inScope = spending.categories.filter(
-      (c) => scope.kind !== 'type' || c.type === scope.type,
-    );
-    cells = inScope.map((category) =>
+    cells = spending.categories.map((category) =>
       bucketCell(category, category.id, categoryBudget.get(category.id) ?? null, {
         categoryId: category.id,
         drillable: category.subs.some((s) => s.id !== NO_SUBCATEGORY_ID),
       }),
     );
-    // A monthly category budget with nothing spent yet: an empty container (only at the root, where the type is not known).
-    if (scope.kind === 'all') {
-      for (const [catId, amount] of categoryBudget) {
-        if (cells.some((c) => c.categoryId === catId)) continue;
-        const name =
-          items.find((i) => i.scope === 'category' && i.categoryId === catId)?.categoryName ??
-          'Categoria';
-        cells.push(
-          bucketCell(
-            { id: catId, name, spent: 0, scheduled: 0, scheduledDays: [] },
-            catId,
-            amount,
-            { categoryId: catId },
-          ),
-        );
-      }
+    // A monthly category budget with nothing spent yet: an empty container.
+    for (const [catId, amount] of categoryBudget) {
+      if (cells.some((c) => c.categoryId === catId)) continue;
+      const name =
+        items.find((i) => i.scope === 'category' && i.categoryId === catId)?.categoryName ??
+        'Categoria';
+      cells.push(
+        bucketCell(
+          { id: catId, name, spent: 0, scheduled: 0, scheduledDays: [] },
+          catId,
+          amount,
+          { categoryId: catId },
+        ),
+      );
     }
-    if (scope.kind === 'type' && typeBudget)
-      frame = { label: TYPE_FRAME_LABEL[scope.type], kind: 'budget', amount: typeBudget.amount };
-    else if (scope.kind === 'all' && budgetsOn && ceiling && ceiling > 0)
+    if (budgetsOn && ceiling && ceiling > 0)
       frame = { label: 'Tetto', kind: 'ceiling', amount: ceiling };
   }
 
@@ -434,7 +409,6 @@ export function buildBudgetMosaic({
     squeezed,
     overFrame,
     vanished,
-    typeBudgets: scope.kind === 'all' ? typeBudgets.sort((a, b) => b.amount - a.amount) : [],
     budgetsOn,
   };
 }
@@ -611,7 +585,7 @@ export interface BudgetRow {
 }
 
 export interface BudgetRows {
-  /** The month's budgets (types first, then categories), fullest first. */
+  /** The month's category budgets, fullest first. */
   budgets: BudgetRow[];
   /** The categories without a budget, largest first («Senza budget · N categorie»). */
   unbudgeted: BudgetRow[];
@@ -619,28 +593,10 @@ export interface BudgetRows {
 }
 
 /**
- * The phone's rows from the same mosaic figures: the type budgets, then the month's budgets from the fullest
+ * The phone's rows from the same mosaic figures: the month's budgets from the fullest
  * (`used ÷ budget`), then the categories without one (§ 5.5, «A 390»). `mosaic` is the root's.
  */
 export function buildBudgetRows(mosaic: BudgetMosaic, spending: MosaicSpending): BudgetRows {
-  const types: BudgetRow[] = mosaic.typeBudgets.map((t) => {
-    const used = spending.categories
-      .filter((c) => c.type === t.type)
-      .reduce((sum, c) => sum + c.spent + c.scheduled, 0);
-    const scheduled = spending.categories
-      .filter((c) => c.type === t.type)
-      .reduce((sum, c) => sum + c.scheduled, 0);
-    return {
-      key: `type/${t.type}`,
-      label: TYPE_FRAME_LABEL[t.type],
-      used,
-      scheduled,
-      budget: t.amount,
-      left: Math.max(0, t.amount - used),
-      over: Math.max(0, used - t.amount),
-      drillable: false,
-    };
-  });
   const fromCell = (c: MosaicCell): BudgetRow => ({
     key: c.key,
     label: c.label,
@@ -679,7 +635,7 @@ export function buildBudgetRows(mosaic: BudgetMosaic, spending: MosaicSpending):
   }
   unbudgeted.sort((a, b) => b.used - a.used);
   return {
-    budgets: [...types, ...budgets],
+    budgets,
     unbudgeted,
     unbudgetedTotal: unbudgeted.reduce((sum, r) => sum + r.used, 0),
   };

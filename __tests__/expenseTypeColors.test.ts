@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { EXPENSE_TYPE_BADGE_CLASS, EXPENSE_TYPE_COLOR_VAR, EXPENSE_TYPE_DOT_CLASS } from '@/lib/constants/expenseTypeColors';
 import type { ExpenseType } from '@/types/expenses';
 
-const TYPES: ExpenseType[] = ['income', 'fixed', 'variable', 'debt', 'transfer'];
+const TYPES: ExpenseType[] = ['income', 'variable', 'variable', 'debt', 'transfer'];
 
 /** `bg-[var(--chart-1)]` → `var(--chart-1)`; `bg-positive` (a theme utility) → `var(--positive)`. */
 function colorOfDotClass(className: string): string | null {

@@ -43,12 +43,14 @@ import { getItalyDate, getItalyYear, getItalyMonth } from '@/lib/utils/dateHelpe
 import {
   getPeriodActual,
   getPeriodExpensesForItem,
+  isRetiredTypeBudget,
   splitMonthlyTotalExpenses,
 } from '@/lib/utils/budgetUtils';
 import type { BudgetItem, BudgetPeriod } from '@/types/budget';
 import type { Expense } from '@/types/expenses';
 import { generateText, type GenerateTextRequest } from '@/lib/server/llm';
 import { outputBudget } from '@/lib/server/llm/budget';
+import { withNormalizedType } from '@/lib/utils/expenseKind';
 
 /** The comment's contract: two sentences, at most this many words (stated in the prompt). */
 const WEEKLY_COMMENT_WORD_LIMIT = 45;
@@ -140,7 +142,7 @@ export async function buildWeeklyBudgetData(userId: string, now: Date): Promise<
   if (!budgetSnap.exists) return null;
   const data = budgetSnap.data() ?? {};
 
-  const items = ((data.items ?? []) as Array<BudgetItem & { monthlyAmount?: number }>).map(normalizeItem);
+  const items = ((data.items ?? []) as Array<BudgetItem & { monthlyAmount?: number }>).filter((item) => !isRetiredTypeBudget(item)).map(normalizeItem);
   const overallMonthlyAmount: number | undefined = data.overallMonthlyAmount;
   if (items.length === 0 && !overallMonthlyAmount) return null;
 
@@ -155,7 +157,7 @@ export async function buildWeeklyBudgetData(userId: string, now: Date): Promise<
 
   const expenses: Expense[] = expensesSnap.docs.map((doc) => {
     const e = doc.data();
-    return { ...(e as Expense), date: e.date?.toDate ? e.date.toDate() : e.date };
+    return { ...(withNormalizedType(e) as Expense), date: e.date?.toDate ? e.date.toDate() : e.date };
   });
 
   const rows: WeeklyBudgetRow[] = items

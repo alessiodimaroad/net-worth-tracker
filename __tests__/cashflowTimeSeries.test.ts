@@ -42,7 +42,7 @@ describe('buildTimeBuckets', () => {
       makeExpense({ type: 'variable', amount: -500, date: d(2025, 1) }),
       // February has no records → must still appear as a zero bucket (gap-free axis)
       makeExpense({ type: 'income', amount: 1000, date: d(2025, 3) }),
-      makeExpense({ type: 'fixed', amount: -1200, date: d(2025, 3) }),
+      makeExpense({ type: 'debt', amount: -1200, date: d(2025, 3) }),
     ];
 
     const buckets = buildTimeBuckets(expenses, 'month', 2025);
@@ -98,8 +98,8 @@ describe('buildTimeBuckets', () => {
     // real account, 2026-09-14). The running year keeps its own bucket, calendar included.
     const expenses: Expense[] = [
       makeExpense({ type: 'income', amount: 1000, date: d(2025, 3) }),
-      makeExpense({ type: 'fixed', amount: -100, date: d(2026, 10) }),
-      makeExpense({ type: 'fixed', amount: -100, date: d(2027, 2) }),
+      makeExpense({ type: 'debt', amount: -100, date: d(2026, 10) }),
+      makeExpense({ type: 'debt', amount: -100, date: d(2027, 2) }),
     ];
 
     expect(buildTimeBuckets(expenses, 'year', 2025, { year: 2026, month: 9 }).map((b) => b.label)).toEqual(['2025', '2026']);
@@ -148,13 +148,13 @@ describe('buildCategoryTimeSeries', () => {
     // "Casa" exists twice (fixed and variable): they must rank and plot as two
     // lines, each labelled with its type qualifier.
     const expenses: Expense[] = [
-      makeExpense({ categoryId: 'c-fix', categoryName: 'Casa', type: 'fixed', amount: -300, date: d(2025, 1) }),
+      makeExpense({ categoryId: 'c-fix', categoryName: 'Casa', type: 'debt', amount: -300, date: d(2025, 1) }),
       makeExpense({ categoryId: 'c-var', categoryName: 'Casa', type: 'variable', amount: -100, date: d(2025, 1) }),
     ];
 
     const { series } = buildCategoryTimeSeries(expenses, 'year', 'expenses', 2025, 6);
 
-    expect(series.map((s) => s.name)).toEqual(['Casa (Spese Fisse)', 'Casa (Spese Variabili)']);
+    expect(series.map((s) => s.name)).toEqual(['Casa (Debiti)', 'Casa (Spese)']);
     expect(series.map((s) => s.values[0])).toEqual([300, 100]);
   });
 
@@ -192,56 +192,56 @@ describe('buildCategoryTimeSeries', () => {
 });
 
 describe('buildTypeTimeSeries', () => {
-  it('groups expenses by type in canonical order (Fisse → Variabili → Debiti)', () => {
+  it('groups expenses by type in canonical order (Spese → Debiti)', () => {
     const expenses: Expense[] = [
       makeExpense({ type: 'debt', amount: -100, date: d(2025, 1) }),
-      makeExpense({ type: 'fixed', amount: -400, date: d(2025, 1) }),
+      makeExpense({ type: 'debt', amount: -400, date: d(2025, 1) }),
       makeExpense({ type: 'variable', amount: -250, date: d(2025, 1) }),
     ];
 
     const { series } = buildTypeTimeSeries(expenses, 'year', 2025);
 
     // Order is fixed by EXPENSE_TYPE_ORDER, not by total — unlike categories.
-    expect(series.map((s) => s.name)).toEqual(['Spese Fisse', 'Spese Variabili', 'Debiti']);
-    expect(series.map((s) => s.values[0])).toEqual([400, 250, 100]);
+    expect(series.map((s) => s.name)).toEqual(['Spese', 'Debiti']);
+    expect(series.map((s) => s.values[0])).toEqual([250, 500]);
   });
 
   it('excludes income and transfer records', () => {
     const expenses: Expense[] = [
       makeExpense({ type: 'income', amount: 2000, date: d(2025, 1) }),
       makeExpense({ type: 'transfer', amount: 800, date: d(2025, 1) }),
-      makeExpense({ type: 'fixed', amount: -300, date: d(2025, 1) }),
+      makeExpense({ type: 'debt', amount: -300, date: d(2025, 1) }),
     ];
 
     const { series } = buildTypeTimeSeries(expenses, 'year', 2025);
 
-    expect(series.map((s) => s.name)).toEqual(['Spese Fisse']);
+    expect(series.map((s) => s.name)).toEqual(['Debiti']);
     expect(series[0].values).toEqual([300]);
   });
 
   it('drops a type with no spend over the whole window (no flat zero line)', () => {
     const expenses: Expense[] = [
-      makeExpense({ type: 'fixed', amount: -300, date: d(2025, 1) }),
+      makeExpense({ type: 'variable', amount: -300, date: d(2025, 1) }),
       makeExpense({ type: 'variable', amount: -200, date: d(2025, 1) }),
       // no debt records at all
     ];
 
     const { series } = buildTypeTimeSeries(expenses, 'year', 2025);
 
-    expect(series.map((s) => s.name)).toEqual(['Spese Fisse', 'Spese Variabili']);
+    expect(series.map((s) => s.name)).toEqual(['Spese']);
   });
 
   it('aligns per-type values to the shared, gap-free monthly axis', () => {
     const expenses: Expense[] = [
-      makeExpense({ type: 'fixed', amount: -100, date: d(2025, 1) }),
-      makeExpense({ type: 'fixed', amount: -150, date: d(2025, 3) }),
+      makeExpense({ type: 'debt', amount: -100, date: d(2025, 1) }),
+      makeExpense({ type: 'debt', amount: -150, date: d(2025, 3) }),
     ];
 
     const { buckets, series } = buildTypeTimeSeries(expenses, 'month', 2025);
 
     expect(buckets.map((b) => b.key)).toEqual(['2025-01', '2025-02', '2025-03']);
     // Jan=100, Feb=0 (gap), Mar=150
-    expect(series[0]).toMatchObject({ name: 'Spese Fisse', values: [100, 0, 150] });
+    expect(series[0]).toMatchObject({ name: 'Debiti', values: [100, 0, 150] });
   });
 
   it('returns empty axis and series when no expense data exists', () => {

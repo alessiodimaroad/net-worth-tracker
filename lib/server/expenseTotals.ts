@@ -43,6 +43,7 @@ import {
 } from '@/lib/utils/expenseTotals';
 import { toDate } from '@/lib/utils/dateHelpers';
 import { rebuildAllExpenseTotalsIn, type RebuildAllResult } from '@/lib/server/expenseTotalsRebuildAll';
+import { withNormalizedType } from '@/lib/utils/expenseKind';
 
 const EXPENSES = 'expenses';
 
@@ -51,7 +52,7 @@ const EXPENSES = 'expenses';
 function expenseFromDoc(id: string, data: FirebaseFirestore.DocumentData): Expense {
   return {
     id,
-    ...data,
+    ...withNormalizedType(data),
     date: toDate(data.date),
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),

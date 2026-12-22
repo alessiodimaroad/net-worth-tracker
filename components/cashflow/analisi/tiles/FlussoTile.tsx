@@ -150,11 +150,10 @@ const TYPE_TOKENS: Record<keyof TypeFlowPalette, string> = {
   income: '--type-flow-income',
   budget: '--type-flow-budget',
   savings: '--type-flow-savings',
-  fixed: '--type-flow-fixed',
   variable: '--type-flow-variable',
   debt: '--type-flow-debt',
 };
-const TYPE_TOKEN_FALLBACKS: Record<keyof TypeFlowPalette, string> = { income: '', budget: '', savings: '', fixed: '', variable: '', debt: '' };
+const TYPE_TOKEN_FALLBACKS: Record<keyof TypeFlowPalette, string> = { income: '', budget: '', savings: '', variable: '', debt: '' };
 
 /**
  * «Come scorrono i soldi?» — the app's one Sankey inside a tile: eyebrow, the reading over the

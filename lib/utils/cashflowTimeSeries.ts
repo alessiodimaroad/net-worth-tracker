@@ -282,7 +282,7 @@ export function buildCategoryTimeSeries(
   }
 
   // Preserve rank order so the legend reads strongest-first; a name shared by two
-  // kept keys gets its type qualifier appended ("Casa (Spese Fisse)").
+  // kept keys gets its type qualifier appended ("Casa (Spese)").
   const keptRanked = rankedKeys.filter((categoryKey) => keptKeys.has(categoryKey));
   const labels = resolveDisplayLabels(
     keptRanked.map((categoryKey) => {
@@ -352,10 +352,10 @@ export function computeTrailingSavingsRateAverage(
  * (structural → discretionary → debt). Mirrors budgetUtils' SECTION_ORDER so the
  * "Uscite per Tipo" chart reads the same direction as the budget sections.
  */
-const EXPENSE_TYPE_ORDER: ExpenseType[] = ['fixed', 'variable', 'debt'];
+const EXPENSE_TYPE_ORDER: ExpenseType[] = ['variable', 'debt'];
 
 /**
- * Build per-type multi-line series (Fisse / Variabili / Debiti) over the full history.
+ * Build per-type multi-line series (Spese / Debiti) over the full history.
  *
  * Answers a different question than buildCategoryTimeSeries: how the spending *mix*
  * (structural vs discretionary vs debt) evolves over time. Unlike categories there is

@@ -31,7 +31,7 @@ const category = (id: string, name: string, type: ExpenseCategory['type'], subs:
 
 const CATEGORIES = [
   category('cibo', 'Cibo', 'variable', ['Spesa', 'Ristoranti']),
-  category('casa', 'Casa', 'fixed', ['Affitto']),
+  category('casa', 'Casa', 'variable', ['Affitto']),
   category('stip', 'Stipendio', 'income'),
 ];
 
@@ -67,10 +67,10 @@ describe('the control line of «Tetto e budget» (§ 5.9)', () => {
 });
 
 describe('listBudgetChoices', () => {
-  it('offers types, categories and subcategories of a month list, minus the targets that already hold a budget', () => {
-    const items = [item({ id: 'c', scope: 'category', categoryId: 'cibo' }), item({ id: 't', scope: 'type', expenseType: 'fixed' })];
+  it('offers categories and subcategories, never a type, of a month list, minus the targets that already hold a budget', () => {
+    const items = [item({ id: 'c', scope: 'category', categoryId: 'cibo' })];
     const labels = listBudgetChoices('monthly', CATEGORIES, items).map((c) => c.label);
-    expect(labels).toEqual(['Tutte le variabili', 'Tutti i debiti', 'Casa', 'Cibo › Spesa', 'Cibo › Ristoranti', 'Casa › Affitto']);
+    expect(labels).toEqual(['Casa', 'Cibo › Spesa', 'Cibo › Ristoranti', 'Casa › Affitto']);
   });
 
   it('offers only income categories to the income targets, and no type', () => {
@@ -79,17 +79,17 @@ describe('listBudgetChoices', () => {
 });
 
 describe('orderSectionRows and buildBudgetItem', () => {
-  it('prints the types first and each subcategory right under its category', () => {
+  it('prints «Tutte le entrate» first and each subcategory right under its category', () => {
     const rows = [
       item({ id: 's2', scope: 'subcategory', categoryId: 'cibo', categoryName: 'Cibo', subCategoryId: 'cibo-Ristoranti', subCategoryName: 'Ristoranti', order: 3 }),
       item({ id: 'k', scope: 'category', categoryId: 'casa', categoryName: 'Casa', order: 1 }),
       item({ id: 'c', scope: 'category', categoryId: 'cibo', categoryName: 'Cibo', order: 0 }),
-      item({ id: 't', scope: 'type', expenseType: 'variable', order: 2 }),
+      item({ id: 't', scope: 'type', expenseType: 'income', order: 2 }),
       item({ id: 's1', scope: 'subcategory', categoryId: 'cibo', categoryName: 'Cibo', subCategoryId: 'cibo-Spesa', subCategoryName: 'Spesa', order: 4 }),
       item({ id: 'y', period: 'annual', scope: 'category', categoryId: 'casa', categoryName: 'Casa' }),
     ];
     expect(orderSectionRows(rows, 'monthly', CATEGORIES).map((r) => r.id)).toEqual(['t', 'c', 's1', 's2', 'k']);
-    expect(budgetRowLabel(rows[3])).toBe('Tutte le variabili');
+    expect(budgetRowLabel(rows[3])).toBe('Tutte le entrate');
   });
 
   it('builds a new item after the last order of its kind and period', () => {

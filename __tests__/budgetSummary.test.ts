@@ -31,7 +31,7 @@ function expense(overrides: Partial<Expense> & { amount: number; date: Date }): 
 
 describe('summarizeCeiling', () => {
   const august: Expense[] = [
-    expense({ amount: -1150, categoryId: 'c-home', type: 'fixed', date: new Date(2026, 7, 1, 12) }),
+    expense({ amount: -1150, categoryId: 'c-home', type: 'variable', date: new Date(2026, 7, 1, 12) }),
     expense({ amount: -1760, date: new Date(2026, 7, 10, 12) }),
     expense({ amount: 4200, categoryId: 'c-pay', date: new Date(2026, 7, 3, 12) }),
   ];

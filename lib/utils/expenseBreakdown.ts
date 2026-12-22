@@ -46,7 +46,7 @@ import {
 import { getItalyDate } from '@/lib/utils/dateHelpers';
 
 // Order the spending types are reported in: structural first, then the catch-all.
-const EXPENSE_BREAKDOWN_TYPE_ORDER: ExpenseBreakdownType[] = ['fixed', 'variable', 'debt', 'unclassified'];
+const EXPENSE_BREAKDOWN_TYPE_ORDER: ExpenseBreakdownType[] = ['variable', 'debt', 'unclassified'];
 
 const BREAKDOWN_TYPE_LABELS: Record<ExpenseBreakdownType, string> = {
   ...EXPENSE_TYPE_LABELS,

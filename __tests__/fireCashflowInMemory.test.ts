@@ -53,7 +53,7 @@ describe('computeLastYearExpenses', () => {
   it('sums the spending of the last full calendar year only', () => {
     const rows = [
       row({ date: new Date(2025, 2, 10), amount: -100, type: 'variable' }),
-      row({ date: new Date(2025, 6, 10), amount: -50, type: 'fixed' }),
+      row({ date: new Date(2025, 6, 10), amount: -50, type: 'variable' }),
       row({ date: new Date(2025, 6, 11), amount: 3000, type: 'income' }), // income: not an expense
       row({ date: new Date(2026, 1, 1), amount: -999, type: 'variable' }), // the running year: out
       row({ date: new Date(2024, 1, 1), amount: -999, type: 'variable' }), // two years back: out

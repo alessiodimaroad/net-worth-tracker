@@ -31,6 +31,7 @@ import {
   type AssetTransactionType,
 } from '@/types/assetTransactions';
 import type { Asset, AssetType } from '@/types/assets';
+import { withNormalizedType } from '@/lib/utils/expenseKind';
 
 /**
  * Server-side orchestration for the asset trade ledger (Registro operazioni asset).
@@ -196,7 +197,7 @@ async function resolveTradeFeeCategory(ownerId: string): Promise<ExpenseFeeCateg
   if (!settings?.transferFeeCategoryId) return null;
   const categoryDoc = await adminDb.collection('expenseCategories').doc(settings.transferFeeCategoryId).get();
   if (!categoryDoc.exists || categoryDoc.data()?.userId !== ownerId) return null;
-  const category = { ...(categoryDoc.data() as Omit<ExpenseCategory, 'id'>), id: categoryDoc.id } as ExpenseCategory;
+  const category = { ...withNormalizedType(categoryDoc.data() as Omit<ExpenseCategory, 'id'>), id: categoryDoc.id } as ExpenseCategory;
   return resolveExpenseFeeCategory([{ ...category, subCategories: category.subCategories ?? [] }], settings);
 }
 

@@ -46,6 +46,7 @@ import type { LinkSeriesTarget } from '@/components/expenses/LinkSeriesDialog';
 import { EXPENSE_TYPE_DOT_CLASS as TYPE_DOT_CLASS } from '@/lib/constants/expenseTypeColors';
 import { LAZY_CATEGORY_ICONS } from '@/components/expenses/IconPickerPopover';
 import { categoryIconBackground, categoryIconColor } from '@/lib/utils/categoryIconStyle';
+import { isFixedExpense } from '@/lib/utils/expenseKind';
 
 /** The pencil's gutter on a row (CompactExpenseRow, a mouse only): the day and group totals keep the amounts' right edge. */
 const GUTTER_CLASS = '[@media(hover:hover)_and_(pointer:fine)]:pr-[44px]';
@@ -54,8 +55,7 @@ const GUTTER_CLASS = '[@media(hover:hover)_and_(pointer:fine)]:pr-[44px]';
 
 const EXPENSE_TYPE_LABELS: Record<ExpenseType, string> = {
   income: 'Entrata',
-  fixed: 'Spesa fissa',
-  variable: 'Spesa variabile',
+  variable: 'Spesa',
   debt: 'Debito',
   transfer: 'Trasferimento',
 };
@@ -240,7 +240,7 @@ function TransactionDetailModal({
       onClose={onClose}
       width="sm"
       // The scope after the dot is the SINGULAR of the row's type (doc/guide/dialog.md).
-      eyebrow={`Movimenti · ${EXPENSE_TYPE_LABELS[expense.type]}`}
+      eyebrow={`Movimenti · ${isFixedExpense(expense) ? 'Spesa fissa' : expense.type === 'variable' ? 'Spesa' : EXPENSE_TYPE_LABELS[expense.type]}`}
       title={rowName}
       reading={describeMovementDetailReading({
         date,

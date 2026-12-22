@@ -37,7 +37,7 @@ describe('buildExpenseComposition', () => {
   it('should give two same-named categories of different types two rows', () => {
     // Arrange
     const expenses = [
-      makeExpense({ type: 'fixed', amount: -800, categoryId: 'cat-casa-fixed', categoryName: 'Casa' }),
+      makeExpense({ type: 'debt', amount: -800, categoryId: 'cat-casa-fixed', categoryName: 'Casa' }),
       makeExpense({ type: 'variable', amount: -400, categoryId: 'cat-casa-var', categoryName: 'Casa' }),
     ];
 
@@ -47,28 +47,28 @@ describe('buildExpenseComposition', () => {
     // Assert — one merged 1.200 € row is what this replaces
     expect(slices).toHaveLength(2);
     expect(slices.map((slice) => [slice.name, slice.value])).toEqual([
-      ['Casa (Spese Fisse)', 800],
-      ['Casa (Spese Variabili)', 400],
+      ['Casa (Debiti)', 800],
+      ['Casa (Spese)', 400],
     ]);
   });
 
   it('should carry the identity a drill-down needs on every slice', () => {
     // Arrange
-    const expenses = [makeExpense({ type: 'fixed', amount: -800, categoryId: 'cat-casa-fixed', categoryName: 'Casa' })];
+    const expenses = [makeExpense({ type: 'debt', amount: -800, categoryId: 'cat-casa-fixed', categoryName: 'Casa' })];
 
     // Act
     const [slice] = buildExpenseComposition(expenses);
 
     // Assert
-    expect(slice.expenseType).toBe('fixed');
+    expect(slice.expenseType).toBe('debt');
     expect(slice.categoryKey).toBe('cat-casa-fixed');
-    expect(slice.key).toBe('fixed:cat-casa-fixed');
+    expect(slice.key).toBe('debt:cat-casa-fixed');
   });
 
   it('should leave a name that does not collide unqualified', () => {
     // Arrange
     const expenses = [
-      makeExpense({ type: 'fixed', amount: -800, categoryId: 'cat-casa', categoryName: 'Casa' }),
+      makeExpense({ type: 'debt', amount: -800, categoryId: 'cat-casa', categoryName: 'Casa' }),
       makeExpense({ type: 'variable', amount: -400, categoryId: 'cat-cibo', categoryName: 'Cibo' }),
     ];
 
@@ -83,7 +83,7 @@ describe('buildExpenseComposition', () => {
     // Arrange
     const expenses = [
       makeExpense({ type: 'variable', amount: -100, categoryId: 'cat-cibo', categoryName: 'Cibo' }),
-      makeExpense({ type: 'fixed', amount: -300, categoryId: 'cat-casa', categoryName: 'Casa' }),
+      makeExpense({ type: 'debt', amount: -300, categoryId: 'cat-casa', categoryName: 'Casa' }),
     ];
 
     // Act
@@ -97,7 +97,7 @@ describe('buildExpenseComposition', () => {
   it('should exclude income and transfers', () => {
     // Arrange
     const expenses = [
-      makeExpense({ type: 'fixed', amount: -300, categoryId: 'cat-casa', categoryName: 'Casa' }),
+      makeExpense({ type: 'debt', amount: -300, categoryId: 'cat-casa', categoryName: 'Casa' }),
       makeExpense({ type: 'income', amount: 2000, categoryId: 'cat-stip', categoryName: 'Stipendio' }),
       makeExpense({ type: 'transfer', amount: 500, categoryId: 'cat-giro', categoryName: 'Trasferimenti' }),
     ];
@@ -130,7 +130,7 @@ describe('buildIncomeComposition', () => {
     const expenses = [
       makeExpense({ type: 'income', amount: 2000, categoryId: 'cat-stip', categoryName: 'Stipendio' }),
       makeExpense({ type: 'income', amount: 500, categoryId: 'cat-bonus', categoryName: 'Bonus' }),
-      makeExpense({ type: 'fixed', amount: -300, categoryId: 'cat-casa', categoryName: 'Casa' }),
+      makeExpense({ type: 'debt', amount: -300, categoryId: 'cat-casa', categoryName: 'Casa' }),
     ];
 
     // Act
@@ -162,14 +162,14 @@ describe('buildIncomeComposition', () => {
 describe('buildSubCategoryComposition', () => {
   const expenses = [
     makeExpense({
-      type: 'fixed',
+      type: 'debt',
       amount: -200,
       categoryId: 'cat-casa-fixed',
       categoryName: 'Casa',
       subCategoryId: 'sub-luce',
       subCategoryName: 'Elettricità',
     }),
-    makeExpense({ type: 'fixed', amount: -50, categoryId: 'cat-casa-fixed', categoryName: 'Casa' }),
+    makeExpense({ type: 'debt', amount: -50, categoryId: 'cat-casa-fixed', categoryName: 'Casa' }),
     makeExpense({
       type: 'variable',
       amount: -999,
@@ -182,7 +182,7 @@ describe('buildSubCategoryComposition', () => {
 
   it('should break down only the asked category, not its namesake', () => {
     // Act
-    const slices = buildSubCategoryComposition(expenses, { expenseType: 'fixed', key: 'cat-casa-fixed' });
+    const slices = buildSubCategoryComposition(expenses, { expenseType: 'debt', key: 'cat-casa-fixed' });
 
     // Assert
     expect(slices.map((slice) => [slice.name, slice.value])).toEqual([
@@ -193,7 +193,7 @@ describe('buildSubCategoryComposition', () => {
 
   it('should key the rows without a subcategory on the shared sentinel', () => {
     // Act
-    const slices = buildSubCategoryComposition(expenses, { expenseType: 'fixed', key: 'cat-casa-fixed' });
+    const slices = buildSubCategoryComposition(expenses, { expenseType: 'debt', key: 'cat-casa-fixed' });
 
     // Assert
     expect(slices.find((slice) => slice.name === NO_SUBCATEGORY_LABEL)?.key).toBe(NO_SUBCATEGORY_KEY);
@@ -201,7 +201,7 @@ describe('buildSubCategoryComposition', () => {
 
   it('should return nothing for a category with no rows of that type', () => {
     // Act
-    const slices = buildSubCategoryComposition(expenses, { expenseType: 'debt', key: 'cat-casa-fixed' });
+    const slices = buildSubCategoryComposition(expenses, { expenseType: 'income', key: 'cat-casa-fixed' });
 
     // Assert
     expect(slices).toEqual([]);
@@ -219,7 +219,7 @@ describe('detectSpendingAnomalies', () => {
 
   it('should flag a category that ran well above its own average', () => {
     // Act
-    const anomalies = detectSpendingAnomalies(history('cat-casa', 'Casa', 'fixed', 400), 2025, 7, monthOf);
+    const anomalies = detectSpendingAnomalies(history('cat-casa', 'Casa', 'debt', 400), 2025, 7, monthOf);
 
     // Assert
     expect(anomalies).toHaveLength(1);
@@ -232,7 +232,7 @@ describe('detectSpendingAnomalies', () => {
   it('should give two same-named categories independent baselines and distinct chips', () => {
     // Arrange — the fixed Casa spikes, the variable one does not
     const expenses = [
-      ...history('cat-casa-fixed', 'Casa', 'fixed', 400),
+      ...history('cat-casa-fixed', 'Casa', 'debt', 400),
       ...history('cat-casa-var', 'Casa', 'variable', 100),
     ];
 
@@ -241,15 +241,15 @@ describe('detectSpendingAnomalies', () => {
 
     // Assert
     expect(anomalies).toHaveLength(1);
-    expect(anomalies[0].categoryLabel).toBe('Casa (Spese Fisse)');
+    expect(anomalies[0].categoryLabel).toBe('Casa (Debiti)');
     expect(anomalies[0].categoryKey).toBe('cat-casa-fixed');
-    expect(anomalies[0].expenseType).toBe('fixed');
+    expect(anomalies[0].expenseType).toBe('debt');
   });
 
   it('should give every anomaly a unique key', () => {
     // Arrange — both spike, so both are flagged and both chips must be addressable
     const expenses = [
-      ...history('cat-casa-fixed', 'Casa', 'fixed', 400),
+      ...history('cat-casa-fixed', 'Casa', 'debt', 400),
       ...history('cat-casa-var', 'Casa', 'variable', 500),
     ];
 
@@ -264,9 +264,9 @@ describe('detectSpendingAnomalies', () => {
   it('should skip a category with too little history to have a baseline', () => {
     // Arrange — only two prior months
     const expenses = [
-      inMonth(5, { type: 'fixed', amount: -100, categoryId: 'cat-new', categoryName: 'Nuova' }),
-      inMonth(6, { type: 'fixed', amount: -100, categoryId: 'cat-new', categoryName: 'Nuova' }),
-      inMonth(7, { type: 'fixed', amount: -900, categoryId: 'cat-new', categoryName: 'Nuova' }),
+      inMonth(5, { type: 'debt', amount: -100, categoryId: 'cat-new', categoryName: 'Nuova' }),
+      inMonth(6, { type: 'debt', amount: -100, categoryId: 'cat-new', categoryName: 'Nuova' }),
+      inMonth(7, { type: 'debt', amount: -900, categoryId: 'cat-new', categoryName: 'Nuova' }),
     ];
 
     // Act
@@ -278,7 +278,7 @@ describe('detectSpendingAnomalies', () => {
 
   it('should not flag an increase that is large in percent but small in euros', () => {
     // Act — 100 → 140 is +40%, but only +40 €
-    const anomalies = detectSpendingAnomalies(history('cat-casa', 'Casa', 'fixed', 140), 2025, 7, monthOf);
+    const anomalies = detectSpendingAnomalies(history('cat-casa', 'Casa', 'debt', 140), 2025, 7, monthOf);
 
     // Assert
     expect(anomalies).toEqual([]);
@@ -286,7 +286,7 @@ describe('detectSpendingAnomalies', () => {
 
   it('should not flag a reduction', () => {
     // Act
-    const anomalies = detectSpendingAnomalies(history('cat-casa', 'Casa', 'fixed', 10), 2025, 7, monthOf);
+    const anomalies = detectSpendingAnomalies(history('cat-casa', 'Casa', 'debt', 10), 2025, 7, monthOf);
 
     // Assert
     expect(anomalies).toEqual([]);
@@ -297,7 +297,7 @@ describe('detectSpendingAnomalies', () => {
     const baseline = [7, 8, 9, 10, 11, 12].map((month) =>
       makeExpense({
         id: `prev-${month}`,
-        type: 'fixed',
+        type: 'debt',
         amount: -100,
         categoryId: 'cat-casa',
         categoryName: 'Casa',
@@ -306,7 +306,7 @@ describe('detectSpendingAnomalies', () => {
     );
     const spike = makeExpense({
       id: 'spike',
-      type: 'fixed',
+      type: 'debt',
       amount: -400,
       categoryId: 'cat-casa',
       categoryName: 'Casa',
@@ -324,7 +324,7 @@ describe('detectSpendingAnomalies', () => {
   it('should ignore income and transfers entirely', () => {
     // Arrange
     const expenses = [
-      ...history('cat-casa', 'Casa', 'fixed', 400),
+      ...history('cat-casa', 'Casa', 'debt', 400),
       inMonth(7, { type: 'income', amount: 9000, categoryId: 'cat-stip', categoryName: 'Stipendio' }),
       inMonth(7, { type: 'transfer', amount: 9000, categoryId: 'cat-giro', categoryName: 'Giroconto' }),
     ];
@@ -338,7 +338,7 @@ describe('detectSpendingAnomalies', () => {
 
   it('should return nothing when the month under test has no spending', () => {
     // Act
-    const anomalies = detectSpendingAnomalies(history('cat-casa', 'Casa', 'fixed', 400), 2025, 9, monthOf);
+    const anomalies = detectSpendingAnomalies(history('cat-casa', 'Casa', 'debt', 400), 2025, 9, monthOf);
 
     // Assert
     expect(anomalies).toEqual([]);

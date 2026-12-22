@@ -13,6 +13,7 @@ import { EXPENSE_TOTALS_COLLECTION, expenseTotalsDocId } from '@/types/expenseTo
 import { buildYearTotals, italyMonthOf, yearTotalsSummary } from '@/lib/utils/expenseTotals';
 import type { ExpenseTotalsYear } from '@/types/expenseTotals';
 import { toDate } from '@/lib/utils/dateHelpers';
+import { withNormalizedType } from '@/lib/utils/expenseKind';
 
 /** One year of a run: what the rows give now against the document that was there (null: none). */
 export interface RebuildAllYear {
@@ -40,7 +41,7 @@ export async function rebuildAllExpenseTotalsIn(db: Firestore, userId: string, n
   ]);
   const rows = rowsSnap.docs.map((doc) => {
     const data = doc.data();
-    return { id: doc.id, ...data, date: toDate(data.date), createdAt: toDate(data.createdAt), updatedAt: toDate(data.updatedAt) } as Expense;
+    return { id: doc.id, ...withNormalizedType(data), date: toDate(data.date), createdAt: toDate(data.createdAt), updatedAt: toDate(data.updatedAt) } as Expense;
   });
   const years: number[] = [];
   if (rows.length > 0) {

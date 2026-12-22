@@ -33,10 +33,10 @@ function makeExpense(overrides: Partial<Expense> & { type: ExpenseType; amount: 
 }
 
 // The owner's own shape: Abbonamenti is a want, except WiFi, which is a need.
-const CASA: SpendingRoleSource = { id: 'cat-casa', type: 'fixed', spendingRole: 'need', subCategories: [] };
+const CASA: SpendingRoleSource = { id: 'cat-casa', type: 'debt', spendingRole: 'need', subCategories: [] };
 const ABBONAMENTI: SpendingRoleSource = {
   id: 'cat-abbonamenti',
-  type: 'fixed',
+  type: 'debt',
   spendingRole: 'want',
   subCategories: [
     { id: 'sub-wifi', name: 'WiFi', spendingRole: 'need' },
@@ -106,7 +106,7 @@ describe('resolveSpendingRole', () => {
 });
 
 describe('same-named categories in one bucket (found on the owner’s tour, 2026-09-27)', () => {
-  const casaFissa = makeExpense({ type: 'fixed', amount: -700, categoryId: 'cat-casa-fissa', categoryName: 'Casa' });
+  const casaFissa = makeExpense({ type: 'debt', amount: -700, categoryId: 'cat-casa-fissa', categoryName: 'Casa' });
   const casaVariabile = makeExpense({ type: 'variable', amount: -90, categoryId: 'cat-casa-variabile', categoryName: 'Casa' });
 
   it('labelRoleSlices tells them apart by their type, and leaves a unique name alone', () => {
@@ -116,7 +116,7 @@ describe('same-named categories in one bucket (found on the owner’s tour, 2026
     ).byBucket;
 
     expect(labelRoleSlices(unclassified.categories).map((slice) => [slice.categoryName, slice.value])).toEqual([
-      [`Casa (${EXPENSE_TYPE_LABELS.fixed})`, 700],
+      [`Casa (${EXPENSE_TYPE_LABELS.debt})`, 700],
       [`Casa (${EXPENSE_TYPE_LABELS.variable})`, 90],
       ['Altro', 55],
     ]);
@@ -131,7 +131,7 @@ describe('same-named categories in one bucket (found on the owner’s tour, 2026
     ).byBucket;
 
     expect(unclassified.categories.map((slice) => [slice.expenseType, slice.value])).toEqual([
-      ['fixed', 700],
+      ['debt', 700],
       ['variable', 90],
     ]);
   });
@@ -142,9 +142,9 @@ describe('summarizeSpendingRoles', () => {
     const summary = summarizeSpendingRoles(
       [
         makeExpense({ type: 'income', amount: 3000, categoryId: 'cat-stipendio', categoryName: 'Stipendio' }),
-        makeExpense({ type: 'fixed', amount: -900 }),
-        makeExpense({ type: 'fixed', amount: -30, categoryId: 'cat-abbonamenti', categoryName: 'Abbonamenti', subCategoryId: 'sub-wifi' }),
-        makeExpense({ type: 'fixed', amount: -15, categoryId: 'cat-abbonamenti', categoryName: 'Abbonamenti', subCategoryId: 'sub-streaming' }),
+        makeExpense({ type: 'debt', amount: -900 }),
+        makeExpense({ type: 'debt', amount: -30, categoryId: 'cat-abbonamenti', categoryName: 'Abbonamenti', subCategoryId: 'sub-wifi' }),
+        makeExpense({ type: 'debt', amount: -15, categoryId: 'cat-abbonamenti', categoryName: 'Abbonamenti', subCategoryId: 'sub-streaming' }),
         makeExpense({ type: 'variable', amount: -200, categoryId: 'cat-pac', categoryName: 'PAC' }),
         makeExpense({ type: 'variable', amount: -55, categoryId: 'cat-altro', categoryName: 'Altro' }),
       ],
@@ -166,19 +166,19 @@ describe('summarizeSpendingRoles', () => {
   it('lists a category split by an override in each bucket, largest first', () => {
     const summary = summarizeSpendingRoles(
       [
-        makeExpense({ type: 'fixed', amount: -900 }),
-        makeExpense({ type: 'fixed', amount: -30, categoryId: 'cat-abbonamenti', categoryName: 'Abbonamenti', subCategoryId: 'sub-wifi' }),
-        makeExpense({ type: 'fixed', amount: -15, categoryId: 'cat-abbonamenti', categoryName: 'Abbonamenti', subCategoryId: 'sub-streaming' }),
+        makeExpense({ type: 'debt', amount: -900 }),
+        makeExpense({ type: 'debt', amount: -30, categoryId: 'cat-abbonamenti', categoryName: 'Abbonamenti', subCategoryId: 'sub-wifi' }),
+        makeExpense({ type: 'debt', amount: -15, categoryId: 'cat-abbonamenti', categoryName: 'Abbonamenti', subCategoryId: 'sub-streaming' }),
       ],
       CATEGORIES
     );
 
     expect(summary.byBucket.need.categories).toEqual([
-      { categoryKey: 'cat-casa', categoryName: 'Casa', expenseType: 'fixed', value: 900 },
-      { categoryKey: 'cat-abbonamenti', categoryName: 'Abbonamenti', expenseType: 'fixed', value: 30 },
+      { categoryKey: 'cat-casa', categoryName: 'Casa', expenseType: 'debt', value: 900 },
+      { categoryKey: 'cat-abbonamenti', categoryName: 'Abbonamenti', expenseType: 'debt', value: 30 },
     ]);
     expect(summary.byBucket.want.categories).toEqual([
-      { categoryKey: 'cat-abbonamenti', categoryName: 'Abbonamenti', expenseType: 'fixed', value: 15 },
+      { categoryKey: 'cat-abbonamenti', categoryName: 'Abbonamenti', expenseType: 'debt', value: 15 },
     ]);
   });
 
@@ -186,7 +186,7 @@ describe('summarizeSpendingRoles', () => {
     const summary = summarizeSpendingRoles(
       [
         makeExpense({ type: 'income', amount: 1000, categoryId: 'cat-stipendio', categoryName: 'Stipendio' }),
-        makeExpense({ type: 'fixed', amount: -900 }),
+        makeExpense({ type: 'debt', amount: -900 }),
         makeExpense({ type: 'variable', amount: -300, categoryId: 'cat-pac', categoryName: 'PAC' }),
       ],
       CATEGORIES
@@ -202,7 +202,7 @@ describe('summarizeSpendingRoles', () => {
     const summary = summarizeSpendingRoles(
       [
         makeExpense({ type: 'income', amount: 500, categoryId: 'cat-stipendio', categoryName: 'Stipendio' }),
-        makeExpense({ type: 'fixed', amount: -800 }),
+        makeExpense({ type: 'debt', amount: -800 }),
       ],
       CATEGORIES
     );
@@ -215,7 +215,7 @@ describe('summarizeSpendingRoles', () => {
     const summary = summarizeSpendingRoles(
       [
         makeExpense({ type: 'income', amount: 900, categoryId: 'cat-stipendio', categoryName: 'Stipendio' }),
-        makeExpense({ type: 'fixed', amount: -900 }),
+        makeExpense({ type: 'debt', amount: -900 }),
       ],
       CATEGORIES
     );
@@ -263,7 +263,7 @@ describe('summarizeSpendingRoles', () => {
   });
 
   it('treats spending as a magnitude: a positive spending row never turns into income', () => {
-    const summary = summarizeSpendingRoles([makeExpense({ type: 'fixed', amount: 120 })], CATEGORIES);
+    const summary = summarizeSpendingRoles([makeExpense({ type: 'debt', amount: 120 })], CATEGORIES);
     expect(summary.byBucket.need.total).toBe(120);
     expect(summary.income).toBe(0);
   });
@@ -272,7 +272,7 @@ describe('summarizeSpendingRoles', () => {
     const rows = [
       makeExpense({ type: 'income', amount: 3000, categoryId: 'cat-stipendio', categoryName: 'Stipendio' }),
       makeExpense({ type: 'income', amount: -500, categoryId: 'cat-stipendio', categoryName: 'Stipendio' }),
-      makeExpense({ type: 'fixed', amount: -1000 }),
+      makeExpense({ type: 'debt', amount: -1000 }),
     ];
     const summary = summarizeSpendingRoles(rows, CATEGORIES);
 
@@ -289,7 +289,7 @@ describe('summarizeSpendingRoles', () => {
     const summary = summarizeSpendingRoles(
       [
         makeExpense({ type: 'income', amount: -300, categoryId: 'cat-stipendio', categoryName: 'Stipendio' }),
-        makeExpense({ type: 'fixed', amount: -400 }),
+        makeExpense({ type: 'debt', amount: -400 }),
       ],
       CATEGORIES
     );
@@ -303,7 +303,7 @@ describe('summarizeSpendingRoles', () => {
     const summary = summarizeSpendingRoles(
       [
         makeExpense({ type: 'income', amount: 1000, categoryId: 'cat-stipendio', categoryName: 'Stipendio' }),
-        makeExpense({ type: 'fixed', amount: -100 }),
+        makeExpense({ type: 'debt', amount: -100 }),
         makeExpense({ type: 'transfer', amount: 400, categoryId: 'cat-trasf', categoryName: 'Trasferimenti' }),
       ],
       CATEGORIES
@@ -323,8 +323,8 @@ describe('summarizeSpendingRoles', () => {
 
 describe('the spending-type and bucket vocabulary', () => {
   it('declares the spending types once, in reading order', () => {
-    expect(SPENDING_EXPENSE_TYPES).toEqual(['fixed', 'variable', 'debt']);
-    expect((['income', 'transfer', 'fixed', 'variable', 'debt'] as ExpenseType[]).filter(isSpendingType)).toEqual(['fixed', 'variable', 'debt']);
+    expect(SPENDING_EXPENSE_TYPES).toEqual(['variable', 'debt']);
+    expect((['income', 'transfer', 'debt', 'variable'] as ExpenseType[]).filter(isSpendingType)).toEqual(['debt', 'variable']);
   });
 
   it('orders the buckets as the flow draws them, savings last', () => {
@@ -411,8 +411,8 @@ describe('summarizeSpendingRoleShares', () => {
       summarizeSpendingRoles(
         [
           makeExpense({ type: 'income', amount: 1000, categoryId: 'cat-stipendio', categoryName: 'Stipendio' }),
-          makeExpense({ type: 'fixed', amount: -446 }),
-          makeExpense({ type: 'fixed', amount: -546, categoryId: 'cat-abbonamenti', categoryName: 'Abbonamenti', subCategoryId: 'sub-streaming' }),
+          makeExpense({ type: 'debt', amount: -446 }),
+          makeExpense({ type: 'debt', amount: -546, categoryId: 'cat-abbonamenti', categoryName: 'Abbonamenti', subCategoryId: 'sub-streaming' }),
         ],
         CATEGORIES
       )
@@ -480,12 +480,12 @@ describe('summarizeCategoryClassification', () => {
 
 describe('categoryRoleColor', () => {
   it('keeps the saved hue while the roles are off', () => {
-    expect(categoryRoleColor({ type: 'fixed', spendingRole: 'need' }, false)).toBeNull();
+    expect(categoryRoleColor({ type: 'debt', spendingRole: 'need' }, false)).toBeNull();
     expect(categoryRoleColor({ type: 'income' }, false)).toBeNull();
   });
 
   it('paints a spending category with its role, and an unclassified one as «Da classificare»', () => {
-    expect(categoryRoleColor({ type: 'fixed', spendingRole: 'need' }, true)).toBe('var(--role-need)');
+    expect(categoryRoleColor({ type: 'debt', spendingRole: 'need' }, true)).toBe('var(--role-need)');
     expect(categoryRoleColor({ type: 'variable', spendingRole: 'want' }, true)).toBe('var(--role-want)');
     expect(categoryRoleColor({ type: 'debt', spendingRole: 'saving' }, true)).toBe('var(--role-saving)');
     expect(categoryRoleColor({ type: 'variable' }, true)).toBe('var(--role-unclassified)');
@@ -501,9 +501,9 @@ describe('categoryRoleColor', () => {
 describe('summarizeEmailSpendingRoles — the periodic email’s 50/30/20 on income (F6b, owner 2026-10-06)', () => {
   const expenses = [
     makeExpense({ type: 'income', amount: 3000, categoryId: 'cat-stipendio' }),
-    makeExpense({ type: 'fixed', amount: -800, categoryId: 'cat-casa' }),
-    makeExpense({ type: 'fixed', amount: -30, categoryId: 'cat-abbonamenti', subCategoryId: 'sub-wifi' }),
-    makeExpense({ type: 'fixed', amount: -20, categoryId: 'cat-abbonamenti', subCategoryId: 'sub-streaming' }),
+    makeExpense({ type: 'debt', amount: -800, categoryId: 'cat-casa' }),
+    makeExpense({ type: 'debt', amount: -30, categoryId: 'cat-abbonamenti', subCategoryId: 'sub-wifi' }),
+    makeExpense({ type: 'debt', amount: -20, categoryId: 'cat-abbonamenti', subCategoryId: 'sub-streaming' }),
     makeExpense({ type: 'variable', amount: -200, categoryId: 'cat-pac' }),
     makeExpense({ type: 'variable', amount: -100, categoryId: 'cat-altro' }),
   ];
@@ -534,7 +534,7 @@ describe('summarizeEmailSpendingRoles — the periodic email’s 50/30/20 on inc
     const july = summarizeSpendingRoles(
       [
         makeExpense({ type: 'income', amount: 2014, categoryId: 'cat-stipendio' }),
-        makeExpense({ type: 'fixed', amount: -1104, categoryId: 'cat-casa' }),
+        makeExpense({ type: 'debt', amount: -1104, categoryId: 'cat-casa' }),
         makeExpense({ type: 'variable', amount: -1392, categoryId: 'cat-altro' }),
       ],
       CATEGORIES.map((category) => (category.id === 'cat-altro' ? { ...category, spendingRole: 'want' as const } : category))

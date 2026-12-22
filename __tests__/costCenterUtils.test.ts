@@ -54,13 +54,13 @@ describe('buildCategoryComposition', () => {
   it('keeps two same-named categories apart, qualifying their labels', () => {
     // "Casa" exists twice (fixed and variable): two slices, never one merged bucket.
     const expenses = [
-      expense({ date: NOW, amount: -300, categoryId: 'c-fix', categoryName: 'Casa', type: 'fixed' }),
+      expense({ date: NOW, amount: -300, categoryId: 'c-fix', categoryName: 'Casa', type: 'debt' }),
       expense({ date: NOW, amount: -100, categoryId: 'c-var', categoryName: 'Casa', type: 'variable' }),
     ];
     const comp = buildCategoryComposition(expenses);
     expect(comp).toHaveLength(2);
-    expect(comp[0]).toMatchObject({ key: 'c-fix', categoryName: 'Casa (Spese Fisse)', total: 300 });
-    expect(comp[1]).toMatchObject({ key: 'c-var', categoryName: 'Casa (Spese Variabili)', total: 100 });
+    expect(comp[0]).toMatchObject({ key: 'c-fix', categoryName: 'Casa (Debiti)', total: 300 });
+    expect(comp[1]).toMatchObject({ key: 'c-var', categoryName: 'Casa (Spese)', total: 100 });
   });
 });
 

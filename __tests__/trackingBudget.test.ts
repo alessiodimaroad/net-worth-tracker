@@ -43,11 +43,11 @@ const day = (d: number, month = 10) => new Date(2026, month, d, 12);
 
 function fixture(extra: Expense[] = []): Expense[] {
   return [
-    row({ type: 'fixed', amount: -900, date: day(2), categoryName: 'Affitto' }),
+    row({ type: 'variable', amount: -900, date: day(2), categoryName: 'Affitto' }),
     row({ amount: -120, date: day(3) }),
     row({ amount: -180, date: day(6) }),
     row({ amount: -200, date: day(5), excludeFromBudget: true }),
-    row({ type: 'fixed', amount: -100, date: day(20), categoryName: 'Bollette' }),
+    row({ type: 'variable', amount: -100, date: day(20), categoryName: 'Bollette' }),
     row({ type: 'income', amount: 3000, date: day(27), categoryName: 'Stipendio' }),
     ...extra,
   ];
@@ -75,7 +75,7 @@ describe('resolveTrackingBudget — the figures', () => {
 
   it('should weigh a variable row as much as a fixed one: 300 € more is 300 € less to spend (case 2)', () => {
     const variable = budgetReading(fixture([row({ amount: -300, date: day(8) })]));
-    const fixed = budgetReading(fixture([row({ type: 'fixed', amount: -300, date: day(8) })]));
+    const fixed = budgetReading(fixture([row({ type: 'variable', amount: -300, date: day(8) })]));
     expect(variable).toEqual(fixed);
     expect(variable.remaining).toBe(400); // 2.000 − 1.500 − 100
     expect(variable.perDay).toBe(20); // 400 / 20
@@ -90,7 +90,7 @@ describe('resolveTrackingBudget — the figures', () => {
   it('should read a month ahead on its calendar alone (case 4)', () => {
     const state = resolveTrackingBudget({
       period: { kind: 'month', year: 2026, month: 12 },
-      rows: [row({ type: 'fixed', amount: -900, date: day(1, 11) })],
+      rows: [row({ type: 'variable', amount: -900, date: day(1, 11) })],
       now: NOW,
       ceiling: 2000,
       configKnown: true,
@@ -113,7 +113,7 @@ describe('resolveTrackingBudget — the figures', () => {
 
   it('should read the first days of the month like every other day', () => {
     const early = new Date(2026, 10, 3, 12);
-    const state = resolveTrackingBudget({ period: NOVEMBER, rows: [row({ type: 'fixed', amount: -900, date: day(2) })], now: early, ceiling: 2000, configKnown: true });
+    const state = resolveTrackingBudget({ period: NOVEMBER, rows: [row({ type: 'variable', amount: -900, date: day(2) })], now: early, ceiling: 2000, configKnown: true });
     if (state.kind !== 'budget') throw new Error('budget expected');
     expect(state.reading.remaining).toBe(1100);
     expect(state.reading.perDay).toBeCloseTo(1100 / 27, 6);
@@ -157,7 +157,7 @@ describe('the budget verdict — words and strip', () => {
   it('should say the calendar of a month ahead (case 4)', () => {
     const state = resolveTrackingBudget({
       period: { kind: 'month', year: 2026, month: 12 },
-      rows: [row({ type: 'fixed', amount: -900, date: day(1, 11) })],
+      rows: [row({ type: 'variable', amount: -900, date: day(1, 11) })],
       now: NOW,
       ceiling: 2000,
       configKnown: true,

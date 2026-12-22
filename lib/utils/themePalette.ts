@@ -49,6 +49,15 @@ export const CHART_DARK_MIN_L = 0.3;
  */
 export const THEME_HEX_TOKENS: readonly string[] = [
   ...Object.values(SPENDING_ROLE_TOKEN),
+  // The Flusso's own colours (fork): the roles view's sources and Budget, and the «Per tipo» view of the themes
+  // that name them. Undeclared elsewhere, they resolve to null and the tile keeps the historical palette.
+  '--role-income',
+  '--role-budget',
+  '--type-flow-income',
+  '--type-flow-budget',
+  '--type-flow-savings',
+  '--type-flow-variable',
+  '--type-flow-debt',
   // «Dove va il lordo» of the payslips draws through the thin Sankey with these three (doc/buste-paga/README.md § 18 P5).
   '--flow-in',
   '--foreground',

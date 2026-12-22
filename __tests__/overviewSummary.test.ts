@@ -65,7 +65,7 @@ const STATS: DashboardOverviewExpenseStats = {
   currentMonth: { income: 4000, expenses: 2000, net: 2000, expensesScheduled: 350, incomeScheduled: 0 },
   previousMonth: { income: 4000, expenses: 3500, net: 500 },
   delta: { income: 0, expenses: -42.9, net: 300 },
-  topExpenseCategories: [{ category: 'Casa', categoryKey: 'casa', expenseType: 'fixed', amount: 900, percentage: 45 }],
+  topExpenseCategories: [{ category: 'Casa', categoryKey: 'casa', expenseType: 'variable', amount: 900, percentage: 45 }],
   topIncomeCategories: [{ category: 'Stipendio', categoryKey: 'stipendio', expenseType: 'income', amount: 4000, percentage: 100 }],
 };
 
@@ -381,7 +381,7 @@ describe('describeOverviewClosedAnswers (the landscape index)', () => {
   it('names the first category with its rounded share, «quasi tutto» when it rounds to 100 beside others', () => {
     const rows = (first: number) => [
       { category: 'Auto', categoryKey: 'auto', expenseType: 'variable' as const, amount: first * 20, percentage: first },
-      { category: 'Casa', categoryKey: 'casa', expenseType: 'fixed' as const, amount: 100, percentage: 100 - first },
+      { category: 'Casa', categoryKey: 'casa', expenseType: 'variable' as const, amount: 100, percentage: 100 - first },
     ];
     const answer = (first: number) =>
       text(describeOverviewClosedAnswers(makeOverview({ expenseStats: { ...STATS, topExpenseCategories: rows(first) } }))[OVERVIEW_SECTION_IDS.spese]);

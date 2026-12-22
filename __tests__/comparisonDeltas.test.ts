@@ -65,8 +65,8 @@ describe('buildCategoryComparison', () => {
   it('should keep two same-named categories of different types as two qualified rows', () => {
     // Arrange — two distinct documents that only share the name "Casa"
     const expenses = [
-      on(2025, 2, { type: 'fixed', amount: -800, categoryId: 'cat-casa-fixed', categoryName: 'Casa' }),
-      on(2024, 2, { type: 'fixed', amount: -500, categoryId: 'cat-casa-fixed', categoryName: 'Casa' }),
+      on(2025, 2, { type: 'debt', amount: -800, categoryId: 'cat-casa-fixed', categoryName: 'Casa' }),
+      on(2024, 2, { type: 'debt', amount: -500, categoryId: 'cat-casa-fixed', categoryName: 'Casa' }),
       on(2025, 4, { type: 'variable', amount: -400, categoryId: 'cat-casa-var', categoryName: 'Casa' }),
     ];
 
@@ -76,8 +76,8 @@ describe('buildCategoryComparison', () => {
     // Assert — a name-keyed comparison would merge them into one 1.200 € row
     expect(rows).toHaveLength(2);
     expect(rows.map((row) => [row.label, row.current])).toEqual([
-      ['Casa (Spese Variabili)', 400],
-      ['Casa (Spese Fisse)', 800],
+      ['Casa (Spese)', 400],
+      ['Casa (Debiti)', 800],
     ]);
     expect(new Set(rows.map((row) => row.key)).size).toBe(2);
   });
@@ -86,7 +86,7 @@ describe('buildCategoryComparison', () => {
     // Arrange
     const expenses = [
       on(2025, 1, { type: 'variable', amount: -100, categoryId: 'cat-cibo', categoryName: 'Cibo' }),
-      on(2024, 6, { type: 'fixed', amount: -240, categoryId: 'cat-palestra', categoryName: 'Palestra' }),
+      on(2024, 6, { type: 'debt', amount: -240, categoryId: 'cat-palestra', categoryName: 'Palestra' }),
     ];
 
     // Act
@@ -157,7 +157,7 @@ describe('buildCategoryComparison', () => {
     const expenses = [
       on(2025, 1, { type: 'variable', amount: -300, categoryId: 'cat-cibo', categoryName: 'Cibo' }),
       on(2024, 1, { type: 'variable', amount: -200, categoryId: 'cat-cibo', categoryName: 'Cibo' }),
-      on(2024, 2, { type: 'fixed', amount: -300, categoryId: 'cat-palestra', categoryName: 'Palestra' }),
+      on(2024, 2, { type: 'debt', amount: -300, categoryId: 'cat-palestra', categoryName: 'Palestra' }),
       on(2025, 3, { type: 'variable', amount: -50, categoryId: 'cat-sport', categoryName: 'Sport' }),
     ];
 
@@ -171,7 +171,7 @@ describe('buildCategoryComparison', () => {
   it('should exclude income and transfer rows', () => {
     // Arrange
     const expenses = [
-      on(2025, 1, { type: 'fixed', amount: -300, categoryId: 'cat-casa', categoryName: 'Casa' }),
+      on(2025, 1, { type: 'debt', amount: -300, categoryId: 'cat-casa', categoryName: 'Casa' }),
       on(2025, 1, { type: 'income', amount: 2000, categoryId: 'cat-stip', categoryName: 'Stipendio' }),
       on(2024, 1, { type: 'transfer', amount: 500, categoryId: 'cat-giro', categoryName: 'Giroconto' }),
     ];
@@ -200,8 +200,8 @@ describe('buildCategoryComparison', () => {
   it('should drop a category at zero on both sides', () => {
     // Arrange
     const expenses = [
-      on(2025, 1, { type: 'fixed', amount: 0, categoryId: 'cat-fantasma', categoryName: 'Fantasma' }),
-      on(2024, 1, { type: 'fixed', amount: 0, categoryId: 'cat-fantasma', categoryName: 'Fantasma' }),
+      on(2025, 1, { type: 'debt', amount: 0, categoryId: 'cat-fantasma', categoryName: 'Fantasma' }),
+      on(2024, 1, { type: 'debt', amount: 0, categoryId: 'cat-fantasma', categoryName: 'Fantasma' }),
       on(2025, 1, { type: 'variable', amount: -100, categoryId: 'cat-cibo', categoryName: 'Cibo' }),
     ];
 

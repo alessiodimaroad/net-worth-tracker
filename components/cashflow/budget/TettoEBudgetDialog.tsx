@@ -27,6 +27,7 @@ import {
   ALERTS_SETTING_FOOTER,
   ALERTS_SETTING_READING,
   describeBudgetWindowCheck,
+  describeRetiredBudgets,
 } from '@/lib/utils/budgetNarrative';
 import { expensesInRangeQueryOptions, useExpensesInRange } from '@/lib/hooks/useExpenses';
 import { budgetSuggestionWindow } from '@/lib/utils/expenseWindows';
@@ -60,6 +61,8 @@ interface TettoEBudgetDialogProps {
   now: Date;
   historyStartYear: number;
   saved: BudgetWindowValues;
+  /** The type budgets the document still holds (`BudgetConfig.retired`): the next «Salva» drops them. */
+  retired?: { label: string; amount: number }[];
   isDemo: boolean;
   intent?: BudgetWindowIntent;
   onSave: (values: BudgetWindowValues) => void;
@@ -87,9 +90,9 @@ function parseAmount(text: string | undefined): number | null {
  * «Salva» hands it to the caller, Tracciamento, which writes it with `saveBudgetConfig`), the same armed
  * delete, `returnFocusTo`. Mounted only while open: the draft is born from the saved values.
  *
- * A new row picks a type, a category or a subcategory and an amount, pre-filled from last year's
- * spending (`getDefaultAmount`). A subcategory budget sits under its category's row; a type
- * budget («Tutte le variabili») opens the month's list. The check line under the list is the
+ * A new row picks a category or a subcategory and an amount, pre-filled from last year's
+ * spending (`getDefaultAmount`). A subcategory budget sits under its category's row. The budgets over a
+ * whole type are retired (D-CF42): the ones still in the document are named once in a line, `retired`. The check line under the list is the
  * allocation rule of before: `ceiling − Σ monthly budgets`, and «Salva» is off while it is
  * negative.
  */
@@ -102,6 +105,7 @@ export function TettoEBudgetDialog({
   now,
   historyStartYear,
   saved,
+  retired = [],
   isDemo,
   intent,
   onSave,
@@ -175,7 +179,7 @@ export function TettoEBudgetDialog({
         if (suggestionFor.current !== key) return;
         const { kind, period } = sectionShape(section);
         const suggested = getDefaultAmount(
-          { kind, scope: choice.scope, expenseType: choice.expenseType, categoryId: choice.categoryId, subCategoryId: choice.subCategoryId },
+          { kind, scope: choice.scope, categoryId: choice.categoryId, subCategoryId: choice.subCategoryId },
           history,
           historyStartYear,
           period,
@@ -272,6 +276,12 @@ export function TettoEBudgetDialog({
             />
           </div>
         </section>
+
+        {retired.length > 0 && (
+          <p className="text-[13px] leading-[1.45] text-foreground" data-retired-budgets="">
+            {describeRetiredBudgets(retired)}
+          </p>
+        )}
 
         {SECTIONS.map((section) => {
           const sectionRows = orderSectionRows(draftItems, section.id, categories);

@@ -48,6 +48,7 @@ import { resolveFireAssumptions } from '@/lib/utils/fireAssumptions';
 import { calculateAssetValue } from '@/lib/services/assetService';
 import { getGoalDataAdmin } from '@/lib/server/goalData';
 import { snapshotFromData } from '@/lib/utils/snapshotDocument';
+import { withNormalizedType } from '@/lib/utils/expenseKind';
 
 const MAX_ALLOCATION_CHANGES = 5;
 
@@ -154,7 +155,7 @@ async function fetchExpenses(
     const data = doc.data();
     return {
       id: doc.id,
-      ...data,
+      ...withNormalizedType(data),
       date: toDate(data.date),
       createdAt: toDate(data.createdAt),
       updatedAt: toDate(data.updatedAt),
@@ -211,7 +212,7 @@ async function fetchExpenseCategories(userId: string): Promise<ExpenseCategory[]
 
   return snap.docs.map((doc) => {
     const data = doc.data();
-    return { id: doc.id, ...data, subCategories: data.subCategories || [] } as ExpenseCategory;
+    return { id: doc.id, ...withNormalizedType(data), subCategories: data.subCategories || [] } as ExpenseCategory;
   });
 }
 

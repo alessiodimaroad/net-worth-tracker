@@ -26,7 +26,7 @@ const CLASS_LABEL: Record<string, string> = {
   equity: 'Azioni', bonds: 'Obbligazioni', cash: 'Liquidità', commodity: 'Materie Prime', realestate: 'Immobili',
   crypto: 'Criptovalute', trendFollowing: 'Trend following', carry: 'Carry', pension: 'Previdenza',
 };
-const TYPE_LABEL: Record<string, string> = { fixed: 'Spese Fisse', variable: 'Spese Variabili', debt: 'Debiti' };
+const TYPE_LABEL: Record<string, string> = { variable: 'Spese', debt: 'Debiti' };
 
 const round = (x: number) => Math.round(x);
 const pctOf = (a: number, b: number) => (b === 0 ? null : Math.round(((a - b) / Math.abs(b)) * 1000) / 10);

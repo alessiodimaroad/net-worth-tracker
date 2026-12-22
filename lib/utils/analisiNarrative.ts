@@ -20,7 +20,7 @@ import type { CategoryDeltaRow, ComparisonMonthScope, PacingSide, TotalsPacing }
 import type { SpendingAnomaly } from '@/lib/utils/cashflowComposition';
 import type { ExpenseType } from '@/types/expenses';
 import { summarizeSpendingRoleShares, type FlowAbsence, type SpendingRoleShares, type SpendingRolesSummary } from '@/lib/utils/spendingRoles';
-import type { AnalisiPeriod, CategoryMover, FlowSummary, MonthRef, SpendingPoint, SpendingType, TopExpenses, TypeFlowBreakdown } from '@/lib/utils/analisiSummary';
+import type { AnalisiPeriod, CategoryMover, FlowSummary, MonthRef, SpendingPoint, TopExpenses, TypeFlowBreakdown } from '@/lib/utils/analisiSummary';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { formatPercentage } from '@/lib/services/chartService';
 import { articleForPercent, monthWithPrepositionA, ofThePercent } from '@/lib/utils/patrimonioNarrative';
@@ -508,12 +508,9 @@ export function describeShareCompact(percentage: number): string {
   return percentage === 0 ? `<${formatPercentage(1, 0)}` : formatPercentage(percentage, 0);
 }
 
-/** «fisse» is an adjective, «debiti» a noun: the single-type clause needs the adjectival form. */
-const SPENDING_TYPE_ADJECTIVES: Record<SpendingType, string> = { fixed: 'fisse', variable: 'variabili', debt: 'di debito' };
-
 /**
- * «Da 4 fonti (39.400 €) a 3 tipi di spesa e 10 categorie; il 21% resta come risparmio.
- * Fisse 58%, variabili 37%, debiti 5%.» — what the Sankey draws, in one sentence.
+ * «Da 4 fonti (39.400 €) a 10 categorie; il 21% resta come risparmio.
+ * Spese 95%, debiti 5%.» — what the Sankey draws, in one sentence.
  */
 export function describeFlow(flow: FlowSummary, savingsRate: number | null): Narrative | null {
   if (flow.incomeTotal <= 0 && flow.expensesTotal <= 0) return null;
@@ -521,9 +518,10 @@ export function describeFlow(flow: FlowSummary, savingsRate: number | null): Nar
   const types = flow.typeShares.length;
   const typeClause = (): Narrative => {
     if (types === 0) return [];
-    if (types === 1) return [prose(` Tutte spese ${SPENDING_TYPE_ADJECTIVES[flow.typeShares[0].type]}.`)];
+    // One type says nothing when it is «Spese»; all of it in debts does.
+    if (types === 1) return flow.typeShares[0].type === 'debt' ? [prose(' Tutte rate di debiti.')] : [];
     // The printed share, not `percentage`: the phone's legend prints the same whole figures, and
-    // rounded one by one three equal types would read 33% + 33% + 33%.
+    // rounded one by one they could miss 100.
     const parts = flow.typeShares.map((share, index): Narrative => [
       prose(`${index === 0 ? share.label : share.label.toLowerCase()} `),
       ...describeShare(share.printedPercentage),
@@ -546,7 +544,7 @@ export function describeFlow(flow: FlowSummary, savingsRate: number | null): Nar
   const narrative: Narrative = [
     prose(`Da ${sources} (`),
     figure(euro(flow.incomeTotal)),
-    prose(`) a ${types} ${pluralize(types, 'tipo', 'tipi')} di spesa e ${flow.categoryCount} ${pluralize(flow.categoryCount, 'categoria', 'categorie')}`),
+    prose(`) a ${flow.categoryCount} ${pluralize(flow.categoryCount, 'categoria', 'categorie')}`),
   ];
   if (savingsRate !== null) {
     if (savingsRate < 0) narrative.push(prose(`; le spese superano le entrate ${ofThePercent(Math.abs(savingsRate))}`), figure(formatPercentage(Math.abs(savingsRate), 1)));
@@ -876,7 +874,7 @@ export interface AnalisiClosedAnswersInput {
  * - Spese maggiori: «la più grande 2505 €»;
  * - the two category rows: the first category and its share (`describeCategoryShareAnswer`);
  * - Flusso: the LARGEST printed share of the view the tile opens on — by 50/30/20 role when the
- *   setting is on (the tile's default at every mount), else by type, «Variabili 91%» — never the
+ *   setting is on (the tile's default at every mount), else by type, «Spese 91%» — never the
  *   savings rate, which THE tile prints. The view is the tile's own state: switched by hand while
  *   open, the closed row still answers for the default view.
  * The Scheda keeps its scope: the entity's name IS the answer to «quale?», and it opens by itself.
@@ -906,8 +904,11 @@ function largestPrinted<T>(items: T[], printed: (item: T) => number): T | null {
 
 function describeTypesFlowAnswer(flow: FlowSummary): Narrative | null {
   if (flow.typeShares.length === 0) return null;
-  // One type is the whole spending: the reading's words, no 100%.
-  if (flow.typeShares.length === 1) return [prose(`tutte ${SPENDING_TYPE_ADJECTIVES[flow.typeShares[0].type]}`)];
+  // One type is the whole spending: no 100%, the number of categories instead (all debts is said).
+  if (flow.typeShares.length === 1) {
+    if (flow.typeShares[0].type === 'debt') return [prose('tutte rate di debiti')];
+    return [figure(String(flow.categoryCount)), prose(`${pluralize(flow.categoryCount, 'categoria', 'categorie')}`)];
+  }
   const largest = largestPrinted(flow.typeShares, (share) => share.printedPercentage)!;
   return [prose(largest.label), figure(formatPercentage(largest.printedPercentage, 0))];
 }
@@ -950,14 +951,14 @@ export function describeSpendingCalendar(
   filter: SpendingCalendarFilter,
   today: { year: number; month: number; day: number },
 ): Narrative {
-  const kind = filter === 'variable' ? 'spese variabili' : 'spese';
+  const kind = filter === 'unfixed' ? 'spese non fisse' : 'spese';
   const top = stats.topDay;
   if (calendar.kind === 'year') {
     const year = String(calendar.year);
     if (!top || stats.heaviestWeekday === null) {
-      return [prose(`Nel ${year} nessuna ${filter === 'variable' ? 'spesa variabile' : 'spesa'}.`)];
+      return [prose(`Nel ${year} nessuna ${filter === 'unfixed' ? 'spesa non fissa' : 'spesa'}.`)];
     }
-    const verb = filter === 'variable' ? 'hai fatto spese variabili in' : 'hai speso in';
+    const verb = filter === 'unfixed' ? 'hai fatto spese non fisse in' : 'hai speso in';
     const days = pluralize(stats.spendingDays, 'giorno', 'giorni');
     const narrative: Narrative = [
       prose(`Nel ${year} ${verb} `),
@@ -985,7 +986,7 @@ export function describeSpendingCalendar(
   const isCurrent = calendar.year === today.year && month === today.month;
   if (isCurrent) {
     const narrative: Narrative = [
-      prose(`Al ${today.day} ${monthName} ${filter === 'variable' ? 'hai fatto spese variabili per' : 'hai speso'} `),
+      prose(`Al ${today.day} ${monthName} ${filter === 'unfixed' ? 'hai fatto spese non fisse per' : 'hai speso'} `),
       figure(euroCents(stats.total)),
       prose(' in '),
       figure(String(stats.spendingDays)),
@@ -995,9 +996,9 @@ export function describeSpendingCalendar(
     narrative.push(prose('.'));
     return narrative;
   }
-  if (!top) return [prose(`${capitalise(monthWithPrepositionA(month))} nessuna ${filter === 'variable' ? 'spesa variabile' : 'spesa'}.`)];
+  if (!top) return [prose(`${capitalise(monthWithPrepositionA(month))} nessuna ${filter === 'unfixed' ? 'spesa non fissa' : 'spesa'}.`)];
   return [
-    prose(`${capitalise(monthWithPrepositionA(month))} ${filter === 'variable' ? 'hai fatto spese variabili in' : 'hai speso in'} `),
+    prose(`${capitalise(monthWithPrepositionA(month))} ${filter === 'unfixed' ? 'hai fatto spese non fisse in' : 'hai speso in'} `),
     figure(String(stats.spendingDays)),
     prose(` ${pluralize(stats.spendingDays, 'giorno', 'giorni')} su `),
     figure(String(stats.pastDays)),

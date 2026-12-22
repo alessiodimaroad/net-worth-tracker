@@ -60,6 +60,7 @@ import {
   DASHBOARD_OVERVIEW_SUMMARY_TTL_MS,
 } from '@/lib/services/dashboardOverviewConstants';
 import { snapshotFromData } from '@/lib/utils/snapshotDocument';
+import { withNormalizedType } from '@/lib/utils/expenseKind';
 
 interface StoredDashboardOverviewSummary {
   userId: string;
@@ -179,7 +180,7 @@ async function getExpensesForMonth(userId: string, year: number, month: number):
 
     return {
       id: doc.id,
-      ...data,
+      ...withNormalizedType(data),
       date: toDate(data.date),
       createdAt: toDate(data.createdAt),
       updatedAt: toDate(data.updatedAt),

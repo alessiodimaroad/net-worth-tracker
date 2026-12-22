@@ -133,8 +133,8 @@ describe('isPeriodOngoing', () => {
 describe('rankTopExpenses', () => {
   const rows = [
     on(2026, 8, { type: 'variable', amount: -1180, categoryId: 'cat-vac', categoryName: 'Vacanze', subCategoryId: 'sub-volo', subCategoryName: 'Volo' }, 12),
-    on(2026, 3, { type: 'fixed', amount: -940, categoryId: 'cat-auto', categoryName: 'Auto', subCategoryId: 'sub-ass', subCategoryName: 'Assicurazione' }, 3),
-    on(2026, 7, { type: 'fixed', amount: -860, categoryId: 'cat-casa', categoryName: 'Casa' }),
+    on(2026, 3, { type: 'debt', amount: -940, categoryId: 'cat-auto', categoryName: 'Auto', subCategoryId: 'sub-ass', subCategoryName: 'Assicurazione' }, 3),
+    on(2026, 7, { type: 'debt', amount: -860, categoryId: 'cat-casa', categoryName: 'Casa' }),
     on(2026, 5, { type: 'variable', amount: -720, categoryId: 'cat-vac', categoryName: 'Vacanze', subCategoryId: 'sub-hotel', subCategoryName: 'Hotel' }, 22),
     on(2026, 1, { type: 'variable', amount: -650, categoryId: 'cat-sal', categoryName: 'Salute' }, 8),
     on(2026, 2, { type: 'variable', amount: -50, categoryId: 'cat-cibo', categoryName: 'Cibo' }),
@@ -177,13 +177,13 @@ describe('rankTopExpenses', () => {
     // Reference, by hand: rent 3 x 900 = 2700; a flight 640 and a service 480 are one-offs; a coffee 20.
     // Total spending = 2700 + 640 + 480 + 20 = 3840. The rent takes the first place with 2700 / 3840 = 70,3125%;
     // the entries are 4 (not 6 rows), so «5 di 4» never shows.
-    const rent = { type: 'fixed' as const, amount: -900, categoryId: 'cat-casa', categoryName: 'Casa', recurringParentId: 'rent-1' };
+    const rent = { type: 'debt' as const, amount: -900, categoryId: 'cat-casa', categoryName: 'Casa', recurringParentId: 'rent-1' };
     const series = [
       on(2026, 8, rent, 3),
       on(2026, 9, rent, 3),
       on(2026, 10, rent, 3),
       on(2026, 8, { type: 'variable', amount: -640, categoryId: 'cat-vac', categoryName: 'Vacanze' }, 12),
-      on(2026, 9, { type: 'fixed', amount: -480, categoryId: 'cat-auto', categoryName: 'Auto' }, 5),
+      on(2026, 9, { type: 'debt', amount: -480, categoryId: 'cat-auto', categoryName: 'Auto' }, 5),
       on(2026, 9, { type: 'variable', amount: -20, categoryId: 'cat-cibo', categoryName: 'Cibo' }, 6),
     ];
 
@@ -200,8 +200,8 @@ describe('rankTopExpenses', () => {
     // Reference, by hand: rent 750 x 4 in one series = 3000; three more 750 rows with no series id stay
     // apart (750 each). Total = 3000 + 3 x 750 = 5250, never more: a row belongs to exactly ONE entry.
     // Entries = 1 series + 3 loose = 4; the shown rows add up to the whole 5250.
-    const series = { type: 'fixed' as const, amount: -750, categoryId: 'cat-casa', categoryName: 'Casa', recurringParentId: 'rent-2' };
-    const loose = { type: 'fixed' as const, amount: -750, categoryId: 'cat-casa', categoryName: 'Casa' };
+    const series = { type: 'debt' as const, amount: -750, categoryId: 'cat-casa', categoryName: 'Casa', recurringParentId: 'rent-2' };
+    const loose = { type: 'debt' as const, amount: -750, categoryId: 'cat-casa', categoryName: 'Casa' };
     const rows3 = [
       on(2026, 11, series, 1), on(2026, 12, series, 1), on(2027, 1, series, 1), on(2027, 2, series, 1),
       on(2026, 8, loose, 1), on(2026, 7, loose, 1), on(2026, 6, loose, 1),
@@ -242,7 +242,7 @@ describe('rankTopExpenses', () => {
 describe('buildMonthlySpending', () => {
   const rows = [
     on(2026, 1, { type: 'variable', amount: -300 }),
-    on(2026, 1, { type: 'fixed', amount: -100 }),
+    on(2026, 1, { type: 'debt', amount: -100 }),
     on(2026, 3, { type: 'variable', amount: -250 }),
     on(2026, 3, { type: 'income', amount: 2000 }),
     on(2025, 1, { type: 'variable', amount: -350 }),
@@ -280,8 +280,8 @@ describe('buildYearlySpending', () => {
   it('should give one point per year from the first tracked year to today, gap-free, flagging the running year', () => {
     const rows = [
       on(2024, 5, { type: 'variable', amount: -100 }),
-      on(2026, 2, { type: 'fixed', amount: -40 }),
-      on(2023, 2, { type: 'fixed', amount: -999 }),
+      on(2026, 2, { type: 'debt', amount: -40 }),
+      on(2023, 2, { type: 'debt', amount: -999 }),
     ];
 
     const points = buildYearlySpending(rows, 2024, monthOf, TODAY);
@@ -302,7 +302,7 @@ describe('summarizeFlow', () => {
   const rows = [
     on(2026, 1, { type: 'income', amount: 3000, categoryId: 'cat-stip', categoryName: 'Stipendio' }),
     on(2026, 2, { type: 'income', amount: 200, categoryId: 'cat-div', categoryName: 'Dividendi' }),
-    on(2026, 1, { type: 'fixed', amount: -1160, categoryId: 'cat-casa', categoryName: 'Casa' }),
+    on(2026, 1, { type: 'debt', amount: -1160, categoryId: 'cat-casa', categoryName: 'Casa' }),
     on(2026, 1, { type: 'variable', amount: -740, categoryId: 'cat-cibo', categoryName: 'Cibo' }),
     on(2026, 1, { type: 'variable', amount: -50, categoryId: 'cat-cibo', categoryName: 'Cibo' }),
     on(2026, 1, { type: 'debt', amount: -100, categoryId: 'cat-mutuo', categoryName: 'Mutuo' }),
@@ -316,48 +316,46 @@ describe('summarizeFlow', () => {
     expect(flow.incomeSources).toBe(2);
     expect(flow.expensesTotal).toBe(2050);
     expect(flow.categoryCount).toBe(3);
-    expect(flow.typeShares.map((share) => share.label)).toEqual(['Fisse', 'Variabili', 'Debiti']);
-    expect(flow.typeShares.map((share) => share.amount)).toEqual([1160, 790, 100]);
-    expect(flow.typeShares[0].percentage).toBeCloseTo((1160 / 2050) * 100, 5);
+    expect(flow.typeShares.map((share) => share.label)).toEqual(['Debiti', 'Spese']);
+    expect(flow.typeShares.map((share) => share.amount)).toEqual([1260, 790]);
+    expect(flow.typeShares[0].percentage).toBeCloseTo((1260 / 2050) * 100, 5);
   });
 
   it('should omit a type with no spending and count a same-named category under two types twice', () => {
     const flow = summarizeFlow([
-      on(2026, 1, { type: 'fixed', amount: -10, categoryId: 'cat-a', categoryName: 'Casa' }),
+      on(2026, 1, { type: 'debt', amount: -10, categoryId: 'cat-a', categoryName: 'Casa' }),
       on(2026, 1, { type: 'variable', amount: -10, categoryId: 'cat-b', categoryName: 'Casa' }),
     ]);
-    expect(flow.typeShares.map((share) => share.type)).toEqual(['fixed', 'variable']);
+    expect(flow.typeShares.map((share) => share.type)).toEqual(['variable', 'debt']);
     expect(flow.categoryCount).toBe(2);
     expect(flow.incomeSources).toBe(0);
   });
 
-  it('should round the printed shares once, so three equal types print 34 + 33 + 33', () => {
+  it('should round the printed shares once, so a third and two thirds print 67 + 33', () => {
     const flow = summarizeFlow([
-      on(2026, 1, { type: 'fixed', amount: -1000, categoryId: 'cat-a', categoryName: 'Casa' }),
+      on(2026, 1, { type: 'debt', amount: -1000, categoryId: 'cat-a', categoryName: 'Casa' }),
       on(2026, 1, { type: 'variable', amount: -1000, categoryId: 'cat-b', categoryName: 'Cibo' }),
       on(2026, 1, { type: 'debt', amount: -1000, categoryId: 'cat-c', categoryName: 'Mutuo' }),
     ]);
-    expect(flow.typeShares.map((share) => share.printedPercentage)).toEqual([34, 33, 33]);
+    expect(flow.typeShares.map((share) => share.printedPercentage)).toEqual([67, 33]);
   });
 
-  it('should take a negative drift off the largest share: 16.6 + 16.6 + 66.8 rounds to 101', () => {
-    // 166 + 166 + 668 of 1000: 17 + 17 + 67 = 101, so the largest prints 66.
+  it('should take a negative drift off the largest share: two halves of a point round to 101', () => {
+    // 665 + 335 of 1000: 66.5 + 33.5 → 67 + 34 = 101, so the largest prints 66.
     const flow = summarizeFlow([
-      on(2026, 1, { type: 'fixed', amount: -166, categoryId: 'cat-a', categoryName: 'Casa' }),
-      on(2026, 1, { type: 'variable', amount: -668, categoryId: 'cat-b', categoryName: 'Cibo' }),
-      on(2026, 1, { type: 'debt', amount: -166, categoryId: 'cat-c', categoryName: 'Mutuo' }),
+      on(2026, 1, { type: 'debt', amount: -335, categoryId: 'cat-a', categoryName: 'Casa' }),
+      on(2026, 1, { type: 'variable', amount: -665, categoryId: 'cat-b', categoryName: 'Cibo' }),
     ]);
     expect(flow.typeShares.map((share) => [share.type, share.printedPercentage])).toEqual([
       ['variable', 66],
-      ['fixed', 17],
-      ['debt', 17],
+      ['debt', 34],
     ]);
   });
 
   it('should hand the drift of an uneven period to the largest share too', () => {
     const flow = summarizeFlow(rows);
-    // 1160 / 790 / 100 of 2050: 56.6 + 38.5 + 4.9 → 57 + 39 + 5 = 101, the largest takes it back.
-    expect(flow.typeShares.map((share) => share.printedPercentage)).toEqual([56, 39, 5]);
+    // 1260 / 790 of 2050: 61.5 + 38.5 → 61 + 39 = 100.
+    expect(flow.typeShares.map((share) => share.printedPercentage)).toEqual([61, 39]);
     expect(flow.typeShares.reduce((sum, share) => sum + share.printedPercentage, 0)).toBe(100);
   });
 });
@@ -365,8 +363,8 @@ describe('summarizeFlow', () => {
 describe('buildTypeFlowBreakdown', () => {
   const rows = [
     on(2026, 1, { type: 'income', amount: 3000, categoryId: 'cat-stip', categoryName: 'Stipendio' }),
-    on(2026, 1, { type: 'fixed', amount: -1000, categoryId: 'cat-casa', categoryName: 'Casa' }),
-    on(2026, 1, { type: 'fixed', amount: -200, categoryId: 'cat-luce', categoryName: 'Bollette' }),
+    on(2026, 1, { type: 'debt', amount: -1000, categoryId: 'cat-casa', categoryName: 'Casa' }),
+    on(2026, 1, { type: 'debt', amount: -200, categoryId: 'cat-luce', categoryName: 'Bollette' }),
     on(2026, 1, { type: 'variable', amount: -500, categoryId: 'cat-cibo', categoryName: 'Cibo' }),
     on(2026, 2, { type: 'variable', amount: -300, categoryId: 'cat-cibo', categoryName: 'Cibo' }),
     on(2026, 1, { type: 'variable', amount: -900, categoryId: 'cat-casa-v', categoryName: 'Casa' }),
@@ -380,20 +378,20 @@ describe('buildTypeFlowBreakdown', () => {
     expect(breakdown.blocks.map((block) => [block.type, block.amount, block.percentage])).toEqual(
       flow.typeShares.map((share) => [share.type, share.amount, share.percentage])
     );
-    expect(breakdown.blocks.map((block) => block.type)).toEqual(['variable', 'fixed']);
+    expect(breakdown.blocks.map((block) => block.type)).toEqual(['variable', 'debt']);
   });
 
   // Two «Casa» documents with their own ids: the key already tells them apart. The case the
   // per-type map exists for — the same name-derived key under two types — is the legacy test below.
   it("should rank each type's categories and sum them to the type", () => {
     const breakdown = buildTypeFlowBreakdown(rows, summarizeFlow(rows));
-    const [variable, fixed] = breakdown.blocks;
+    const [variable, debt] = breakdown.blocks;
 
     expect(variable.categories).toEqual([
       { categoryKey: 'cat-casa-v', categoryName: 'Casa', value: 900 },
       { categoryKey: 'cat-cibo', categoryName: 'Cibo', value: 800 },
     ]);
-    expect(fixed.categories.map((category) => category.categoryKey)).toEqual(['cat-casa', 'cat-luce']);
+    expect(debt.categories.map((category) => category.categoryKey)).toEqual(['cat-casa', 'cat-luce']);
     for (const block of breakdown.blocks) {
       expect(block.categories.reduce((sum, category) => sum + category.value, 0)).toBe(block.amount);
     }
@@ -405,19 +403,19 @@ describe('buildTypeFlowBreakdown', () => {
     const short = [...rows, on(2026, 3, { type: 'debt', amount: -600, categoryId: 'cat-mutuo', categoryName: 'Mutuo' })];
     const breakdown = buildTypeFlowBreakdown(short, summarizeFlow(short));
     expect(breakdown).toMatchObject({ surplus: 0, deficit: 500 });
-    expect(breakdown.blocks.map((block) => block.type)).toEqual(['variable', 'fixed', 'debt']);
+    expect(breakdown.blocks.map((block) => block.type)).toEqual(['debt', 'variable']);
   });
 
-  it('should keep two legacy rows named «Casa», one fixed and one variable, in their own type blocks', () => {
+  it('should keep two legacy rows named «Casa», one spending and one debt, in their own type blocks', () => {
     // No categoryId: both fall back to the name, so the key alone is «Casa» for both.
     const legacy = [
-      on(2026, 1, { type: 'fixed', amount: -700, categoryId: undefined, categoryName: 'Casa' }),
+      on(2026, 1, { type: 'debt', amount: -700, categoryId: undefined, categoryName: 'Casa' }),
       on(2026, 1, { type: 'variable', amount: -300, categoryId: undefined, categoryName: 'Casa' }),
     ];
     const breakdown = buildTypeFlowBreakdown(legacy, summarizeFlow(legacy));
 
     expect(breakdown.blocks.map((block) => [block.type, block.categories])).toEqual([
-      ['fixed', [{ categoryKey: 'Casa', categoryName: 'Casa', value: 700 }]],
+      ['debt', [{ categoryKey: 'Casa', categoryName: 'Casa', value: 700 }]],
       ['variable', [{ categoryKey: 'Casa', categoryName: 'Casa', value: 300 }]],
     ]);
   });
@@ -425,7 +423,7 @@ describe('buildTypeFlowBreakdown', () => {
   it('should place the income line where the income ends when spending runs past it', () => {
     const over = [
       on(2026, 1, { type: 'income', amount: 1000, categoryId: 'cat-stip', categoryName: 'Stipendio' }),
-      on(2026, 1, { type: 'fixed', amount: -1250, categoryId: 'cat-casa', categoryName: 'Casa' }),
+      on(2026, 1, { type: 'debt', amount: -1250, categoryId: 'cat-casa', categoryName: 'Casa' }),
     ];
     expect(buildTypeFlowBreakdown(over, summarizeFlow(over))).toMatchObject({ deficit: 250, incomeEdge: 80, noIncome: false });
   });
@@ -471,8 +469,8 @@ describe('buildTypeFlowBreakdown', () => {
 describe('buildTypeFlowBreakdown', () => {
   const rows = [
     on(2026, 1, { type: 'income', amount: 3000, categoryId: 'cat-stip', categoryName: 'Stipendio' }),
-    on(2026, 1, { type: 'fixed', amount: -1000, categoryId: 'cat-casa', categoryName: 'Casa' }),
-    on(2026, 1, { type: 'fixed', amount: -200, categoryId: 'cat-luce', categoryName: 'Bollette' }),
+    on(2026, 1, { type: 'debt', amount: -1000, categoryId: 'cat-casa', categoryName: 'Casa' }),
+    on(2026, 1, { type: 'debt', amount: -200, categoryId: 'cat-luce', categoryName: 'Bollette' }),
     on(2026, 1, { type: 'variable', amount: -500, categoryId: 'cat-cibo', categoryName: 'Cibo' }),
     on(2026, 2, { type: 'variable', amount: -300, categoryId: 'cat-cibo', categoryName: 'Cibo' }),
     on(2026, 1, { type: 'variable', amount: -900, categoryId: 'cat-casa-v', categoryName: 'Casa' }),
@@ -486,18 +484,18 @@ describe('buildTypeFlowBreakdown', () => {
     expect(breakdown.blocks.map((block) => [block.type, block.amount, block.percentage])).toEqual(
       flow.typeShares.map((share) => [share.type, share.amount, share.percentage])
     );
-    expect(breakdown.blocks.map((block) => block.type)).toEqual(['variable', 'fixed']);
+    expect(breakdown.blocks.map((block) => block.type)).toEqual(['variable', 'debt']);
   });
 
   it("should rank each type's categories and sum them to the type, apart from a same-named category of another type", () => {
     const breakdown = buildTypeFlowBreakdown(rows, summarizeFlow(rows));
-    const [variable, fixed] = breakdown.blocks;
+    const [variable, debt] = breakdown.blocks;
 
     expect(variable.categories).toEqual([
       { categoryKey: 'cat-casa-v', categoryName: 'Casa', value: 900 },
       { categoryKey: 'cat-cibo', categoryName: 'Cibo', value: 800 },
     ]);
-    expect(fixed.categories.map((category) => category.categoryKey)).toEqual(['cat-casa', 'cat-luce']);
+    expect(debt.categories.map((category) => category.categoryKey)).toEqual(['cat-casa', 'cat-luce']);
     for (const block of breakdown.blocks) {
       expect(block.categories.reduce((sum, category) => sum + category.value, 0)).toBe(block.amount);
     }
@@ -509,7 +507,7 @@ describe('buildTypeFlowBreakdown', () => {
     const short = [...rows, on(2026, 3, { type: 'debt', amount: -600, categoryId: 'cat-mutuo', categoryName: 'Mutuo' })];
     const breakdown = buildTypeFlowBreakdown(short, summarizeFlow(short));
     expect(breakdown).toMatchObject({ surplus: 0, deficit: 500 });
-    expect(breakdown.blocks.map((block) => block.type)).toEqual(['variable', 'fixed', 'debt']);
+    expect(breakdown.blocks.map((block) => block.type)).toEqual(['debt', 'variable']);
   });
 });
 
@@ -552,7 +550,7 @@ describe('selectAnalisiStrip', () => {
   const KNOWN = [...Object.values(ANALISI_SECTION_IDS), VERDICT_REST_SECTION];
   const rows = [
     on(2026, 1, { type: 'income', amount: 3000, categoryId: 'cat-stip', categoryName: 'Stipendio' }),
-    on(2026, 1, { type: 'fixed', amount: -1200, categoryId: 'cat-casa', categoryName: 'Casa' }),
+    on(2026, 1, { type: 'debt', amount: -1200, categoryId: 'cat-casa', categoryName: 'Casa' }),
     on(2026, 1, { type: 'variable', amount: -650, categoryId: 'cat-cibo', categoryName: 'Cibo' }),
   ];
 
