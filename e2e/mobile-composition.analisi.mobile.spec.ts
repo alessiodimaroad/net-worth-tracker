@@ -84,11 +84,11 @@ test.describe('Analisi, composed for a phone', () => {
     await expect(verdict.getByText(/pesa/)).toBeHidden();
     const cells = page.getByRole('list', { name: 'Le cifre del verdetto' }).getByRole('button');
     await expect(cells).toHaveCount(2);
-    await expect(cells.nth(0)).toContainText(/^Entrate2000\s?€/);
-    await expect(cells.nth(1)).toContainText(/^Risparmio1220\s?€/);
+    await expect(cells.nth(0)).toContainText(/^Entrate2\.000\s?€/);
+    await expect(cells.nth(1)).toContainText(/^Risparmio1\.220\s?€/);
     // The trio's values are the strip's and the sentence's: lifted; the rate and the coverage stay.
     const periodo = page.getByRole('region', { name: 'Periodo', exact: true });
-    await expect(periodo.getByText(/^2000\s?€$/)).toBeHidden();
+    await expect(periodo.getByText(/^2\.000\s?€$/)).toBeHidden();
     await expect(periodo.getByText(/^61,0%$/)).toBeVisible();
     // The spending delta is the first sentence's pacing (−13,3% su 2025): lifted (since 2026-10-14); the
     // income delta, which nothing above prints, stays.

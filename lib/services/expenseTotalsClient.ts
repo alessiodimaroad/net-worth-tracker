@@ -30,6 +30,7 @@ import {
 } from '@/lib/utils/expenseTotals';
 import { EXPENSE_TOTALS_COLLECTION } from '@/types/expenseTotals';
 import type { Expense } from '@/types/expenses';
+import { withNormalizedType } from '@/lib/utils/expenseKind';
 
 /** `loadExpenseFlows`' reads on the client SDK, for one owner. */
 export function expenseFlowSourceClient(ownerId: string): ExpenseFlowSource {
@@ -52,7 +53,7 @@ export function expenseFlowSourceClient(ownerId: string): ExpenseFlowSource {
         const data = doc.data();
         return {
           id: doc.id,
-          ...data,
+          ...withNormalizedType(data),
           date: data.date?.toDate() || new Date(),
           createdAt: data.createdAt?.toDate() || new Date(),
           updatedAt: data.updatedAt?.toDate() || new Date(),

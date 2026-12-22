@@ -23,6 +23,7 @@ import {
 } from '@/types/assets';
 import { ASSET_CLASS_SEQUENCE } from '@/lib/utils/allocationUtils';
 import { Expense } from '@/types/expenses';
+import { toCashRows } from '@/lib/utils/provisions';
 import { calculateAssetValue, calculateTotalValue } from './assetService';
 import { calculateCurrentAllocation } from './assetAllocationService';
 import { getAssetClassColor, getChartColor } from '@/lib/constants/colors';
@@ -824,7 +825,7 @@ export function prepareMonthlyLaborMetricsData(
 
   // Bucket expenses by month: labor income, total income, total expenses (negative)
   const expensesByMonth = new Map<string, { laborIncome: number; allIncome: number; allExpenses: number }>();
-  expenses.forEach((expense) => {
+  toCashRows(expenses).forEach((expense) => {
     const ey = getItalyYear(expense.date);
     const em = getItalyMonth(expense.date);
     const key = `${ey}-${em}`;

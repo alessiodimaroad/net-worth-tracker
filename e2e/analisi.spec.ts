@@ -117,7 +117,7 @@ test('drills category → Scheda → subcategory transactions, writing the focus
   await expect(casaYears.getByText('YTD')).toBeVisible();
   await expect(casaYears.getByText(new RegExp(`\\+40[\\s\\u00a0]*€ \\(\\+11,8%\\) vs ${PREVIOUS_YEAR} stessi mesi`))).toBeVisible();
   await expect(page.getByText(`Sottocategorie · ${CURRENT_YEAR}`)).toBeVisible();
-  await expect(page).toHaveURL(/focusType=fixed/);
+  await expect(page).toHaveURL(/focusType=variable/);
   await expect(page).toHaveURL(/focusCat=e2e-cat-casa/);
   // The focused row is marked in its tile.
   await expect(page.getByRole('region', { name: 'Spese per categoria' }).getByRole('button', { name: /^Casa, / })).toHaveAttribute('aria-current', 'true');
@@ -145,6 +145,7 @@ test('drills category → Scheda → subcategory transactions, writing the focus
 });
 
 test('cold-loads a bookmarked focus URL straight into the open Scheda', async ({ page }) => {
+  // The type of before D-CF42: an old bookmark still opens its Scheda.
   await gotoAnalisi(page, '?focusType=fixed&focusCat=e2e-cat-casa&focusSub=e2e-sub-cond');
 
   // No clicks: the deep link IS the check — breadcrumb, hero and year delta all present.
@@ -310,7 +311,7 @@ test.describe('Flusso by 50/30/20 role', () => {
     // unclassified; Risparmi is the 1220 surplus (no row classified as a saving, so no «di cui»
     // clause). Shares of the 2000 that came in, in the order the Sankey draws the roles.
     await expect(flusso).toContainText(
-      /Delle entrate \(2000[\s\u00a0]*€\): necessità 15%, desideri 4%, da classificare 20%, risparmi 61%\. Il riferimento è 50\/30\/20\./
+      /Delle entrate \(2\.000[\s\u00a0]*€\): necessità 15%, desideri 4%, da classificare 20%, risparmi 61%\. Il riferimento è 50\/30\/20\./
     );
 
     const chart = flusso.getByRole('img');
@@ -329,7 +330,7 @@ test.describe('Flusso by 50/30/20 role', () => {
     await expect(flusso.getByRole('radio', { name: 'Per tipo' })).toHaveAttribute('aria-checked', 'true');
     await expect(flusso).not.toContainText('50/30/20');
     const chart = flusso.getByRole('img');
-    await expect(chart.locator('text').filter({ hasText: /^Spese Fisse$/ })).toHaveCount(1);
+    await expect(chart.locator('text').filter({ hasText: /^Spese$/ })).toHaveCount(1);
     await expect(chart.locator('text').filter({ hasText: /^Necessità$/ })).toHaveCount(0);
   });
 });
@@ -468,14 +469,14 @@ test.describe('Calendario delle spese', () => {
     }
   });
 
-  test('remembers «Solo variabili» after a reload', async ({ page }) => {
+  test('remembers «Senza fisse» after a reload', async ({ page }) => {
     await gotoAnalisi(page, `?period=year&year=${PREVIOUS_YEAR}`);
     const tile = calendarTile(page);
     await expect(tile.getByRole('radio', { name: 'Tutte' })).toBeChecked();
-    await tile.getByRole('radio', { name: 'Solo variabili' }).click();
-    await expect(tile).toContainText('spese variabili');
+    await tile.getByRole('radio', { name: 'Senza fisse' }).click();
+    await expect(tile).toContainText('spese non fisse');
     await page.reload();
-    await expect(calendarTile(page).getByRole('radio', { name: 'Solo variabili' })).toBeChecked();
+    await expect(calendarTile(page).getByRole('radio', { name: 'Senza fisse' })).toBeChecked();
   });
 
   test('a month is a calendar of seven columns with the day numbers', async ({ page }) => {

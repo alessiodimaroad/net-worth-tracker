@@ -179,6 +179,11 @@ export interface MonthFlows {
   pensionPaidIn: number;
   /** Principal repaid per debt (`debtRepaymentsBetween`). */
   debts: DebtRepayment[];
+  /**
+   * Set aside and still on the accounts (> 0), or paid out of what was set aside before (< 0): the part of the
+   * month's spending that is not its money (`setAsideFlow`, lib/utils/provisions.ts). Absent = none.
+   */
+  setAside?: number;
 }
 
 /**

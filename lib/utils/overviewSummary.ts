@@ -17,7 +17,6 @@ import {
   liquidityShare,
   narrativeToText,
   overspendInEuro,
-  projectCashflowMonthEnd,
   resolveLivedCashflow,
   type OverviewVerdictInput,
 } from '@/lib/utils/overviewNarrative';
@@ -150,7 +149,7 @@ export function describeOverviewAsides(overview: DashboardOverviewPayload): Reco
   const classes = overview.charts.assetClassData.filter((d) => d.percentage > 0);
   return {
     [OVERVIEW_SECTION_IDS.sintesi]: 'cosa è liquidabile',
-    [OVERVIEW_SECTION_IDS.cashflow]: stats ? 'entrate, spese e fine mese' : 'nessun dato questo mese',
+    [OVERVIEW_SECTION_IDS.cashflow]: stats ? 'entrate, spese e risparmio' : 'nessun dato questo mese',
     [OVERVIEW_SECTION_IDS.composizione]: classes.length > 0 ? 'per asset class' : 'nessun asset',
     [OVERVIEW_SECTION_IDS.costi]: 'stima annua',
     [OVERVIEW_SECTION_IDS.obiettivo]: goals.some((goal) => goal.currentValue < goal.targetAmount) ? 'in corso' : 'raggiunto',
@@ -195,7 +194,6 @@ function answerFigure(answer: Narrative | null): string | null {
  */
 export function describeOverviewClosedAnswers(
   overview: DashboardOverviewPayload,
-  calendar: { dayOfMonth: number; daysInMonth: number },
 ): Record<OverviewSectionId, Narrative | null> {
   const stats = overview.expenseStats;
   const goals = overview.goalProgressList ?? (overview.goalProgress ? [overview.goalProgress] : []);
@@ -207,9 +205,10 @@ export function describeOverviewClosedAnswers(
     ? [{ text: 'liquidabile ' }, { text: withTypographicMinus(liquid.share, formatPercentageIt(Math.abs(liquid.share), 1)), mono: true }]
     : null;
 
-  const projected = stats ? projectCashflowMonthEnd(stats.currentMonth, calendar.dayOfMonth, calendar.daysInMonth) : null;
+  // What has happened so far: the rows still in the calendar are not «spesi» (The Scheduled-Is-Not-Spent Rule).
+  const spentSoFar = stats ? stats.currentMonth.expenses - (stats.currentMonth.expensesScheduled ?? 0) : null;
   const cashflow: Narrative | null =
-    projected === null ? null : [{ text: 'a fine mese ' }, { text: `~${cachedFormatCurrencyEUR(projected, true)}`, mono: true }];
+    spentSoFar === null ? null : [{ text: 'spesi ' }, { text: cachedFormatCurrencyEUR(spentSoFar, true), mono: true }, { text: ' finora' }];
 
   const composizione = describeLeadingClass(overview.charts.assetClassData);
 

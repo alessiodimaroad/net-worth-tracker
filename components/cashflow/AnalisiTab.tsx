@@ -84,6 +84,7 @@ import {
   type CompositionSlice,
   type SpendingAnomaly,
 } from '@/lib/utils/cashflowComposition';
+import { normalizeExpenseType } from '@/lib/utils/expenseKind';
 import { getCategoryKey, getSubCategoryKey, getSubCategoryLabel, selectExpensesForDrillDown, type CategoryScope } from '@/lib/utils/expenseGrouping';
 import { buildCategoryComparison, computeTotalsPacing, resolveComparisonScope } from '@/lib/utils/comparisonDeltas';
 import { buildEntityYearRows, computeEntityRunRate, type EntityScope } from '@/lib/utils/expenseEntityStats';
@@ -274,10 +275,12 @@ interface UrlFocus {
 // any delimiter we could pick). Returns null on any missing/malformed piece; EXISTENCE
 // validation happens later in resolveFocusLabels, because it needs expenses/categories.
 function readFocusFromSearchParams(searchParams: URLSearchParams): UrlFocus | null {
-  const typeParam = searchParams.get('focusType');
+  // A bookmark older than D-CF42 says `focusType=fixed`: it opens the same category.
+  const storedType = searchParams.get('focusType');
+  const typeParam = storedType && normalizeExpenseType(storedType);
   const catParam = searchParams.get('focusCat');
   if (!typeParam || !catParam || !EXPENSE_TYPE_SET.has(typeParam)) return null;
-  return { expenseType: typeParam as ExpenseType, categoryKey: catParam, subCategoryKey: searchParams.get('focusSub') || null };
+  return { expenseType: typeParam, categoryKey: catParam, subCategoryKey: searchParams.get('focusSub') || null };
 }
 
 /**

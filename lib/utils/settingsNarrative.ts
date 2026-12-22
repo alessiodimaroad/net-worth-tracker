@@ -636,7 +636,6 @@ export function describeTransferFeeCategory({ categoryName, subCategoryName }: T
 
 export interface ExpenseCategoryCounts {
   income: number;
-  fixed: number;
   variable: number;
   debt: number;
   withSubcategories: number;
@@ -646,12 +645,11 @@ export interface ExpenseCategoryCounts {
 export function summarizeExpenseCategories(
   categories: { type: ExpenseType; subCategories: unknown[] }[]
 ): ExpenseCategoryCounts {
-  const counts: ExpenseCategoryCounts = { income: 0, fixed: 0, variable: 0, debt: 0, withSubcategories: 0 };
+  const counts: ExpenseCategoryCounts = { income: 0, variable: 0, debt: 0, withSubcategories: 0 };
   for (const category of categories) {
-    // The union carries types the management list does not show (transfers): count only the four.
+    // The union carries types the management list does not show (transfers): count only the three.
     if (
       category.type !== 'income' &&
-      category.type !== 'fixed' &&
       category.type !== 'variable' &&
       category.type !== 'debt'
     ) {
@@ -665,15 +663,14 @@ export function summarizeExpenseCategories(
 
 /** Categorie — the inventory line over the management list. */
 export function describeExpenseCategories(counts: ExpenseCategoryCounts): Narrative {
-  const total = counts.income + counts.fixed + counts.variable + counts.debt;
+  const total = counts.income + counts.variable + counts.debt;
   if (total === 0) {
     return [prose('Nessuna categoria: creane una per dare un nome ai movimenti.')];
   }
   const parts: Narrative[] = [];
   if (counts.income > 0) parts.push([figure(String(counts.income)), prose(' di entrate')]);
-  if (counts.fixed > 0) parts.push([figure(String(counts.fixed)), prose(counts.fixed === 1 ? ' fissa' : ' fisse')]);
   if (counts.variable > 0)
-    parts.push([figure(String(counts.variable)), prose(counts.variable === 1 ? ' variabile' : ' variabili')]);
+    parts.push([figure(String(counts.variable)), prose(' di spesa')]);
   if (counts.debt > 0) parts.push([figure(String(counts.debt)), prose(' di debito')]);
 
   const segments: Narrative = [figure(String(total)), prose(total === 1 ? ' categoria: ' : ' categorie: ')];

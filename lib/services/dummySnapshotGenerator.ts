@@ -265,12 +265,12 @@ const DUMMY_CATEGORIES: Array<{ name: string; type: ExpenseType; color: string }
   { name: 'Investimenti', type: 'income', color: '#047857' },
   { name: 'Altro (Entrate)', type: 'income', color: '#065f46' },
 
-  // Fixed expenses
-  { name: 'Affitto', type: 'fixed', color: '#ef4444' },
-  { name: 'Utenze', type: 'fixed', color: '#dc2626' },
-  { name: 'Abbonamenti', type: 'fixed', color: '#b91c1c' },
+  // Spending that comes back every month
+  { name: 'Affitto', type: 'variable', color: '#ef4444' },
+  { name: 'Utenze', type: 'variable', color: '#dc2626' },
+  { name: 'Abbonamenti', type: 'variable', color: '#b91c1c' },
 
-  // Variable expenses
+  // Everyday spending
   { name: 'Spesa', type: 'variable', color: '#f59e0b' },
   { name: 'Trasporti', type: 'variable', color: '#d97706' },
   { name: 'Svago', type: 'variable', color: '#b45309' },
@@ -280,6 +280,9 @@ const DUMMY_CATEGORIES: Array<{ name: string; type: ExpenseType; color: string }
   { name: 'Mutuo', type: 'debt', color: '#8b5cf6' },
   { name: 'Prestito Auto', type: 'debt', color: '#7c3aed' },
 ];
+
+/** The dummy categories whose rows recur, hence «Fissa» (lib/utils/expenseKind.ts). */
+const FIXED_CATEGORY_NAMES = new Set(['Affitto', 'Utenze', 'Abbonamenti']);
 
 /**
  * Creates dummy expense categories if they don't exist
@@ -369,7 +372,8 @@ async function generateMonthlyExpenses(
   const debtExpenses = averageMonthlyExpenses * 0.15; // 15% debt
 
   // Generate fixed expenses (constant with minimal variation)
-  const fixedCategories = categoriesByType.get('fixed') || [];
+  const spendingCategories = categoriesByType.get('variable') || [];
+  const fixedCategories = spendingCategories.filter((category) => FIXED_CATEGORY_NAMES.has(category.name));
   const fixedPerCategory = fixedExpenses / fixedCategories.length;
 
   for (let i = 0; i < fixedCategories.length; i++) {
@@ -380,13 +384,15 @@ async function generateMonthlyExpenses(
     const expense: Expense = {
       id: `dummy-fixed-${userId}-${year}-${month}-${i}`,
       userId,
-      type: 'fixed',
+      type: 'variable',
       categoryId: category.id,
       categoryName: category.name,
       amount: -Math.abs(amount), // Expenses are negative
       currency: 'EUR',
       date: new Date(year, month - 1, dayOfMonth),
       notes: 'Spesa fissa fittizia',
+      isRecurring: true,
+      recurringDay: dayOfMonth,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -395,7 +401,7 @@ async function generateMonthlyExpenses(
   }
 
   // Generate variable expenses (high variation, multiple entries)
-  const variableCategories = categoriesByType.get('variable') || [];
+  const variableCategories = spendingCategories.filter((category) => !FIXED_CATEGORY_NAMES.has(category.name));
   const numVariableEntries = Math.floor(Math.random() * 8) + 8; // 8-15 entries per month
   const variablePerEntry = variableExpenses / numVariableEntries;
 
@@ -413,7 +419,7 @@ async function generateMonthlyExpenses(
       amount: -Math.abs(amount), // Expenses are negative
       currency: 'EUR',
       date: new Date(year, month - 1, dayOfMonth),
-      notes: 'Spesa variabile fittizia',
+      notes: 'Spesa fittizia',
       createdAt: new Date(),
       updatedAt: new Date(),
     };

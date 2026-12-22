@@ -24,7 +24,7 @@ const TODAY = new Date(2026, 8, 19, 12);
 const PAST = new Date(2026, 8, 10, 12);
 const FUTURE = new Date(2026, 8, 28, 12);
 
-const spend = (amount: number, account?: string, extra: Partial<SettlementRow> = {}): SettlementRow => ({ type: 'fixed', amount: -Math.abs(amount), linkedCashAssetId: account, ...extra });
+const spend = (amount: number, account?: string, extra: Partial<SettlementRow> = {}): SettlementRow => ({ type: 'variable', amount: -Math.abs(amount), linkedCashAssetId: account, ...extra });
 const transfer = (amount: number, origin?: string, destination?: string, extra: Partial<SettlementRow> = {}): SettlementRow => ({ type: 'transfer', amount, linkedCashAssetId: origin, transferCashAssetId: destination, ...extra });
 
 describe('settlesLater', () => {
@@ -108,7 +108,7 @@ describe('hasDatedEffects — a mortgage instalment waits for its date like an a
   });
 
   it('should not wait for a property on a row that is not a debt, nor for nothing', () => {
-    expect(hasDatedEffects({ type: 'fixed', amount: -40, debtAssetId: 'casa' })).toBe(false);
+    expect(hasDatedEffects({ type: 'variable', amount: -40, debtAssetId: 'casa' })).toBe(false);
     expect(hasDatedEffects({ type: 'debt', amount: -1012 })).toBe(false);
   });
 });

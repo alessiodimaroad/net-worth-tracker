@@ -51,12 +51,12 @@ function row(overrides: Partial<Expense> & { amount: number; date: Date }): Expe
 
 function fixture(extra: Expense[] = []): Expense[] {
   return [
-    row({ type: 'fixed', amount: -900, date: day(2), categoryId: 'aff', categoryName: 'Affitto' }),
+    row({ type: 'variable', amount: -900, date: day(2), categoryId: 'aff', categoryName: 'Affitto' }),
     row({ amount: -100, date: day(3), categoryId: 'ali', categoryName: 'Alimentari', subCategoryId: 'sup', subCategoryName: 'Supermercato' }),
     row({ amount: -20, date: day(4), categoryId: 'ali', categoryName: 'Alimentari', subCategoryId: 'mer', subCategoryName: 'Mercato' }),
     row({ amount: -180, date: day(6), categoryId: 'ris', categoryName: 'Ristoranti' }),
     row({ amount: -200, date: day(5), categoryId: 'reg', categoryName: 'Regali', notes: 'Regalo', excludeFromBudget: true }),
-    row({ type: 'fixed', amount: -100, date: day(20), categoryId: 'bol', categoryName: 'Bollette' }),
+    row({ type: 'variable', amount: -100, date: day(20), categoryId: 'bol', categoryName: 'Bollette' }),
     row({ type: 'income', amount: 3000, date: day(27), categoryId: 'sti', categoryName: 'Stipendio' }),
     ...extra,
   ];
@@ -281,20 +281,6 @@ describe('scenarios (§ 5.5 rule 6)', () => {
     expect(closed.cells.every((c) => c.kind !== 'budget')).toBe(true);
     // 900 of 1.300 = 69%; the first three (900 + 180 + 120) = 92%.
     expect(narrativeToText(describeBudgetMosaic(closed)!)).toBe("Il 69% va in Affitto; le prime tre fanno il 92%.");
-  });
-});
-
-describe('the type budgets (D-CF19)', () => {
-  const items = [...ITEMS, budget({ scope: 'type', expenseType: 'variable', amount: 900 })];
-  it('offers the pill only with a type budget, and frames the type on its budget', () => {
-    expect(mosaic(fixture()).typeBudgets).toEqual([]);
-    expect(mosaic(fixture(), { kind: 'all' }, items).typeBudgets).toEqual([{ type: 'variable', amount: 900 }]);
-    const m = mosaic(fixture(), { kind: 'type', type: 'variable' }, items);
-    expect(m.frame).toEqual({ label: 'Spese variabili', kind: 'budget', amount: 900 });
-    // Variable: Alimentari 120 (container 450) + Ristoranti 180 = 300; 900 − 300 = 600, Alimentari has 330.
-    expect(m.cells.map((c) => c.label)).toEqual(['Alimentari', 'Ristoranti']);
-    expect(m.remaining).toBeCloseTo(600, 6);
-    expect(narrativeToText(describeBudgetMosaic(m)!)).toBe('Nelle spese variabili restano 600 € del budget di 900 €: Alimentari ne ha 330 €.');
   });
 });
 

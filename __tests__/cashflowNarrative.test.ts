@@ -639,7 +639,7 @@ describe('describeMovements', () => {
   });
 
   it('should drop an empty type and decline the singulars', () => {
-    expect(plain(describeMovements({ count: 2, expenseCount: 1, incomeCount: 1, transferCount: 0, expenseTotal: 800, incomeTotal: 1500, transferTotal: 0, largest: { label: 'Casa', amount: 800, type: 'fixed' as const }, scheduled: NO_SCHEDULED }))).toBe(
+    expect(plain(describeMovements({ count: 2, expenseCount: 1, incomeCount: 1, transferCount: 0, expenseTotal: 800, incomeTotal: 1500, transferTotal: 0, largest: { label: 'Casa', amount: 800, type: 'variable' as const }, scheduled: NO_SCHEDULED }))).toBe(
       '2 movimenti: 1 spesa per 800 € e 1 entrata per 1.500 €; la voce più grande è Casa (800 €).',
     );
     expect(plain(describeMovements({ count: 1, expenseCount: 0, incomeCount: 0, transferCount: 1, expenseTotal: 0, incomeTotal: 0, transferTotal: 300, largest: { label: 'Giroconto', amount: 300, type: 'transfer' as const }, scheduled: NO_SCHEDULED }))).toBe(

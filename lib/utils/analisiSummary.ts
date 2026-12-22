@@ -291,8 +291,8 @@ export function buildYearlySpending(expenses: Expense[], historyStartYear: numbe
 /** The spending types, declared once in spendingRoles.ts (`SPENDING_EXPENSE_TYPES`). */
 export type SpendingType = SpendingExpenseType;
 
-/** The lowercase names the Flusso reading uses («Fisse 58%, variabili 37%, debiti 5%»). */
-export const SPENDING_TYPE_LABELS: Record<SpendingType, string> = { fixed: 'Fisse', variable: 'Variabili', debt: 'Debiti' };
+/** The lowercase names the Flusso reading uses («Spese 95%, debiti 5%»). */
+export const SPENDING_TYPE_LABELS: Record<SpendingType, string> = { variable: 'Spese', debt: 'Debiti' };
 
 export interface TypeShare {
   type: SpendingType;
@@ -324,7 +324,7 @@ export interface FlowSummary {
 export function summarizeFlow(expenses: Expense[]): FlowSummary {
   const incomeByCategory = new Map<string, number>();
   const spendingByCategory = new Set<string>();
-  const byType: Record<SpendingType, number> = { fixed: 0, variable: 0, debt: 0 };
+  const byType: Record<SpendingType, number> = { variable: 0, debt: 0 };
   let incomeTotal = 0;
   let expensesTotal = 0;
 
@@ -348,8 +348,8 @@ export function summarizeFlow(expenses: Expense[]): FlowSummary {
       return { type, label: SPENDING_TYPE_LABELS[type], amount: byType[type], percentage, printedPercentage: Math.round(percentage) };
     })
     .sort((a, b) => b.amount - a.amount);
-  // Three shares round off by at most one point, and the largest of three is at least 33: the
-  // correction can never push it below zero.
+  // Two shares round off by at most one point, and the largest is at least 50: the correction
+  // can never push it below zero.
   if (typeShares.length > 0) {
     typeShares[0].printedPercentage += 100 - typeShares.reduce((sum, share) => sum + share.printedPercentage, 0);
   }

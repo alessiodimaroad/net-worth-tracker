@@ -103,12 +103,6 @@ export interface DashboardOverviewExpenseStats {
      */
     expensesScheduled?: number;
     /**
-     * Of the booked part of `expenses`, what lands once in the month — fixed and debt rows and the
-     * «Fuori dal budget» ones — so the month-end estimate counts it once instead of scaling it by the
-     * days left (CF1). Absent on payloads older than source v26: read as 0, the old estimate.
-     */
-    expensesOnceToDate?: number;
-    /**
      * The part of `income` dated after the payload was computed, so the verdict can judge what
      * was saved SO FAR (income − expenses already happened). Absent on payloads older than v19.
      */

@@ -35,7 +35,7 @@ export const CATEGORIES: Array<{ id: string; name: string; type: ExpenseType; su
   { id: 'dividendi', name: 'Dividendi', type: 'income', subs: [''] },
   { id: 'spesa', name: 'Spesa', type: 'variable', subs: ['super', 'mercato', ''] },
   { id: 'svago', name: 'Svago', type: 'variable', subs: ['cinema', ''] },
-  { id: 'casa', name: 'Casa', type: 'fixed', subs: ['affitto', 'bollette'] },
+  { id: 'casa', name: 'Casa', type: 'variable', subs: ['affitto', 'bollette'] },
   { id: 'mutuo', name: 'Mutuo', type: 'debt', subs: [''] },
   { id: 'giroconto', name: 'Giroconto', type: 'transfer', subs: [''] },
 ];

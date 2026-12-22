@@ -30,8 +30,8 @@ describe('buildCashflowBreakdown', () => {
     it('should nest each subcategory under its own parent category', () => {
       // Arrange
       const expenses = [
-        makeExpense({ type: 'fixed', amount: -100, subCategoryId: 'sub-luce', subCategoryName: 'Elettricità' }),
-        makeExpense({ type: 'fixed', amount: -60, subCategoryId: 'sub-gas', subCategoryName: 'Gas' }),
+        makeExpense({ type: 'debt', amount: -100, subCategoryId: 'sub-luce', subCategoryName: 'Elettricità' }),
+        makeExpense({ type: 'debt', amount: -60, subCategoryId: 'sub-gas', subCategoryName: 'Gas' }),
         makeExpense({
           type: 'variable',
           amount: -40,
@@ -55,8 +55,8 @@ describe('buildCashflowBreakdown', () => {
     it('should collapse expenses without a subcategory into a single labelled row', () => {
       // Arrange
       const expenses = [
-        makeExpense({ type: 'fixed', amount: -30 }),
-        makeExpense({ type: 'fixed', amount: -20, subCategoryId: '   ' }),
+        makeExpense({ type: 'debt', amount: -30 }),
+        makeExpense({ type: 'debt', amount: -20, subCategoryId: '   ' }),
       ];
 
       // Act
@@ -71,9 +71,9 @@ describe('buildCashflowBreakdown', () => {
     it('should keep same-named subcategories distinct when they sit under different categories', () => {
       // Arrange — two "Assicurazione" subcategories with different ids
       const expenses = [
-        makeExpense({ type: 'fixed', amount: -300, subCategoryId: 'sub-assic-casa', subCategoryName: 'Assicurazione' }),
+        makeExpense({ type: 'debt', amount: -300, subCategoryId: 'sub-assic-casa', subCategoryName: 'Assicurazione' }),
         makeExpense({
-          type: 'fixed',
+          type: 'debt',
           amount: -500,
           categoryId: 'cat-auto',
           categoryName: 'Auto',
@@ -93,8 +93,8 @@ describe('buildCashflowBreakdown', () => {
     it('should keep same-named subcategories distinct within one category when ids differ', () => {
       // Arrange
       const expenses = [
-        makeExpense({ type: 'fixed', amount: -10, subCategoryId: 'sub-a', subCategoryName: 'Utenze' }),
-        makeExpense({ type: 'fixed', amount: -20, subCategoryId: 'sub-b', subCategoryName: 'Utenze' }),
+        makeExpense({ type: 'debt', amount: -10, subCategoryId: 'sub-a', subCategoryName: 'Utenze' }),
+        makeExpense({ type: 'debt', amount: -20, subCategoryId: 'sub-b', subCategoryName: 'Utenze' }),
       ];
 
       // Act
@@ -122,7 +122,7 @@ describe('buildCashflowBreakdown', () => {
     it('should return every subcategory of a category, not just the top five', () => {
       // Arrange
       const expenses = Array.from({ length: 9 }, (_, i) =>
-        makeExpense({ type: 'fixed', amount: -(i + 1), subCategoryId: `sub-${i}`, subCategoryName: `Voce ${i}` })
+        makeExpense({ type: 'debt', amount: -(i + 1), subCategoryId: `sub-${i}`, subCategoryName: `Voce ${i}` })
       );
 
       // Act
@@ -164,7 +164,7 @@ describe('buildCashflowBreakdown', () => {
     it('should bucket rows with no type under "Non classificate" rather than dropping them', () => {
       // Arrange — legacy row that reached Firestore without a type
       const expenses = [
-        makeExpense({ type: 'fixed', amount: -100 }),
+        makeExpense({ type: 'debt', amount: -100 }),
         makeExpense({ type: undefined as unknown as ExpenseType, amount: -40 }),
       ];
 
@@ -174,7 +174,7 @@ describe('buildCashflowBreakdown', () => {
       // Assert
       expect(result.totals.totalExpenses).toBe(-140);
       expect(result.expensesByType).toEqual([
-        { type: 'fixed', label: 'Spese Fisse', total: -100 },
+        { type: 'debt', label: 'Debiti', total: -100 },
         { type: 'unclassified', label: 'Non classificate', total: -40 },
       ]);
     });
@@ -233,9 +233,9 @@ describe('buildCashflowBreakdown', () => {
   describe('invariants', () => {
     // The whole point of a single-pass aggregator: these must hold on any input.
     const expenses = [
-      makeExpense({ type: 'fixed', amount: -900, subCategoryId: 'sub-mutuo', subCategoryName: 'Mutuo' }),
-      makeExpense({ type: 'fixed', amount: -120, subCategoryId: 'sub-luce', subCategoryName: 'Elettricità' }),
-      makeExpense({ type: 'fixed', amount: -80 }), // no subcategory
+      makeExpense({ type: 'debt', amount: -900, subCategoryId: 'sub-mutuo', subCategoryName: 'Mutuo' }),
+      makeExpense({ type: 'debt', amount: -120, subCategoryId: 'sub-luce', subCategoryName: 'Elettricità' }),
+      makeExpense({ type: 'debt', amount: -80 }), // no subcategory
       makeExpense({ type: 'variable', amount: 45, categoryId: 'cat-cibo', categoryName: 'Cibo' }), // refund
       makeExpense({
         type: 'variable',
@@ -313,8 +313,8 @@ describe('buildCashflowBreakdown', () => {
     it('should sort subcategories by magnitude descending', () => {
       // Arrange
       const nested = [
-        makeExpense({ type: 'fixed', amount: -10, subCategoryId: 's1', subCategoryName: 'Piccola' }),
-        makeExpense({ type: 'fixed', amount: -90, subCategoryId: 's2', subCategoryName: 'Grande' }),
+        makeExpense({ type: 'debt', amount: -10, subCategoryId: 's1', subCategoryName: 'Piccola' }),
+        makeExpense({ type: 'debt', amount: -90, subCategoryId: 's2', subCategoryName: 'Grande' }),
       ];
 
       // Act
@@ -330,7 +330,7 @@ describe('buildCashflowBreakdown', () => {
       // Arrange
       const expenses = [
         makeExpense({
-          type: 'fixed',
+          type: 'debt',
           amount: -900,
           subCategoryId: 'sub-bon',
           subCategoryName: 'Bonifica',
@@ -387,8 +387,8 @@ describe('buildCashflowBreakdown', () => {
     it('should report the share of spending with no subcategory', () => {
       // Arrange
       const expenses = [
-        makeExpense({ type: 'fixed', amount: -300 }),
-        makeExpense({ type: 'fixed', amount: -100, subCategoryId: 'sub-luce', subCategoryName: 'Elettricità' }),
+        makeExpense({ type: 'debt', amount: -300 }),
+        makeExpense({ type: 'debt', amount: -100, subCategoryId: 'sub-luce', subCategoryName: 'Elettricità' }),
       ];
 
       // Act
@@ -448,8 +448,8 @@ describe('buildCashflowBreakdown', () => {
     it('should group rows of the same category under one entry even after a rename', () => {
       // Arrange — same categoryId, stale denormalized name on the older row
       const expenses = [
-        makeExpense({ type: 'fixed', amount: -100, categoryName: 'Casa' }),
-        makeExpense({ type: 'fixed', amount: -50, categoryName: 'Abitazione' }),
+        makeExpense({ type: 'debt', amount: -100, categoryName: 'Casa' }),
+        makeExpense({ type: 'debt', amount: -50, categoryName: 'Abitazione' }),
       ];
 
       // Act

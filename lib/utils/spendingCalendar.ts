@@ -12,12 +12,13 @@
 
 import type { Expense } from '@/types/expenses';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
+import { isFixedExpense } from '@/lib/utils/expenseKind';
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { isSpendingRow } from '@/lib/utils/tracciamentoSummary';
 import type { AnalisiPeriod } from '@/lib/utils/analisiSummary';
 
-/** D-CS2: every spending row, or only the variable ones (a fee row has its category's type). */
-export type SpendingCalendarFilter = 'all' | 'variable';
+/** D-CS2: every spending row, or the ones that are neither «fisse» (`isFixedExpense`) nor a debt (D-CF42). */
+export type SpendingCalendarFilter = 'all' | 'unfixed';
 
 /**
  * The four steps of the scale — the ONE source of the intensities, read by the cell fill and the
@@ -40,7 +41,7 @@ export const CALENDAR_FILTER_STORAGE_KEY = 'analisi.calendario.filtro';
 
 /** The stored value as a filter; anything else (nothing, a stale string) is null. */
 export function parseCalendarFilter(raw: string | null | undefined): SpendingCalendarFilter | null {
-  return raw === 'all' || raw === 'variable' ? raw : null;
+  return raw === 'all' || raw === 'unfixed' ? raw : null;
 }
 
 /** One row of a day, for the popover. */
@@ -154,7 +155,7 @@ export function buildSpendingCalendar(
     const iso = getItalyDateIso(getExpenseDate(row.date));
     if (iso < firstIso || iso > lastIso) continue;
     hasAnyRows = true;
-    if (filter === 'variable' && row.type !== 'variable') continue;
+    if (filter === 'unfixed' && (row.type !== 'variable' || isFixedExpense(row))) continue;
     const list = byDay.get(iso);
     if (list) list.push(row);
     else byDay.set(iso, [row]);

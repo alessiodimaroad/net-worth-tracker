@@ -33,12 +33,12 @@ const monthOf = (expense: Expense) => ({
   month: expense.date.getMonth() + 1,
 });
 
-/** A fixed-type entity row of the "Casa (Spese Fisse)" category. */
+/** A fixed-type entity row of the "Casa (Debiti)" category. */
 function casaFixed(year: number, month: number, amount: number): Expense {
-  return makeExpense({ type: 'fixed', amount, date: new Date(year, month - 1, 15) });
+  return makeExpense({ type: 'debt', amount, date: new Date(year, month - 1, 15) });
 }
 
-const casaFixedScope: EntityScope = { category: { expenseType: 'fixed', key: 'cat-casa-fixed' } };
+const casaFixedScope: EntityScope = { category: { expenseType: 'debt', key: 'cat-casa-fixed' } };
 
 describe('buildEntityYearRows', () => {
   it('should compare the partial year to the same months of the previous year, not the full year', () => {
@@ -168,8 +168,8 @@ describe('buildEntityYearRows', () => {
   it('should select exactly the rows without a subcategory when the scope uses the sentinel key', () => {
     // Arrange
     const expenses = [
-      makeExpense({ type: 'fixed', amount: -100, subCategoryId: 'sub-affitto', date: new Date(2026, 0, 15) }),
-      makeExpense({ type: 'fixed', amount: -40, date: new Date(2026, 0, 20) }),
+      makeExpense({ type: 'debt', amount: -100, subCategoryId: 'sub-affitto', date: new Date(2026, 0, 15) }),
+      makeExpense({ type: 'debt', amount: -40, date: new Date(2026, 0, 20) }),
     ];
     const scope: EntityScope = { category: casaFixedScope.category, subCategory: { key: NO_SUBCATEGORY_KEY } };
 
@@ -182,7 +182,7 @@ describe('buildEntityYearRows', () => {
 });
 
 describe('computeEntityRunRate', () => {
-  it('should average the current-year period over the elapsed months and project it to twelve', () => {
+  it('should average the current-year period over the elapsed months', () => {
     // Arrange
     const expenses = [casaFixed(2026, 1, -300), casaFixed(2026, 3, -100)];
 
@@ -194,38 +194,24 @@ describe('computeEntityRunRate', () => {
     expect(runRate.livedTotal).toBeCloseTo(400);
     expect(runRate.livedMonths).toBe(4);
     expect(runRate.periodMonthlyAverage).toBeCloseTo(100);
-    expect(runRate.currentYearProjection).toBeCloseTo(1200);
   });
 
-  it('should pace a running year on its lived months only, with the calendar as the floor of the projection', () => {
+  it('should pace a running year on its lived months only', () => {
     // Arrange — a 100 € fixed charge materialised for all twelve months; today is April.
-    // The old rule printed 1200/4 = «300 € al mese» and projected 3600 (2026-09-14).
+    // The old rule printed 1200/4 = «300 € al mese» (2026-09-14).
     const expenses = Array.from({ length: 12 }, (_, index) => casaFixed(2026, index + 1, -100));
 
     // Act
     const runRate = computeEntityRunRate(expenses, casaFixedScope, { year: 2026, month: null }, 2025, { year: 2026, month: 4 }, monthOf);
 
-    // Assert — the total carries the calendar, the pace does not, the projection IS the calendar
+    // Assert — the total carries the calendar, the pace does not
     expect(runRate.periodTotal).toBeCloseTo(1200);
     expect(runRate.livedTotal).toBeCloseTo(400);
     expect(runRate.livedMonths).toBe(4);
     expect(runRate.periodMonthlyAverage).toBeCloseTo(100);
-    expect(runRate.currentYearProjection).toBeCloseTo(1200);
   });
 
-  it('should let the pace win over a calendar that holds less than it', () => {
-    // Arrange — 100 € a month lived, one 50 € instalment ahead in October; today is April.
-    const expenses = [casaFixed(2026, 1, -100), casaFixed(2026, 2, -100), casaFixed(2026, 3, -100), casaFixed(2026, 4, -100), casaFixed(2026, 10, -50)];
-
-    // Act
-    const runRate = computeEntityRunRate(expenses, casaFixedScope, { year: 2026, month: null }, 2025, { year: 2026, month: 4 }, monthOf);
-
-    // Assert — 400 lived + max(50 scheduled, 100 × 8 months) = 1200, never 400 + 800 + 50
-    expect(runRate.periodTotal).toBeCloseTo(450);
-    expect(runRate.currentYearProjection).toBeCloseTo(1200);
-  });
-
-  it('should cut the period at throughMonth, so «da inizio anno» has no calendar in it and no projection', () => {
+  it('should cut the period at throughMonth, so «da inizio anno» has no calendar in it', () => {
     // Arrange
     const expenses = Array.from({ length: 12 }, (_, index) => casaFixed(2026, index + 1, -100));
 
@@ -236,7 +222,6 @@ describe('computeEntityRunRate', () => {
     expect(runRate.periodTotal).toBeCloseTo(400);
     expect(runRate.livedTotal).toBeCloseTo(400);
     expect(runRate.periodMonthlyAverage).toBeCloseTo(100);
-    expect(runRate.currentYearProjection).toBeNull();
   });
 
   it('should close the all-history period on the current year', () => {
@@ -250,7 +235,7 @@ describe('computeEntityRunRate', () => {
     expect(runRate.periodTotal).toBeCloseTo(300);
   });
 
-  it('should divide a completed year by twelve months and skip the projection', () => {
+  it('should divide a completed year by twelve months', () => {
     // Arrange
     const expenses = [casaFixed(2025, 2, -600), casaFixed(2025, 11, -600)];
 
@@ -261,7 +246,6 @@ describe('computeEntityRunRate', () => {
     expect(runRate.periodTotal).toBeCloseTo(1200);
     expect(runRate.livedMonths).toBe(12);
     expect(runRate.periodMonthlyAverage).toBeCloseTo(100);
-    expect(runRate.currentYearProjection).toBeNull();
     expect(runRate.observedMonths).toBe(12);
   });
 
@@ -275,7 +259,6 @@ describe('computeEntityRunRate', () => {
     // Assert
     expect(runRate.periodTotal).toBeCloseTo(150);
     expect(runRate.periodMonthlyAverage).toBeCloseTo(150);
-    expect(runRate.currentYearProjection).toBeNull();
   });
 
   it('should floor the all-history period and leave the monthly average null', () => {
@@ -288,7 +271,6 @@ describe('computeEntityRunRate', () => {
     // Assert
     expect(runRate.periodTotal).toBeCloseTo(300);
     expect(runRate.periodMonthlyAverage).toBeNull();
-    expect(runRate.currentYearProjection).toBeNull();
   });
 
   it('should shrink the trailing window and its average denominator when it crosses the floor', () => {
@@ -428,8 +410,8 @@ describe('buildEntityMonthlySeries', () => {
   it('should narrow the series to one subcategory when the scope carries one', () => {
     // Arrange — same category, two subcategories, scope on one of them
     const expenses = [
-      makeExpense({ type: 'fixed', amount: -100, subCategoryId: 'sub-affitto', date: new Date(2026, 1, 10) }),
-      makeExpense({ type: 'fixed', amount: -60, subCategoryId: 'sub-bollette', date: new Date(2026, 1, 12) }),
+      makeExpense({ type: 'debt', amount: -100, subCategoryId: 'sub-affitto', date: new Date(2026, 1, 10) }),
+      makeExpense({ type: 'debt', amount: -60, subCategoryId: 'sub-bollette', date: new Date(2026, 1, 12) }),
     ];
     const scope: EntityScope = { category: casaFixedScope.category, subCategory: { key: 'sub-affitto' } };
 
@@ -495,10 +477,10 @@ describe('resolveYearRowWindows', () => {
 
 // ── buildEntitySubCategoryDeltas ─────────────────────────────────────────────
 
-/** Casa (Spese Fisse) row on a named subcategory. */
+/** Casa (Debiti) row on a named subcategory. */
 function casaSub(year: number, month: number, amount: number, subId: string, subName: string): Expense {
   return makeExpense({
-    type: 'fixed',
+    type: 'debt',
     amount,
     date: new Date(year, month - 1, 15),
     subCategoryId: subId,

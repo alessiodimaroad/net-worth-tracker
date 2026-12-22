@@ -11,8 +11,8 @@
  * of insurance read 779 € at year end instead of 600); and a project spends in blocks — a
  * repair, August's holiday — that a daily rate extrapolates into a figure nobody can defend
  * (a 1650 € repair on the 17th read «~2942 € a fine mese»). What the rule gives up is said in
- * the guide: habitual spending typed by hand (fuel) is not foreseen. Budget keeps its pace:
- * a category of groceries is smooth, a project is not.
+ * the guide: habitual spending typed by hand (fuel) is not foreseen. Since 2026-12-22
+ * the budgets follow the same rule (D-CF41).
  *
  * A monthly ceiling still reads the month through the Budget page's `summarizeCeiling`
  * (today's mark on the track, the crossing day), so the two tracks never disagree on what

@@ -7,7 +7,7 @@ import {
 } from '@/lib/utils/expenseTypeTransition';
 import { ExpenseType } from '@/types/expenses';
 
-const NEGATIVE_TYPES: ExpenseType[] = ['fixed', 'variable', 'debt'];
+const NEGATIVE_TYPES: ExpenseType[] = ['debt', 'variable', 'debt'];
 const POSITIVE_TYPES: ExpenseType[] = ['income', 'transfer'];
 
 describe('expenseTypeTransition', () => {
@@ -31,7 +31,7 @@ describe('expenseTypeTransition', () => {
       // A variable category re-typed into a transfer one must flip its stored
       // negatives to positive: transfers are stored positive like income.
       expect(needsSignFlip('variable', 'transfer')).toBe(true);
-      expect(needsSignFlip('transfer', 'fixed')).toBe(true);
+      expect(needsSignFlip('transfer', 'debt')).toBe(true);
     });
 
     it('should not flip between the two positive types', () => {
@@ -40,13 +40,13 @@ describe('expenseTypeTransition', () => {
     });
 
     it('should not flip between expense types', () => {
-      expect(needsSignFlip('fixed', 'variable')).toBe(false);
+      expect(needsSignFlip('debt', 'variable')).toBe(false);
       expect(needsSignFlip('variable', 'debt')).toBe(false);
     });
   });
 
   describe('crossesTransferBoundary', () => {
-    it.each(['fixed', 'variable', 'debt', 'income'] as ExpenseType[])(
+    it.each(['debt', 'variable', 'debt', 'income'] as ExpenseType[])(
       'should be true for %s → transfer and transfer → %s',
       (type) => {
         expect(crossesTransferBoundary(type, 'transfer')).toBe(true);
@@ -56,7 +56,7 @@ describe('expenseTypeTransition', () => {
 
     it('should be false when neither side is a transfer', () => {
       expect(crossesTransferBoundary('variable', 'income')).toBe(false);
-      expect(crossesTransferBoundary('fixed', 'debt')).toBe(false);
+      expect(crossesTransferBoundary('debt', 'debt')).toBe(false);
     });
 
     it('should be false for transfer → transfer', () => {

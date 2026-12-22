@@ -35,13 +35,13 @@ test.afterEach(async () => cleanup(await admin()));
 test('the tile is open between the strip and the Andamento, with 44px buttons', async ({ page }) => {
   const db = await admin();
   await db.collection('expenses').add({
-    userId: UID, type: 'fixed', categoryId: 'seed-cat-home', categoryName: 'Casa', amount: -6.99, currency: 'EUR',
+    userId: UID, type: 'variable', categoryId: 'seed-cat-home', categoryName: 'Casa', amount: -6.99, currency: 'EUR',
     date: new Date(`${italyDay(0)}T12:00:00+01:00`), notes: 'Ornitorinco Plus', isRecurring: true, recurringFrequency: 'monthly',
     recurringParentId: PARENT, createdAt: new Date(`${italyDay(-40)}T12:00:00+01:00`), updatedAt: new Date(`${italyDay(-40)}T12:00:00+01:00`),
   });
   for (const offset of [31, 62]) {
     await db.collection('expenses').add({
-      userId: UID, type: 'fixed', categoryId: 'seed-cat-home', categoryName: 'Casa', amount: -6.99, currency: 'EUR',
+      userId: UID, type: 'variable', categoryId: 'seed-cat-home', categoryName: 'Casa', amount: -6.99, currency: 'EUR',
       date: new Date(`${italyDay(offset)}T12:00:00+01:00`), notes: 'Ornitorinco Plus', isRecurring: true, recurringFrequency: 'monthly',
       recurringParentId: PARENT, createdAt: new Date(`${italyDay(-40)}T12:00:00+01:00`), updatedAt: new Date(`${italyDay(-40)}T12:00:00+01:00`),
     });

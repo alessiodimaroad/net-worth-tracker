@@ -608,7 +608,7 @@ export function describeIncomeCategoriesTile(
 }
 
 /**
- * Spese per tipo — the Fisse/Variabili/Debiti split, as the expense tile's footer; with the 50/30/20
+ * Spese per tipo — the Spese/Debiti split, as the expense tile's footer; with the 50/30/20
  * roles on, the same footer over the roles (Necessità · Desideri · Da classificare · Risparmi).
  */
 export function describeExpenseTypes(
@@ -783,7 +783,7 @@ export interface BudgetEmailVerdictInput {
   atRiskCount: number;
   exceededCount: number;
   /** The overall monthly ceiling, when one is configured. */
-  overall: { spent: number; limit: number; projected: number | null } | null;
+  overall: { spent: number; limit: number } | null;
   /** Day of the current month, and how many days it has — the ceiling's window. */
   dayOfMonth: number;
   daysInMonth: number;
@@ -816,12 +816,6 @@ export function buildBudgetEmailVerdict(input: BudgetEmailVerdictInput): PageVer
       prose(' del tetto mensile di '),
       euro(input.overall.limit),
     );
-    if (input.overall.projected !== null) {
-      sentence.push(
-        prose('; al ritmo attuale la proiezione a fine mese è '),
-        euro(input.overall.projected),
-      );
-    }
     sentence.push(prose('.'));
   } else {
     sentence.push(prose(', questo è lo stato dei tuoi budget.'));
@@ -845,12 +839,11 @@ export function buildBudgetEmailVerdict(input: BudgetEmailVerdictInput): PageVer
 function resolveBudgetHeadline(input: BudgetEmailVerdictInput, total: number): string {
   if (total === 0 && !input.overall) return 'Non hai budget configurati.';
 
-  // The ceiling is judged on the projection when there is one: a ceiling at 80% on the 10th of
-  // the month is not "holding", and the projection is the only figure that knows that.
+  // The ceiling is judged on what is spent, never on a pace (D-CF41).
   const ceilingHolds =
     input.overall === null ||
     input.overall.limit <= 0 ||
-    (input.overall.projected ?? input.overall.spent) <= input.overall.limit;
+    input.overall.spent <= input.overall.limit;
 
   const ceilingClause = ceilingHolds ? 'il tetto del mese regge' : 'il tetto del mese non regge';
 

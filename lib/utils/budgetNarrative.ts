@@ -142,3 +142,10 @@ export const CEILING_SETTING_INVALID: Narrative = [prose('La somma dei budget me
 
 // ─── The closed rows' answers (2026-10-16) ────────────────────────────────────
 
+/** «Tetto e budget»: the budgets over a whole type that no longer apply (D-CF42), named with their amounts. */
+export function describeRetiredBudgets(retired: { label: string; amount: number }[]): string {
+  const list = retired.map((r) => `${r.label} ${cachedFormatCurrencyEUR(r.amount, true)}`).join(' · ');
+  return retired.length === 1
+    ? `Il budget per tipo di spesa non c'è più: ${list}. Se ti serve, mettilo su una categoria.`
+    : `I budget per tipo di spesa non ci sono più: ${list}. Se ti servono, mettili sulle categorie.`;
+}

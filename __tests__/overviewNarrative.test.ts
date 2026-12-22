@@ -33,7 +33,6 @@ import {
   describeScheduledNetCaption,
   narrativeToText,
   overviewRestLabel,
-  projectMonthEndSpending,
   resolveLivedCashflow,
   type Narrative,
   type OverviewVerdictInput,
@@ -517,21 +516,6 @@ describe('tile readings', () => {
   it('describeGoal should state what is still missing', () => {
     expect(plain(describeGoal(38000, 100000)!)).toBe('Mancano 62.000 €.');
     expect(plain(describeGoal(100000, 100000)!)).toBe('Traguardo raggiunto.');
-  });
-});
-
-describe('projectMonthEndSpending', () => {
-  it('should extrapolate the spending so far linearly to the end of the month', () => {
-    expect(projectMonthEndSpending(4372, 22, 31)).toBeCloseTo(6160.55, 1);
-  });
-
-  it('should equal the spending so far on the last day of the month', () => {
-    expect(projectMonthEndSpending(4372, 31, 31)).toBe(4372);
-  });
-
-  it('should return null when the month has not started or the calendar is malformed', () => {
-    expect(projectMonthEndSpending(100, 0, 31)).toBeNull();
-    expect(projectMonthEndSpending(100, 5, 0)).toBeNull();
   });
 });
 

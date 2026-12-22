@@ -46,6 +46,8 @@ import type { LinkSeriesTarget } from '@/components/expenses/LinkSeriesDialog';
 import { EXPENSE_TYPE_DOT_CLASS as TYPE_DOT_CLASS } from '@/lib/constants/expenseTypeColors';
 import { LAZY_CATEGORY_ICONS } from '@/components/expenses/IconPickerPopover';
 import { categoryIconBackground, categoryIconColor } from '@/lib/utils/categoryIconStyle';
+import { isFixedExpense } from '@/lib/utils/expenseKind';
+import { PROVISION_LABEL, describeCoveredRow, describeDueMonth, displayAmountOf } from '@/lib/utils/provisionNarrative';
 
 /** The pencil's gutter on a row (CompactExpenseRow, a mouse only): the day and group totals keep the amounts' right edge. */
 const GUTTER_CLASS = '[@media(hover:hover)_and_(pointer:fine)]:pr-[44px]';
@@ -54,8 +56,7 @@ const GUTTER_CLASS = '[@media(hover:hover)_and_(pointer:fine)]:pr-[44px]';
 
 const EXPENSE_TYPE_LABELS: Record<ExpenseType, string> = {
   income: 'Entrata',
-  fixed: 'Spesa fissa',
-  variable: 'Spesa variabile',
+  variable: 'Spesa',
   debt: 'Debito',
   transfer: 'Trasferimento',
 };
@@ -175,7 +176,7 @@ function TransactionDetailModal({
   const catMeta = categoryMetaMap.get(expense.categoryId);
   const rowName = expense.notes?.trim() || expense.categoryName;
 
-  const amountLabel = `${isIncome ? '+' : ''}${cachedFormatCurrencyEUR(Math.abs(expense.amount))}`;
+  const amountLabel = `${isIncome ? '+' : ''}${cachedFormatCurrencyEUR(displayAmountOf(expense))}`;
 
   // No «Note» row: the title IS the note, and the modal prints it whole (the raw drawer
   // truncated its title, which is the only reason the row used to repeat it).
@@ -209,6 +210,12 @@ function TransactionDetailModal({
   if (ownerLabel) {
     details.push({ label: 'Intestatario', value: ownerLabel });
   }
+  if (expense.provision === 'accrual') {
+    const due = describeDueMonth(expense.provisionDue);
+    details.push({ label: PROVISION_LABEL, value: due ? `Per ${due}` : 'Contato in questo mese' });
+  }
+  const covered = describeCoveredRow(expense);
+  if (covered) details.push({ label: PROVISION_LABEL, value: covered });
   if (expense.excludeFromBudget) {
     details.push({ label: 'Budget', value: EXPENSE_BUDGET_EXCLUSION_LABEL });
   }
@@ -240,14 +247,14 @@ function TransactionDetailModal({
       onClose={onClose}
       width="sm"
       // The scope after the dot is the SINGULAR of the row's type (doc/guide/dialog.md).
-      eyebrow={`Movimenti · ${EXPENSE_TYPE_LABELS[expense.type]}`}
+      eyebrow={`Movimenti · ${isFixedExpense(expense) ? 'Spesa fissa' : expense.provision === 'accrual' ? PROVISION_LABEL : expense.type === 'variable' ? 'Spesa' : EXPENSE_TYPE_LABELS[expense.type]}`}
       title={rowName}
       reading={describeMovementDetailReading({
         date,
         scheduled,
         phase: armed ? 'armed' : wasArmed ? 'disarmed' : 'idle',
         // A row still waiting for its date has moved nothing, so its delete gives nothing back.
-        deletion: { type: expense.type, amount: expense.amount, hasAccount: appliedBalanceEffectsOf(expense).length > 0, hasFee: !!expense.transferFeeExpenseId },
+        deletion: { type: expense.type, amount: displayAmountOf(expense), hasAccount: appliedBalanceEffectsOf(expense).length > 0, hasFee: !!expense.transferFeeExpenseId, usesProvision: expense.provision === 'use' },
       })}
       footer={
         <>

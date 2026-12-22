@@ -187,7 +187,7 @@ describe('buildPeriodComparison', () => {
     collectionMocks['expenses'] = {
       empty: false,
       docs: [
-        expenseDoc(-1000, 'Casa', 'c-fix', 'fixed'),
+        expenseDoc(-1000, 'Casa', 'c-fix', 'debt'),
         expenseDoc(-200, 'Casa', 'c-var', 'variable'),
       ],
     };

@@ -4,7 +4,7 @@ import type { ExpenseType } from '@/types/expenses';
 
 const categories: { id: string; type: ExpenseType }[] = [
   { id: 'salary', type: 'income' },
-  { id: 'rent', type: 'fixed' },
+  { id: 'rent', type: 'variable' },
   { id: 'food', type: 'variable' },
   { id: 'fun', type: 'variable' },
   { id: 'transfers', type: 'transfer' },

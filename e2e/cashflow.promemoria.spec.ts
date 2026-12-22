@@ -49,7 +49,7 @@ async function plant(
   const ref = db.collection('expenses').doc();
   await ref.set({
     userId: UID,
-    type: 'fixed',
+    type: 'variable',
     categoryId: 'seed-cat-home',
     categoryName: 'Casa',
     amount: -6.99,

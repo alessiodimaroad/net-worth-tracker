@@ -30,7 +30,7 @@ const category = (id: string, type: ExpenseType, subCategories: { id: string; na
 
 const CATEGORIES = [
   category('fees', 'variable', [{ id: 'wire', name: 'Bonifici' }]),
-  category('bank', 'fixed'),
+  category('bank', 'variable'),
   category('salary', 'income'),
   category('moves', 'transfer'),
 ];
@@ -47,7 +47,7 @@ describe('resolveExpenseFeeCategory', () => {
   });
 
   it('should follow the category type, a fixed category making a fixed fee', () => {
-    expect(resolveExpenseFeeCategory(CATEGORIES, { transferFeeCategoryId: 'bank' })?.type).toBe('fixed');
+    expect(resolveExpenseFeeCategory(CATEGORIES, { transferFeeCategoryId: 'bank' })?.type).toBe('variable');
   });
 
   it('should return null when nothing is chosen, or the choice no longer exists', () => {

@@ -27,7 +27,7 @@
  *   allocation Impostazioni › Allocazione: 10 keys in «Target Criptovalute», a class target of
  *              the biggest tab (added 2026-10-08 to measure that view on its own — the class list
  *              used to render every collapsed sub-target editor too).
- *   expense    Cashflow › «Nuova Spesa» › Spesa variabile: 10 keys in «Importo», watched by
+ *   expense    Cashflow › «Nuova Spesa» › Spesa: 10 keys in «Importo», watched by
  *              `useWatch` at the dialog's root.
  *   tabs       Cashflow: Tracciamento ⇄ Budget, both already mounted (`forceMount`), four switches —
  *              does the hidden tab re-render?
@@ -268,7 +268,7 @@ const scenarioRunners = {
     await page.goto(`${BASE}/dashboard/cashflow`, { waitUntil: 'load' });
     await page.getByRole('button', { name: 'Nuova Spesa' }).filter({ visible: true }).first().click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByRole('radio', { name: /^Spesa variabile/ }).click();
+    await dialog.getByRole('radio', { name: /^Spesa/ }).click();
     const input = dialog.locator('#amount');
     await input.waitFor({ state: 'visible', timeout: 30_000 });
     await page.waitForTimeout(1_000); // the drawer's entrance and the categories

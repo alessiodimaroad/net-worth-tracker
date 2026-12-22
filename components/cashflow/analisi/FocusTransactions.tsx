@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { format } from 'date-fns';
 import { it } from 'date-fns/locale';
+import { describeCoveredRow } from '@/lib/utils/provisionNarrative';
 import type { Expense } from '@/types/expenses';
 import { formatCurrency } from '@/lib/services/chartService';
 import { toDate } from '@/lib/utils/dateHelpers';
@@ -67,6 +68,7 @@ export function FocusTransactions({ expenses, isIncome, periodLabel }: FocusTran
             <span className="flex min-w-0 flex-col">
               <span className="font-mono text-[12px] tabular-nums text-muted-foreground">{format(toDate(expense.date), 'dd/MM/yyyy', { locale: it })}</span>
               {expense.notes && <span className="truncate text-[13px] text-foreground">{expense.notes}</span>}
+              {expense.provision === 'use' && <span className="text-[12px] text-muted-foreground">{describeCoveredRow(expense)}</span>}
               {expense.link && (
                 <a href={expense.link} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground">
                   Apri link <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -98,7 +100,10 @@ export function FocusTransactions({ expenses, isIncome, periodLabel }: FocusTran
               <tr key={expense.id} className="border-b border-border hover:bg-muted/40">
                 <th scope="row" className="py-2 text-left font-mono text-[13px] font-normal tabular-nums">{format(toDate(expense.date), 'dd/MM/yyyy', { locale: it })}</th>
                 <td className={cn('py-2 text-right font-mono text-[13px] tabular-nums', amountClass)}>{formatCurrency(expense.amount)}</td>
-                <td className="py-2 pl-4 text-[13px] text-muted-foreground">{expense.notes || '—'}</td>
+                <td className="py-2 pl-4 text-[13px] text-muted-foreground">
+                  {expense.notes || '—'}
+                  {expense.provision === 'use' && <span className="block text-[12px]">{describeCoveredRow(expense)}</span>}
+                </td>
                 <td className="py-2 text-center">
                   {expense.link && (
                     <a href={expense.link} target="_blank" rel="noopener noreferrer" className="inline-flex text-muted-foreground hover:text-foreground" aria-label="Apri link">

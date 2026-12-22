@@ -49,7 +49,8 @@ const ITEMS: BudgetItem[] = [
   annual({ scope: 'category', categoryId: 'abb', categoryName: 'Abbigliamento', amount: 600 }),
   annual({ scope: 'category', categoryId: 'form', categoryName: 'Formazione', amount: 300 }),
   annual({ scope: 'subcategory', categoryId: 'casa', categoryName: 'Casa', subCategoryId: 'man', subCategoryName: 'Manutenzione', amount: 400 }),
-  annual({ scope: 'type', expenseType: 'variable', amount: 5000 }),
+  // A legacy item over a whole type: the reader drops it at the boundary, the quota ignores it anyway.
+  { ...annual({ scope: 'type', amount: 5000 }), expenseType: 'variable' } as unknown as BudgetItem,
 ];
 
 /** Months January–November, one row per month in «viaggi» (or two for August), then December's own. */

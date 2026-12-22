@@ -30,6 +30,9 @@ import {
   type ItalyMonth,
 } from '@/types/expenseTotals';
 import { ITALY_TIMEZONE, getItalyMonthYear } from '@/lib/utils/dateHelpers';
+import { normalizeExpenseType } from '@/lib/utils/expenseKind';
+import { cashAmountOf } from '@/lib/utils/provisions';
+import { roundToCents } from '@/lib/utils/cents';
 
 /** An aggregated row's id prefix: never a Firestore id (those have no colon). */
 export const AGGREGATED_ROW_PREFIX = 'agg:';
@@ -96,8 +99,13 @@ function cellKeyOf(row: Expense): string {
     row.categoryId ?? '',
     row.subCategoryId ?? '',
     row.feeOfTradeId ? 'fee' : '',
-    row.amount < 0 ? '-' : '+',
+    isNegativeRow(row) ? '-' : '+',
   ].join('\u0000');
+}
+
+/** The cell's sign. A covered expense counts 0 but its money is negative: it sits with the spending, not with the refunds. */
+function isNegativeRow(row: Expense): boolean {
+  return (row.cashAmount ?? Number(row.amount)) < 0;
 }
 
 const timeOf = (value: unknown): number => (value instanceof Date ? value.getTime() : 0);
@@ -124,14 +132,16 @@ export function buildMonthTotals(rows: Expense[]): Omit<ExpenseTotalsMonth, 'bui
         subCategoryId: row.subCategoryId ?? null,
         subCategoryName: row.subCategoryName ?? null,
         tradeFee: !!row.feeOfTradeId,
-        negative: amount < 0,
+        negative: isNegativeRow(row),
         sum: amount,
+        cashSum: cashAmountOf(row),
         count: 1,
         newest: recency,
       });
       continue;
     }
     current.sum += amount;
+    current.cashSum! += cashAmountOf(row);
     current.count += 1;
     const newer = recency[0] > current.newest[0] || (recency[0] === current.newest[0] && recency[1] > current.newest[1]);
     if (newer) {
@@ -145,6 +155,7 @@ export function buildMonthTotals(rows: Expense[]): Omit<ExpenseTotalsMonth, 'bui
     .map(([, cell]) => {
       const rest: Partial<typeof cell> = { ...cell };
       delete rest.newest;
+      if (rest.cashSum === undefined || roundToCents(rest.cashSum) === roundToCents(cell.sum)) delete rest.cashSum;
       return rest as Omit<typeof cell, 'newest'>;
     });
   return { rowCount: rows.length, amountSum, cells: sorted };
@@ -196,7 +207,7 @@ export function aggregatedRowsOf(
       id: `${AGGREGATED_ROW_PREFIX}${italyMonthLabel(m)}:${index}`,
       userId,
       // A legacy row without `type` stays without it: every reader skips it the same way.
-      type: (cell.type === 'unclassified' ? undefined : cell.type) as Expense['type'],
+      type: (cell.type === 'unclassified' ? undefined : normalizeExpenseType(cell.type)) as Expense['type'],
       categoryId: cell.categoryId,
       categoryName: cell.categoryName,
       amount: cell.sum,
@@ -209,6 +220,7 @@ export function aggregatedRowsOf(
     if (cell.subCategoryId !== null) row.subCategoryId = cell.subCategoryId;
     if (cell.subCategoryName !== null) row.subCategoryName = cell.subCategoryName;
     if (cell.tradeFee) row.feeOfTradeId = 'agg';
+    if (cell.cashSum !== undefined) row.cashAmount = cell.cashSum;
     rows.push(row);
   });
   return rows;

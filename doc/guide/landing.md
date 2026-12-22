@@ -25,12 +25,11 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 - **The sample profile has invariants, and `__tests__/landingSampleData.test.ts` pins them**: the six
   classes sum to the gross total and their shares to 100%, both variations are DERIVED from the
   sparkline (last two points; the previous December), the market digest is smaller than the monthly
-  variation (the rest is contributions), income − expenses = net in both months, and the month-end
-  projection at day 27 lands below the previous month so the tile's positive token is earned. Change
+  variation (the rest is contributions), and income − expenses = net in both months. Change
   one figure and the tests say which relation broke.
 - **The month is FIXED (agosto 2026), not derived from the clock.** A profile whose month followed
-  today would need its expenses to follow the day too, and a projection computed on the 3rd is
-  nonsense. A snapshot that is labelled ages better than a half-simulated "now".
+  today would need its expenses to follow the day too, and a month told on the 3rd is
+  empty. A snapshot that is labelled ages better than a half-simulated "now".
 - **The verdict is the PRODUCT's promise and is the SAME sentence as /login's** —
   `PRODUCT_PROMISE_HEADLINE` in `authNarrative.ts`, imported by both. Its one state is
   `demoAvailable`: without the demo credentials the clause about the demo disappears from the

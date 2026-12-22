@@ -92,9 +92,8 @@ test.describe('Centri di Costo — desktop', () => {
 
     // «Quest'anno» prints what is BOOKED; the calendar is the caption's, with the gap past the ceiling.
     const costo = page.getByRole('region', { name: 'Costo di Fenicottero' });
-    await expect(costo).toContainText(/con il calendario chiude a 1100[\s  ]*€, 100[\s  ]*€ oltre/);
+    await expect(costo).toContainText(/con il calendario chiude a 1\.100[\s  ]*€, 100[\s  ]*€ oltre/);
     // Scoped to the ACTIVE panel: every Cashflow tab stays mounted (`forceMount`) and hidden, and
-    // Tracciamento's «Al ritmo attuale» is right where it is — a month of groceries has a pace.
     await expect(page.locator('[role="tabpanel"][data-state="active"]')).not.toContainText(/ritmo/i);
   });
 

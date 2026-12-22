@@ -193,7 +193,10 @@ function monthSplitParts(total: number, split: Omit<MonthSplit, 'delta'>): Narra
   const debt = debtPart(debts);
   if (debt.length > 0) flowParts.push(debt);
   if (!printsAsZero(pensionPaidIn)) flowParts.push([signedCompactFlow(pensionPaidIn), prose(' versati nel fondo pensione')]);
-  const rest = total - split.marketEffect - debtTotal - pensionPaidIn;
+  // «accantonati» in the month they are set aside, «pagati da accantonamenti» in the one they leave the account (D-CF43).
+  const setAside = split.flows?.setAside ?? 0;
+  if (!printsAsZero(setAside)) flowParts.push([signedCompactFlow(setAside), prose(setAside > 0 ? ' accantonati' : ' pagati da accantonamenti')]);
+  const rest = total - split.marketEffect - debtTotal - pensionPaidIn - setAside;
 
   if (split.savings === null) {
     return joinParts([...parts, ...flowParts, [signedCompactEuro(rest), prose(' tra risparmio e altre variazioni')]]);

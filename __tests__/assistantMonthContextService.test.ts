@@ -278,13 +278,13 @@ describe('buildAssistantMonthContext', () => {
     mockSnapshots([makeSnapshotDoc(2025, 3, 100_000)]);
     mockExpenses([
       makeExpenseDoc(-1180, 'cat-casa', new Date(2025, 2, 5), {
-        type: 'fixed',
+        type: 'debt',
         categoryName: 'Casa',
         subCategoryId: 'sub-luce',
         subCategoryName: 'Elettricità',
       }),
       makeExpenseDoc(-390, 'cat-casa', new Date(2025, 2, 12), {
-        type: 'fixed',
+        type: 'debt',
         categoryName: 'Casa',
         subCategoryId: 'sub-bon',
         subCategoryName: 'Bonifica',
@@ -323,9 +323,9 @@ describe('buildAssistantMonthContext', () => {
   it('adds a data quality note when most spending carries no subcategory', async () => {
     mockSnapshots([makeSnapshotDoc(2025, 3, 100_000)]);
     mockExpenses([
-      makeExpenseDoc(-900, 'cat-casa', new Date(2025, 2, 5), { type: 'fixed' }),
+      makeExpenseDoc(-900, 'cat-casa', new Date(2025, 2, 5), { type: 'debt' }),
       makeExpenseDoc(-100, 'cat-casa', new Date(2025, 2, 6), {
-        type: 'fixed',
+        type: 'debt',
         subCategoryId: 'sub-luce',
         subCategoryName: 'Elettricità',
       }),
@@ -548,7 +548,7 @@ describe('buildAssistantPeriodRangeContext', () => {
     mockSnapshots([makeSnapshotDoc(2026, 9, 200_000)]);
     mockExpenses([
       makeExpenseDoc(-1200, 'cat-casa', new Date(2026, 6, 3), {
-        type: 'fixed',
+        type: 'debt',
         categoryName: 'Casa',
         subCategoryId: 'sub-affitto',
         subCategoryName: 'Affitto',

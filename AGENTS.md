@@ -414,7 +414,8 @@ file used to carry.
 ### Cashflow — expense mechanics → `doc/guide/cashflow.md`
 - Category names are NOT unique: group by `getCategoryKey`/`getSubCategoryKey`, display via `resolveDisplayLabels`.
 - Income positive, expenses negative, `net = sum(income) + sum(expenses)`; classification ALWAYS by `type`, never by the sign of `amount`. Crossing the transfer boundary flips the sign and the BATCH paths refuse it; a `transfer` IS its two accounts (the schema refuses it otherwise).
-- A recurring expense is N real future-dated rows sharing `recurringParentId`, not a rule; `canTypeRecur` = `fixed`/`variable`/`debt` only; `MAX_RECURRENCE_OCCURRENCES` keeps the batch under 500.
+- ONE spending type, «Spesa», stored as `variable` (D-CF42); a stored `fixed` is read through `withNormalizedType` (`lib/utils/expenseKind.ts`) and never written; «Fissa» is a fact of the ROW (`isFixedExpense`: recurring or instalment), never of its category.
+- A recurring expense is N real future-dated rows sharing `recurringParentId`, not a rule; `canTypeRecur` = `variable`/`debt` only; `MAX_RECURRENCE_OCCURRENCES` keeps the batch under 500.
 - A linked row moves its account ON ITS OWN DATE (`lib/utils/cashSettlement.ts`, 2026-09-19): `balancePending` until `settleDueBalances` runs in `/api/portfolio/snapshot`; the flag ABSENT means applied; edits and deletes move only what was applied.
 - CSV import: MANDATORY preview, undo by `importBatchId`, category identity is (name, type). ONE drill destination (`handleEntitySelect`); Sankey ids are built from ids.
 - **A row's fee is a row of its own, on ANY row and on every occurrence of a series** (2026-10-10, `lib/utils/expenseFee.ts`; a transfer's alone until then — the stored field names `transferFeeExpenseId`/`feeOfTransferId` keep their birth name): created in the same batch as its parent, edited from it, deleted with it — a SERIES delete gives the fees' balances back too (`getFeesOf`), from the tab AND the table. A `debt` row repays a LOAN (`debtAssetId`); «Estinzione anticipata» (`isDebtPayoff`) is all principal. A transfer may land on a property priced 1 (a deposit).
@@ -426,7 +427,7 @@ file used to carry.
 - The verdict judges what has HAPPENED (`settleTotals`, 2026-09-14), then says where the calendar takes it. The month in progress is compared with the SAME DAYS of the previous month (`currentComparisonWindow`/`previousComparisonWindow`); a previous period is honest or absent.
 - «Da inizio anno» (`Period.kind = 'ytd'`) and «Anno corrente» (`'current'`, full-year delta since 2026-08-30) are different windows, never one.
 - Every number from `tracciamentoSummary.ts`, every sentence from `cashflowNarrative.ts`.
-- Il resto — the mobile composition (§ Composizione mobile; the five tabs' shared contract — `forceMount`, prefixed ids, a memory per tab, `active` — in `doc/guide/cashflow.md` § The tabs load their code on demand), the verdict's two sentences, `previousPeriod`, the two windows anchored to today, the month-end projection, the feed, the mobile filters, the Movimenti reading, «Intestatario» (`lib/utils/movementsOwnerFilter.ts`, `memberNames`) — in `doc/guide/cashflow-tracciamento.md`.
+- Il resto — the mobile composition (§ Composizione mobile; the five tabs' shared contract — `forceMount`, prefixed ids, a memory per tab, `active` — in `doc/guide/cashflow.md` § The tabs load their code on demand), the verdict's two sentences, `previousPeriod`, the two windows anchored to today, the feed, the mobile filters, the Movimenti reading, «Intestatario» (`lib/utils/movementsOwnerFilter.ts`, `memberNames`) — in `doc/guide/cashflow-tracciamento.md`.
 
 ### Analisi — a verdict over tiles → `doc/guide/cashflow-analisi.md`
 - FOUR axis modes (`Da inizio anno | Anno corrente | Anno | Storico`); `ytd` and `current` are not the same window.
@@ -435,9 +436,14 @@ file used to carry.
 - Every number has one source (`analisiSummary.ts`, `comparisonDeltas.ts`); every sentence from `analisiNarrative.ts`/`cashflowNarrative.ts`, never a component.
 - Il resto — the mobile composition (§ Composizione mobile), «Fuori scala», the Periodo pacing, `EntityDossier`, the Sankey rules, the optional Flusso by 50/30/20 role (`spendingRoles.ts`), the Flusso's drawing below 640px (a share bar and rows, a legibility threshold of the chart), Playwright — in `doc/guide/cashflow-analisi.md`.
 
+### Accantonamenti → `doc/guide/accantonamenti.md`
+- A future expense counted today (D-CF43, fork): on a covered row `amount` is what COUNTS in the month, `cashAmount` the money that MOVED. Spending readers use `amount`; whoever compares flows with wealth or an account goes through `cashAmountOf` / `toCashRows` (`lib/utils/provisions.ts`); lists print `displayAmountOf`.
+- What is left is computed from the rows, never stored; «Rendi risparmio» and «Sposta» change the month it was set aside in.
+- Il resto — the refusals, the budget note, the blind spots — in `doc/guide/accantonamenti.md`.
+
 ### Budget (no tab since CF10) → `doc/guide/cashflow-budget.md`
 - The Budget tab is gone (2026-12-16, D-CF1): `?tab=budget` is an alias of Tracciamento; the ceiling and the budgets are read there and edited in «Tetto e budget» (`TettoEBudgetDialog`) from the mosaic's pencil.
-- Opt-in (`reconcileBudgetItems` never auto-creates); the ceiling is a cap on ALL the month's spending, not the sum of the category budgets; ONE month-end estimate, `projectMonthEnd` (fixed rows once, variable at their pace, the calendar as it is).
+- Opt-in (`reconcileBudgetItems` never auto-creates); the ceiling is a cap on ALL the month's spending, not the sum of the category budgets; NO pace and no month-end estimate of spending anywhere (D-CF41, 2026-12-22): booked, in the calendar, left, per day; an alert fires only on a threshold crossed.
 - A threshold is a fact of what is BOOKED (`BudgetAlert.spent` = up to today); the crossing day is a fact of the EXPENSE DATES. The ceiling IS historicised by the snapshot cron (`budgetHistory/{uid}/months/{YYYY-MM}`, `allow write: if false`; no client reads it since CF10).
 - Il resto — config, cron, «Fuori dal budget», the emails — in `doc/guide/cashflow-budget.md`.
 

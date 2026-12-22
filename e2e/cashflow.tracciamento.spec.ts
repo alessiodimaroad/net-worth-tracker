@@ -131,8 +131,8 @@ test('the expense form refuses in Italian, in the reading line, and points at th
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('Nuova voce · Passo 1 di 2')).toBeVisible();
-  await dialog.getByRole('radio', { name: /^Spesa variabile/ }).click();
-  await expect(dialog.getByText('Nuova voce · Passo 2 di 2 · Spesa variabile')).toBeVisible();
+  await dialog.getByRole('radio', { name: /^Spesa/ }).click();
+  await expect(dialog.getByText('Nuova voce · Passo 2 di 2 · Spesa')).toBeVisible();
 
   const status = dialog.getByRole('status');
   await expect(status).toContainText('La voce entra nelle spese del mese');
@@ -216,7 +216,7 @@ test('a saved expense lands in place: the counter and the table follow the write
   try {
     await page.getByRole('button', { name: 'Nuova Spesa' }).click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByRole('radio', { name: /^Spesa variabile/ }).click();
+    await dialog.getByRole('radio', { name: /^Spesa/ }).click();
     await dialog.locator('#amount').fill(AMOUNT);
     await dialog.locator('#categoryId').click();
     await dialog.getByRole('button', { name: 'Alimentari', exact: true }).click();
@@ -342,7 +342,7 @@ test('«Entrate, spese e risparmio» (CF7): twelve columns, two views remembered
   await expect(page.getByRole('region', { name: 'Risparmio nel tempo' })).toHaveCount(0);
   await expect(tile.getByRole('button', { name: /^Apri / })).toHaveCount(12);
   await expect(tile).toContainText(/Ultimi 12 mesi · /);
-  // «Spese a fine mese» and «per ogni euro speso ne entrano…» left the tile (the estimate lives in the verdict and the strip).
+  // «Spese a fine mese» and «per ogni euro speso ne entrano…» left the tile, and the estimate the whole app (D-CF41).
   await expect(tile).not.toContainText('Spese a fine mese');
   await expect(tile).not.toContainText('per ogni euro speso');
 
@@ -391,7 +391,7 @@ test('a row dated next year shows when the period moves there: the second window
     expect(total).toBeGreaterThan(0);
     await page.getByRole('button', { name: 'Nuova Spesa' }).click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByRole('radio', { name: /^Spesa variabile/ }).click();
+    await dialog.getByRole('radio', { name: /^Spesa/ }).click();
     await dialog.locator('#amount').fill(AMOUNT);
     await dialog.locator('#date').fill(`${nextYear}-03-15`);
     await dialog.locator('#categoryId').click();

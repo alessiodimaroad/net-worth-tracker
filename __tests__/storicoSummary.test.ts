@@ -350,12 +350,12 @@ describe('summarizeLaborMetrics', () => {
   const expenses = [
     expense('a', 'income', 'stipendio', 78400, new Date(2025, 5, 5, 12)),
     expense('b', 'income', 'dividendi', 1000, new Date(2025, 5, 5, 12)),
-    expense('c', 'fixed', 'casa', -41500, new Date(2025, 5, 5, 12)),
+    expense('c', 'variable', 'casa', -41500, new Date(2025, 5, 5, 12)),
     expense('d', 'transfer', 'giroconto', 10000, new Date(2025, 5, 5, 12)),
     expense('e', 'income', 'stipendio', 50000, new Date(2023, 5, 5, 12)), // before the floor
     // The rows the OLD recap counted and the Driver never did: a materialised instalment after the
     // last snapshot, and a row in the baseline's own month (the window opens the month AFTER it).
-    expense('f', 'fixed', 'rata', -800, new Date(2026, 10, 5, 12)),
+    expense('f', 'variable', 'rata', -800, new Date(2026, 10, 5, 12)),
     expense('g', 'income', 'stipendio', 5000, new Date(2024, 11, 5, 12)),
     // Local midnight on the last day of the last counted month — the way the dialog stamps a row.
     expense('h', 'variable', 'spesa', -100, new Date(2026, 5, 30)),

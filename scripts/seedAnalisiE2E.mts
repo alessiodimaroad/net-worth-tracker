@@ -71,6 +71,7 @@ interface CategoryFixture {
   subCategories: Array<{ id: string; name: string; spendingRole?: 'need' | 'want' | 'saving' }>;
 }
 
+/** Casa keeps the `fixed` of before D-CF42 ON PURPOSE: the fixture is an account older than the single «Spesa». */
 const CATEGORIES: CategoryFixture[] = [
   {
     id: 'e2e-cat-casa',

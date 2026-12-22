@@ -166,7 +166,7 @@
                       --drawdown · --scenario-bear/-base/-bull · --manual-row ·
                       --sign-chart-gain/-loss · --series-dot
      Plus two groups undeclared on purpose, so a `var(…, fallback)` falls through: --category-icon(-bg)
-     (lib/utils/categoryIconStyle.ts) and the Flows' --type-flow-income/-budget/-savings/-fixed/
+     (lib/utils/categoryIconStyle.ts) and the Flows' --type-flow-income/-budget/-savings/
      -variable/-debt (the Sankey's «Per tipo» view keeps its type slots in every theme that does not
      name them). A theme block that writes one of these as a literal must take it back in its dark
      block. */
@@ -1143,8 +1143,7 @@ html[data-vt="page"]::view-transition-image-pair(page-verdict) {
   --type-flow-income: var(--flow-in);
   --type-flow-budget: var(--muted-foreground);
   --type-flow-savings: var(--role-saving);
-  --type-flow-fixed: var(--flow-out);
-  --type-flow-variable: var(--role-want);
+  --type-flow-variable: var(--flow-out);
   --type-flow-debt: oklch(0.6600 0.1000 75.0000);
   --role-unclassified: var(--chart-5);
   --role-deficit: var(--destructive);
@@ -1277,10 +1276,9 @@ html[data-vt="page"]::view-transition-image-pair(page-verdict) {
   --type-flow-income: oklch(0.8300 0.1400 138.0000);
   --type-flow-budget: oklch(0.7950 0.0351 256.7878);
   --type-flow-savings: var(--role-saving);
-  --type-flow-fixed: var(--role-need);
+  --type-flow-variable: var(--role-need);
   --role-income: var(--type-flow-income);
   --role-budget: var(--type-flow-budget);
-  --type-flow-variable: var(--role-want);
   --type-flow-debt: oklch(0.8650 0.1000 75.0000);
   --role-unclassified: oklch(0.7350 0.0300 235.0000);
   --role-deficit: var(--destructive);
@@ -1410,8 +1408,7 @@ html[data-vt="page"]::view-transition-image-pair(page-verdict) {
   --type-flow-income: var(--flow-in);
   --type-flow-budget: var(--muted-foreground);
   --type-flow-savings: var(--role-saving);
-  --type-flow-fixed: var(--role-need);
-  --type-flow-variable: var(--role-want);
+  --type-flow-variable: var(--role-need);
   --type-flow-debt: oklch(0.3800 0 0);
   --role-income: var(--flow-in);
   --role-budget: var(--muted-foreground);
@@ -1523,8 +1520,7 @@ html[data-vt="page"]::view-transition-image-pair(page-verdict) {
   --type-flow-income: var(--flow-in);
   --type-flow-budget: var(--muted-foreground);
   --type-flow-savings: var(--role-saving);
-  --type-flow-fixed: var(--role-need);
-  --type-flow-variable: var(--role-want);
+  --type-flow-variable: var(--role-need);
   --type-flow-debt: oklch(0.8500 0 0);
   --role-income: var(--flow-in);
   --role-budget: var(--muted-foreground);

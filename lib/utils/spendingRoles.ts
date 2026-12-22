@@ -54,14 +54,14 @@ export const SPENDING_BUCKET_LABELS: Record<SpendingBucket, string> = {
 };
 
 /** The spending side of `ExpenseType`: what a role, a type column or a type share can be about. */
-export type SpendingExpenseType = Extract<ExpenseType, 'fixed' | 'variable' | 'debt'>;
+export type SpendingExpenseType = Extract<ExpenseType, 'variable' | 'debt'>;
 
 /**
  * The ONE declaration of which expense types are spending, in reading order. The type Sankey's
  * columns (cashflowSankey.ts), Analisi's type shares (analisiSummary.ts) and the roles here all
  * read it; three copies of this list are how a fourth type would land in one view and not the others.
  */
-export const SPENDING_EXPENSE_TYPES: readonly SpendingExpenseType[] = ['fixed', 'variable', 'debt'];
+export const SPENDING_EXPENSE_TYPES: readonly SpendingExpenseType[] = ['variable', 'debt'];
 
 /** Whether rows of this type are spending — the only types a role means anything for. */
 export function isSpendingType(type: ExpenseType): type is SpendingExpenseType {
@@ -270,8 +270,8 @@ export function summarizeEmailSpendingRoles(summary: SpendingRolesSummary, total
 
 /**
  * ONE bucket's categories under the names a list prints: «Casa» stays «Casa», and two categories
- * that share a name inside the bucket take their type («Casa (Spese Fisse)» / «Casa (Spese
- * Variabili)») — the role they share would tell nothing apart. The roles Sankey resolves its own
+ * that share a name inside the bucket take their type («Casa (Spese)» / «Casa
+ * (Debiti)») — the role they share would tell nothing apart. The roles Sankey resolves its own
  * labels over the whole chart (`resolveRoleCategoryLabels`), where a name can also repeat across
  * roles; a list shows one role at a time, so the type is the only thing that can differ.
  */

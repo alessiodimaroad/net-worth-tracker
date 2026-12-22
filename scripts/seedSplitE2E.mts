@@ -83,8 +83,8 @@ const GHOST_MEMBER_ID = 'split-m-fantasma';
 
 const CATEGORIES = [
   { id: 'split-cat-stipendio', name: 'Stipendio Ghiandaia', type: 'income' },
-  { id: 'split-cat-affitto', name: 'Affitto Lemure', type: 'fixed' },
-  { id: 'split-cat-bollette', name: 'Bollette Okapi', type: 'fixed' },
+  { id: 'split-cat-affitto', name: 'Affitto Lemure', type: 'variable' },
+  { id: 'split-cat-bollette', name: 'Bollette Okapi', type: 'variable' },
   { id: 'split-cat-auto', name: 'Auto Narvalo', type: 'variable' },
   { id: 'split-cat-svago', name: 'Svago Axolotl', type: 'variable' },
   { id: 'split-cat-spesa', name: 'Spesa Bradipo', type: 'variable' },

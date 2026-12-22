@@ -31,7 +31,7 @@ interface TileBaseProps {
   aside?: ReactNode;
   /**
    * A control that belongs to the eyebrow itself, drawn right after it on the left (the mosaic's pill
-   * «Tutte · Variabili», D-CF19). In a closed row it opens the panel's first row, like a control aside.
+   * «Tutte · Senza fisse»). In a closed row it opens the panel's first row, like a control aside.
    */
   beside?: ReactNode;
   /**

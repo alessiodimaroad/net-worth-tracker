@@ -31,7 +31,7 @@ function expense(overrides: Partial<Expense> & { amount: number; date: Date }): 
 
 describe('summarizeCeiling', () => {
   const august: Expense[] = [
-    expense({ amount: -1150, categoryId: 'c-home', type: 'fixed', date: new Date(2026, 7, 1, 12) }),
+    expense({ amount: -1150, categoryId: 'c-home', type: 'variable', date: new Date(2026, 7, 1, 12) }),
     expense({ amount: -1760, date: new Date(2026, 7, 10, 12) }),
     expense({ amount: 4200, categoryId: 'c-pay', date: new Date(2026, 7, 3, 12) }),
   ];
@@ -53,7 +53,7 @@ describe('summarizeCeiling', () => {
     expect(s.exceeded).toBe(false);
   });
 
-  it('projects with the app rule: pace on what is booked to date, scheduled rows added as they are', () => {
+  it('keeps a scheduled row in the total of the month, and out of what is spent to date', () => {
     const withInstalment = [...august, expense({ amount: -150, date: new Date(2026, 7, 27) })];
     const s = summarizeCeiling(4000, withInstalment, NOW)!;
     expect(s.spent).toBe(3060); // the instalment is booked in the month
@@ -61,15 +61,6 @@ describe('summarizeCeiling', () => {
     expect(s.scheduled).toBe(150);
     expect(s.spentToDatePct).toBeCloseTo(72.75);
     expect(s.usedPct).toBeCloseTo((3060 / 4000) * 100);
-    // The rent (1150) lands once: 1150 + 1760/22 × 31 + 150 = 1150 + 2480 + 150 = 3780 (the old pace scaled it too: 4250,45).
-    expect(s.projection).toBeCloseTo(1150 + (1760 / 22) * 31 + 150);
-  });
-
-  it('has no projection in the first days of the month', () => {
-    const day2 = new Date(2026, 7, 2, 12);
-    const s = summarizeCeiling(4000, august.slice(0, 1), day2)!;
-    expect(s.calendar.canForecast).toBe(false);
-    expect(s.projection).toBeNull();
   });
 
   it('flags an exceeded ceiling with nothing left and no daily allowance', () => {
@@ -79,29 +70,19 @@ describe('summarizeCeiling', () => {
     expect(s.dailyAllowance).toBe(0);
   });
 
-  it('names the day the ceiling was crossed, and the overrun, the real pace and the pace the ceiling holds', () => {
+  it('names the day the ceiling was crossed, and the overrun', () => {
     const over = [...august, expense({ amount: -1000, date: new Date(2026, 7, 13, 12) }), expense({ amount: -300, date: new Date(2026, 7, 20, 12) })];
     const s = summarizeCeiling(3000, over, NOW)!;
     expect(s.exceeded).toBe(true);
     expect(s.crossedOn).toBe(13); // 1150 + 1760 (10th) = 2910, + 1000 on the 13th > 3000
     expect(s.overBy).toBe(1210);
-    // The pace of the variable rows only: (4210 − 1150 of rent) / 22 = 139,09 a day.
-    expect(s.dailyPace).toBeCloseTo(3060 / 22);
-    expect(s.sustainablePace).toBeCloseTo(3000 / 31);
-    expect(s.projectedCrossingDay).toBeNull(); // already over: a fact, not a projection
   });
 
-  it('projects the day the pace will cross a ceiling still holding', () => {
-    // 2910 by the 22nd, of which 1150 of rent that lands once; the variable 1760 paces 80 a day:
-    // 3500 is crossed when 2910 + 80k > 3500, k = 8 (590 / 80 = 7,4) → the 30th.
+  it('says nothing is crossed under a ceiling still holding, however fast the month is going', () => {
     const s = summarizeCeiling(3500, august, NOW)!;
     expect(s.exceeded).toBe(false);
     expect(s.crossedOn).toBeNull();
     expect(s.overBy).toBe(0);
-    expect(s.projectedCrossingDay).toBe(30);
-    // 2910 + 80 × 9 = 3630 > 3600: only on the 31st; the month ends at 3630, so 3700 holds.
-    expect(summarizeCeiling(3600, august, NOW)!.projectedCrossingDay).toBe(31);
-    expect(summarizeCeiling(3700, august, NOW)!.projectedCrossingDay).toBeNull();
   });
 
   it('a scheduled row can put the crossing in the future', () => {

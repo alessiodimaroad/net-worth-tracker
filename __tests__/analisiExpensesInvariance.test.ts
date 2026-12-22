@@ -66,7 +66,7 @@ const dayOf = (e: Expense) => {
 const TAXONOMY = [
   { id: 'spesa', name: 'Spesa', type: 'variable', spendingRole: 'need', subCategories: [] },
   { id: 'svago', name: 'Svago', type: 'variable', spendingRole: 'want', subCategories: [] },
-  { id: 'casa', name: 'Casa', type: 'fixed', spendingRole: 'need', subCategories: [] },
+  { id: 'casa', name: 'Casa', type: 'variable', spendingRole: 'need', subCategories: [] },
   { id: 'mutuo', name: 'Mutuo', type: 'debt', spendingRole: 'need', subCategories: [] },
 ] as unknown as ExpenseCategory[];
 
@@ -75,7 +75,7 @@ const SCOPES: EntityScope[] = [
   { category: { expenseType: 'variable', key: 'spesa' }, subCategory: { key: 'super' } },
   { category: { expenseType: 'income', key: 'stipendio' } },
   { category: { expenseType: 'debt', key: 'mutuo' } },
-  { category: { expenseType: 'fixed', key: 'casa' } },
+  { category: { expenseType: 'variable', key: 'casa' } },
 ];
 
 /** ConfrontoAnnualeSection's «Mensile» bars, as the component sums them (the running month cut at today's day). */

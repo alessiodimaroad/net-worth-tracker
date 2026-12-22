@@ -1,19 +1,14 @@
 /**
- * Every number Cashflow › Budget prints, born here and nowhere else: the ceiling's standing
- * against the calendar, the income targets beside it, the annual budgets on their own axis
- * (year-to-date — a different horizon, named as such), the per-category rows, the trailing
- * months of total spending and the split of the alerts between «soglie superate» and
- * «sforamenti previsti». Pure and SDK-free; the projection rule is budgetUtils' (which is
- * the app's, spendingProjection.ts), so this module never extrapolates on its own.
+ * The monthly ceiling's standing against the calendar, for whoever reads one (Centri di Costo):
+ * what is booked, what is already in the calendar, what is left. Pure and SDK-free; it never
+ * extrapolates a pace (D-CF41, 2026-12-22).
  */
 
 import type { Expense } from '@/types/expenses';
 
 import {
-  buildSpendingForecast,
   collectMonthSpending,
   findCrossingDay,
-  projectCrossingDay,
   resolveBudgetCalendar,
   splitMonthlyTotalExpenses,
   type BudgetCalendar,
@@ -43,8 +38,6 @@ export interface CeilingSummary {
   /** dayOfMonth / daysInMonth, 0-100 — where the calendar stands today. */
   calendarPct: number;
   calendar: BudgetCalendar;
-  /** Month-end total at the current pace; null in the first days of the month. */
-  projection: number | null;
   /** max(0, ceiling − spent). */
   remaining: number;
   /** The remaining spread over the days left; null once the month has no day left. */
@@ -54,12 +47,6 @@ export interface CeilingSummary {
   overBy: number;
   /** Day of the month the running total went past the ceiling (scheduled rows included — a day after today reads «supererai»); null while under. */
   crossedOn: number | null;
-  /** Day the pace crosses a ceiling still holding, before the month ends; null when it holds, is already over, or there is no pace yet. */
-  projectedCrossingDay: number | null;
-  /** What is actually spent per day so far (spentToDate / dayOfMonth). */
-  dailyPace: number;
-  /** What the ceiling allows per day over the whole month (ceiling / daysInMonth). */
-  sustainablePace: number;
 }
 
 /**
@@ -71,31 +58,26 @@ export function summarizeCeiling(ceiling: number | undefined, expenses: Expense[
   if (!ceiling || ceiling <= 0) return null;
   const calendar = resolveBudgetCalendar(now);
   const split = splitMonthlyTotalExpenses(expenses, getItalyYear(now), getItalyMonth(now), now);
-  const forecast = buildSpendingForecast(split, ceiling, now);
-  const remaining = Math.max(0, ceiling - forecast.spentSoFar);
+  const spent = split.spentToDate + split.scheduled;
+  const remaining = Math.max(0, ceiling - spent);
   const year = getItalyYear(now);
   const month = getItalyMonth(now);
   const rows = collectMonthSpending(expenses, year, month);
-  const exceeded = forecast.spentSoFar > ceiling;
-  const scheduledRows = rows.filter((row) => row.day > calendar.dayOfMonth);
+  const exceeded = spent > ceiling;
   return {
     ceiling,
-    spent: forecast.spentSoFar,
+    spent,
     spentToDate: split.spentToDate,
     scheduled: split.scheduled,
-    usedPct: (forecast.spentSoFar / ceiling) * 100,
+    usedPct: (spent / ceiling) * 100,
     spentToDatePct: (split.spentToDate / ceiling) * 100,
     calendarPct: (calendar.dayOfMonth / calendar.daysInMonth) * 100,
     calendar,
-    projection: calendar.canForecast ? forecast.projectedTotal : null,
     remaining,
-    dailyAllowance: calendar.daysLeft > 0 ? forecast.dailyAllowance : null,
+    dailyAllowance: calendar.daysLeft > 0 ? remaining / calendar.daysLeft : null,
     exceeded,
-    overBy: Math.max(0, forecast.spentSoFar - ceiling),
+    overBy: Math.max(0, spent - ceiling),
     crossedOn: exceeded ? findCrossingDay(rows, ceiling) : null,
-    projectedCrossingDay: exceeded ? null : projectCrossingDay(split.spentToDate, scheduledRows, ceiling, calendar, split.fixedToDate),
-    dailyPace: calendar.dayOfMonth > 0 ? (split.spentToDate - (split.fixedToDate ?? 0)) / calendar.dayOfMonth : 0,
-    sustainablePace: ceiling / calendar.daysInMonth,
   };
 }
 

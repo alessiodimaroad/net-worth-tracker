@@ -115,12 +115,12 @@ function outgoingFrom(view: SankeyData, sourceId: string): Array<[string, number
   return view.links.filter((link) => link.source === sourceId).map((link) => [link.target, link.value]);
 }
 
-const FIXED = EXPENSE_TYPE_LABELS.fixed;
+const DEBT = EXPENSE_TYPE_LABELS.debt;
 const VARIABLE = EXPENSE_TYPE_LABELS.variable;
 
 /** Two categories that share a name but are different documents under different types. */
 const twoCasa = [
-  makeExpense({ type: 'fixed', amount: -300, categoryId: 'cat-casa-fixed', categoryName: 'Casa' }),
+  makeExpense({ type: 'debt', amount: -300, categoryId: 'cat-casa-fixed', categoryName: 'Casa' }),
   makeExpense({ type: 'variable', amount: -100, categoryId: 'cat-casa-var', categoryName: 'Casa' }),
   makeExpense({ type: 'income', amount: 2000, categoryId: 'cat-stipendio', categoryName: 'Stipendio' }),
 ];
@@ -137,7 +137,7 @@ describe('buildBudgetFlowData — same category name under two types', () => {
   it('should keep each type branch on its own amount instead of merging them', () => {
     // Act
     const view = buildBudgetFlowData(twoCasa);
-    const [[fixedTarget, fixedValue]] = outgoingFrom(view, idOf(view, FIXED));
+    const [[fixedTarget, fixedValue]] = outgoingFrom(view, idOf(view, DEBT));
     const [[variableTarget, variableValue]] = outgoingFrom(view, idOf(view, VARIABLE));
 
     // Assert — the two branches must land on different nodes, or d3-sankey pours
@@ -153,14 +153,14 @@ describe('buildBudgetFlowData — same category name under two types', () => {
     const labels = view.nodes.map((node) => node.label);
 
     // Assert
-    expect(labels).toContain('Casa (Spese Fisse)');
-    expect(labels).toContain('Casa (Spese Variabili)');
+    expect(labels).toContain('Casa (Debiti)');
+    expect(labels).toContain('Casa (Spese)');
   });
 
   it('should leave a name that does not collide unqualified', () => {
     // Arrange
     const expenses = [
-      makeExpense({ type: 'fixed', amount: -300, categoryId: 'cat-casa', categoryName: 'Casa' }),
+      makeExpense({ type: 'debt', amount: -300, categoryId: 'cat-casa', categoryName: 'Casa' }),
       makeExpense({ type: 'variable', amount: -100, categoryId: 'cat-cibo', categoryName: 'Cibo' }),
       makeExpense({ type: 'income', amount: 2000, categoryId: 'cat-stip', categoryName: 'Stipendio' }),
     ];
@@ -181,7 +181,7 @@ describe('buildBudgetFlowData — an income category sharing a name with an expe
     // Arrange — "Affitto" is both rent received and rent paid
     const expenses = [
       makeExpense({ type: 'income', amount: 800, categoryId: 'cat-affitto-in', categoryName: 'Affitto' }),
-      makeExpense({ type: 'fixed', amount: -500, categoryId: 'cat-affitto-out', categoryName: 'Affitto' }),
+      makeExpense({ type: 'debt', amount: -500, categoryId: 'cat-affitto-out', categoryName: 'Affitto' }),
     ];
 
     // Act
@@ -196,7 +196,7 @@ describe('buildBudgetFlowData — an income category sharing a name with an expe
     // Arrange — both fall back to the name as their key, so only the node kind separates them
     const expenses = [
       makeExpense({ type: 'income', amount: 800, categoryId: '', categoryName: 'Affitto' }),
-      makeExpense({ type: 'fixed', amount: -500, categoryId: '', categoryName: 'Affitto' }),
+      makeExpense({ type: 'debt', amount: -500, categoryId: '', categoryName: 'Affitto' }),
     ];
 
     // Act
@@ -225,7 +225,7 @@ describe('buildBudgetFlowData — budget arithmetic', () => {
     // Arrange
     const expenses = [
       makeExpense({ type: 'income', amount: 100, categoryId: 'cat-stip', categoryName: 'Stipendio' }),
-      makeExpense({ type: 'fixed', amount: -400, categoryId: 'cat-casa', categoryName: 'Casa' }),
+      makeExpense({ type: 'debt', amount: -400, categoryId: 'cat-casa', categoryName: 'Casa' }),
     ];
 
     // Act
@@ -255,7 +255,7 @@ describe('buildBudgetFlowData — budget arithmetic', () => {
 describe('buildBudgetFlowDataWithSubcategories — same category name under two types', () => {
   const withSubcategories = [
     makeExpense({
-      type: 'fixed',
+      type: 'debt',
       amount: -200,
       categoryId: 'cat-casa-fixed',
       categoryName: 'Casa',
@@ -263,7 +263,7 @@ describe('buildBudgetFlowDataWithSubcategories — same category name under two 
       subCategoryName: 'Elettricità',
     }),
     makeExpense({
-      type: 'fixed',
+      type: 'debt',
       amount: -100,
       categoryId: 'cat-casa-fixed',
       categoryName: 'Casa',
@@ -293,7 +293,7 @@ describe('buildBudgetFlowDataWithSubcategories — same category name under two 
   it('should not let one category swallow the other subcategory list', () => {
     // Act
     const view = buildBudgetFlowDataWithSubcategories(withSubcategories);
-    const [[fixedCasa]] = outgoingFrom(view, idOf(view, FIXED));
+    const [[fixedCasa]] = outgoingFrom(view, idOf(view, DEBT));
     const [[variableCasa]] = outgoingFrom(view, idOf(view, VARIABLE));
 
     // Assert — today the flat name-keyed map means the variable Casa overwrites the
@@ -317,7 +317,7 @@ describe('buildBudgetFlowDataWithSubcategories — same category name under two 
     // Arrange — a subcategory layer that just repeats the category is not a breakdown, but
     // dropping the category hid 200 € of the flow (until 2026-09-14)
     const expenses = [
-      makeExpense({ type: 'fixed', amount: -200, categoryId: 'cat-bare', categoryName: 'Assicurazione' }),
+      makeExpense({ type: 'debt', amount: -200, categoryId: 'cat-bare', categoryName: 'Assicurazione' }),
       makeExpense({ type: 'income', amount: 2000, categoryId: 'cat-stip', categoryName: 'Stipendio' }),
     ];
 
@@ -387,14 +387,14 @@ describe('buildBudgetFlowDataWithSubcategories — same category name under two 
     // Arrange
     const expenses = [
       makeExpense({
-        type: 'fixed',
+        type: 'debt',
         amount: -200,
         categoryId: 'cat-casa',
         categoryName: 'Casa',
         subCategoryId: 'sub-luce',
         subCategoryName: 'Elettricità',
       }),
-      makeExpense({ type: 'fixed', amount: -50, categoryId: 'cat-casa', categoryName: 'Casa' }),
+      makeExpense({ type: 'debt', amount: -50, categoryId: 'cat-casa', categoryName: 'Casa' }),
       makeExpense({ type: 'income', amount: 2000, categoryId: 'cat-stip', categoryName: 'Stipendio' }),
     ];
 
@@ -413,7 +413,7 @@ describe('the descriptor index', () => {
     const view = buildBudgetFlowDataWithSubcategories(
       [
         makeExpense({
-          type: 'fixed',
+          type: 'debt',
           amount: -200,
           categoryId: 'cat-casa',
           categoryName: 'Casa',
@@ -438,12 +438,12 @@ describe('the descriptor index', () => {
     // Assert
     expect(view.index.get(idOf(view, 'Budget'))).toEqual({ kind: 'budget' });
     expect(view.index.get(idOf(view, 'Risparmi'))).toEqual({ kind: 'savings' });
-    expect(view.index.get(idOf(view, FIXED))).toEqual({ kind: 'expenseType', expenseType: 'fixed' });
-    expect(view.index.get(idOf(view, 'Casa (Spese Fisse)'))).toEqual({
+    expect(view.index.get(idOf(view, DEBT))).toEqual({ kind: 'expenseType', expenseType: 'debt' });
+    expect(view.index.get(idOf(view, 'Casa (Debiti)'))).toEqual({
       kind: 'category',
-      expenseType: 'fixed',
+      expenseType: 'debt',
       categoryKey: 'cat-casa-fixed',
-      categoryLabel: 'Casa (Spese Fisse)',
+      categoryLabel: 'Casa (Debiti)',
     });
   });
 
@@ -451,7 +451,7 @@ describe('the descriptor index', () => {
     // Arrange
     const expenses = [
       makeExpense({
-        type: 'fixed',
+        type: 'debt',
         amount: -200,
         categoryId: 'cat-casa',
         categoryName: 'Casa',
@@ -459,7 +459,7 @@ describe('the descriptor index', () => {
         subCategoryName: 'Elettricità',
       }),
       makeExpense({
-        type: 'fixed',
+        type: 'debt',
         amount: -60,
         categoryId: 'cat-casa',
         categoryName: 'Casa',
@@ -475,7 +475,7 @@ describe('the descriptor index', () => {
     // Assert — enough on its own to build the exact transaction filter
     expect(view.index.get(idOf(view, 'Elettricità'))).toEqual({
       kind: 'subCategory',
-      expenseType: 'fixed',
+      expenseType: 'debt',
       categoryKey: 'cat-casa',
       categoryLabel: 'Casa',
       subCategoryKey: 'sub-luce',
@@ -488,12 +488,12 @@ describe('buildTypeDrillDownData', () => {
   it('should keep two same-named categories of the drilled type apart', () => {
     // Arrange — nothing enforces uniqueness even inside one type
     const expenses = [
-      makeExpense({ type: 'fixed', amount: -300, categoryId: 'cat-casa-a', categoryName: 'Casa' }),
-      makeExpense({ type: 'fixed', amount: -100, categoryId: 'cat-casa-b', categoryName: 'Casa' }),
+      makeExpense({ type: 'debt', amount: -300, categoryId: 'cat-casa-a', categoryName: 'Casa' }),
+      makeExpense({ type: 'debt', amount: -100, categoryId: 'cat-casa-b', categoryName: 'Casa' }),
     ];
 
     // Act
-    const view = buildTypeDrillDownData(expenses, 'fixed', TYPE_COLORS.fixed);
+    const view = buildTypeDrillDownData(expenses, 'debt', TYPE_COLORS.debt);
 
     // Assert
     assertLinksResolve(view);
@@ -503,12 +503,12 @@ describe('buildTypeDrillDownData', () => {
   it('should ignore rows of every other type', () => {
     // Arrange
     const expenses = [
-      makeExpense({ type: 'fixed', amount: -300, categoryId: 'cat-casa-fixed', categoryName: 'Casa' }),
+      makeExpense({ type: 'debt', amount: -300, categoryId: 'cat-casa-fixed', categoryName: 'Casa' }),
       makeExpense({ type: 'variable', amount: -100, categoryId: 'cat-casa-var', categoryName: 'Casa' }),
     ];
 
     // Act
-    const view = buildTypeDrillDownData(expenses, 'fixed', TYPE_COLORS.fixed);
+    const view = buildTypeDrillDownData(expenses, 'debt', TYPE_COLORS.debt);
 
     // Assert
     expect(view.links).toHaveLength(1);
@@ -528,11 +528,11 @@ describe('buildTypeDrillDownData', () => {
   it('should not mistake a category named like a type for the type node', () => {
     // Arrange — the old label reverse-lookup matched "Trasferimento" as a type
     const expenses = [
-      makeExpense({ type: 'fixed', amount: -80, categoryId: 'cat-giro', categoryName: 'Trasferimento' }),
+      makeExpense({ type: 'debt', amount: -80, categoryId: 'cat-giro', categoryName: 'Trasferimento' }),
     ];
 
     // Act
-    const view = buildTypeDrillDownData(expenses, 'fixed', TYPE_COLORS.fixed);
+    const view = buildTypeDrillDownData(expenses, 'debt', TYPE_COLORS.debt);
 
     // Assert
     assertLinksResolve(view);
@@ -542,12 +542,12 @@ describe('buildTypeDrillDownData', () => {
 
 describe('selectExpensesForDrillDown', () => {
   const rows = [
-    makeExpense({ id: 'fixed-1', type: 'fixed', amount: -300, categoryId: 'cat-casa-fixed', categoryName: 'Casa' }),
+    makeExpense({ id: 'fixed-1', type: 'debt', amount: -300, categoryId: 'cat-casa-fixed', categoryName: 'Casa' }),
     makeExpense({ id: 'var-1', type: 'variable', amount: -100, categoryId: 'cat-casa-var', categoryName: 'Casa' }),
     makeExpense({ id: 'transfer-1', type: 'transfer', amount: 500, categoryId: 'cat-casa-fixed', categoryName: 'Casa' }),
     makeExpense({
       id: 'fixed-2',
-      type: 'fixed',
+      type: 'debt',
       amount: -50,
       categoryId: 'cat-casa-fixed',
       categoryName: 'Casa',
@@ -558,7 +558,7 @@ describe('selectExpensesForDrillDown', () => {
 
   it('should return only the rows of the drilled type', () => {
     // Act
-    const selected = selectExpensesForDrillDown(rows, { expenseType: 'fixed', key: 'cat-casa-fixed' });
+    const selected = selectExpensesForDrillDown(rows, { expenseType: 'debt', key: 'cat-casa-fixed' });
 
     // Assert
     expect(selected.map((e) => e.id)).toEqual(['fixed-1', 'fixed-2']);
@@ -566,7 +566,7 @@ describe('selectExpensesForDrillDown', () => {
 
   it('should exclude transfers even when they sit in the drilled category', () => {
     // Act
-    const selected = selectExpensesForDrillDown(rows, { expenseType: 'fixed', key: 'cat-casa-fixed' });
+    const selected = selectExpensesForDrillDown(rows, { expenseType: 'debt', key: 'cat-casa-fixed' });
 
     // Assert
     expect(selected.some((e) => e.type === 'transfer')).toBe(false);
@@ -576,7 +576,7 @@ describe('selectExpensesForDrillDown', () => {
     // Act
     const selected = selectExpensesForDrillDown(
       rows,
-      { expenseType: 'fixed', key: 'cat-casa-fixed' },
+      { expenseType: 'debt', key: 'cat-casa-fixed' },
       { key: 'sub-luce' }
     );
 
@@ -590,7 +590,7 @@ describe('selectExpensesForDrillDown', () => {
       ...rows,
       makeExpense({
         id: 'fixed-3',
-        type: 'fixed',
+        type: 'debt',
         amount: -10,
         categoryId: 'cat-casa-fixed',
         categoryName: 'Casa',
@@ -601,7 +601,7 @@ describe('selectExpensesForDrillDown', () => {
     // Act
     const selected = selectExpensesForDrillDown(
       withBlank,
-      { expenseType: 'fixed', key: 'cat-casa-fixed' },
+      { expenseType: 'debt', key: 'cat-casa-fixed' },
       { key: NO_SUBCATEGORY_KEY }
     );
 
@@ -618,7 +618,7 @@ describe('buildBudgetFlowData — with grouping (the desktop thin view)', () => 
     ...[400, 300, 200, 100].map((amount, i) =>
       makeExpense({ type: 'variable', amount: -amount, categoryId: `v${i}`, categoryName: `Variabile ${i}` })
     ),
-    makeExpense({ type: 'fixed', amount: -900, categoryId: 'f1', categoryName: 'Casa' }),
+    makeExpense({ type: 'debt', amount: -900, categoryId: 'f1', categoryName: 'Casa' }),
   ];
 
   it('sums each type’s smaller categories into «Altre N», routed to that type, and keeps the budget balanced', () => {
@@ -630,8 +630,8 @@ describe('buildBudgetFlowData — with grouping (the desktop thin view)', () => 
     expect(view.index.get(others)).toEqual({ kind: 'others', parent: { kind: 'type', expenseType: 'variable' }, count: 2 });
     expect(outgoingFrom(view, idOf(view, VARIABLE)).map(([, value]) => value)).toEqual([400, 300, 300]);
     expect(view.index.get(idOf(view, 'Altre entrate'))).toEqual({ kind: 'others', parent: { kind: 'income' }, count: 2 });
-    // One category under Spese Fisse: nothing to group.
-    expect(outgoingFrom(view, idOf(view, FIXED))).toHaveLength(1);
+    // One category under Debiti: nothing to group.
+    expect(outgoingFrom(view, idOf(view, DEBT))).toHaveLength(1);
   });
 
   it('leaves the ungrouped view exactly as before', () => {
@@ -661,10 +661,10 @@ describe('buildSpendingRolesFlowData', () => {
   const PALETTE = { ...DEFAULT_SPENDING_ROLE_PALETTE, need: '#111111', want: '#222222', saving: '#333333', deficit: '#444444' };
 
   const CATEGORIES: SpendingRoleSource[] = [
-    { id: 'cat-casa', type: 'fixed', spendingRole: 'need', subCategories: [{ id: 'sub-affitto', name: 'Affitto' }, { id: 'sub-utenze', name: 'Utenze' }] },
+    { id: 'cat-casa', type: 'debt', spendingRole: 'need', subCategories: [{ id: 'sub-affitto', name: 'Affitto' }, { id: 'sub-utenze', name: 'Utenze' }] },
     {
       id: 'cat-abbonamenti',
-      type: 'fixed',
+      type: 'debt',
       spendingRole: 'want',
       subCategories: [{ id: 'sub-wifi', name: 'WiFi', spendingRole: 'need' }, { id: 'sub-streaming', name: 'Streaming' }],
     },
@@ -677,9 +677,9 @@ describe('buildSpendingRolesFlowData', () => {
 
   const stipendio = (amount: number) => makeExpense({ type: 'income', amount, categoryId: 'cat-stipendio', categoryName: 'Stipendio' });
   const casa = (amount: number, subCategoryId = 'sub-affitto', subCategoryName = 'Affitto') =>
-    makeExpense({ type: 'fixed', amount: -amount, categoryId: 'cat-casa', categoryName: 'Casa', subCategoryId, subCategoryName });
-  const wifi = makeExpense({ type: 'fixed', amount: -30, categoryId: 'cat-abbonamenti', categoryName: 'Abbonamenti', subCategoryId: 'sub-wifi', subCategoryName: 'WiFi' });
-  const streaming = makeExpense({ type: 'fixed', amount: -15, categoryId: 'cat-abbonamenti', categoryName: 'Abbonamenti', subCategoryId: 'sub-streaming', subCategoryName: 'Streaming' });
+    makeExpense({ type: 'debt', amount: -amount, categoryId: 'cat-casa', categoryName: 'Casa', subCategoryId, subCategoryName });
+  const wifi = makeExpense({ type: 'debt', amount: -30, categoryId: 'cat-abbonamenti', categoryName: 'Abbonamenti', subCategoryId: 'sub-wifi', subCategoryName: 'WiFi' });
+  const streaming = makeExpense({ type: 'debt', amount: -15, categoryId: 'cat-abbonamenti', categoryName: 'Abbonamenti', subCategoryId: 'sub-streaming', subCategoryName: 'Streaming' });
 
   /** Money into Budget equals money out of it — the balance summarizeSpendingRoles guarantees. */
   function assertBudgetBalanced(view: SankeyData): void {
@@ -759,10 +759,10 @@ describe('buildSpendingRolesFlowData', () => {
   describe('same-named categories (found on the owner’s tour, 2026-09-27: «Casa (Da classificare)» twice)', () => {
     const SAME_NAME: SpendingRoleSource[] = [
       ...CATEGORIES,
-      { id: 'cat-casa-fissa', type: 'fixed', subCategories: [] },
+      { id: 'cat-casa-fissa', type: 'debt', subCategories: [] },
       { id: 'cat-casa-variabile', type: 'variable', subCategories: [] },
     ];
-    const casaFissa = makeExpense({ type: 'fixed', amount: -700, categoryId: 'cat-casa-fissa', categoryName: 'Casa' });
+    const casaFissa = makeExpense({ type: 'debt', amount: -700, categoryId: 'cat-casa-fissa', categoryName: 'Casa' });
     const casaVariabile = makeExpense({ type: 'variable', amount: -90, categoryId: 'cat-casa-variabile', categoryName: 'Casa' });
 
     const assertLabelsDistinct = (view: SankeyData): void => {
@@ -775,20 +775,20 @@ describe('buildSpendingRolesFlowData', () => {
       assertLinksResolve(view);
       assertLabelsDistinct(view);
       expect(outgoingFrom(view, idOf(view, 'Da classificare'))).toEqual([
-        [idOf(view, `Casa (${EXPENSE_TYPE_LABELS.fixed})`), 700],
+        [idOf(view, `Casa (${EXPENSE_TYPE_LABELS.debt})`), 700],
         [idOf(view, `Casa (${EXPENSE_TYPE_LABELS.variable})`), 90],
       ]);
     });
 
     it('names the role AND the type when the name collides across both', () => {
-      // «Casa» three times: a need (fixed), and twice unclassified (fixed and variable).
+      // «Casa» three times: a need (debt), and twice unclassified (debt and spending).
       const view = buildSpendingRolesFlowData([stipendio(3000), casa(900), casaFissa, casaVariabile], SAME_NAME, PALETTE);
       assertLinksResolve(view);
       assertLabelsDistinct(view);
       expect(view.nodes.map((node) => node.label)).toEqual(
         expect.arrayContaining([
-          `Casa (Necessità · ${EXPENSE_TYPE_LABELS.fixed})`,
-          `Casa (Da classificare · ${EXPENSE_TYPE_LABELS.fixed})`,
+          `Casa (Necessità · ${EXPENSE_TYPE_LABELS.debt})`,
+          `Casa (Da classificare · ${EXPENSE_TYPE_LABELS.debt})`,
           `Casa (Da classificare · ${EXPENSE_TYPE_LABELS.variable})`,
         ])
       );
@@ -799,7 +799,7 @@ describe('buildSpendingRolesFlowData', () => {
     const view = buildSpendingRolesFlowData([stipendio(3000), casa(900)], CATEGORIES, PALETTE);
     const casaId = idOf(view, 'Casa');
     expect(view.nodes.find((node) => node.id === casaId)!.nodeColor).toBe('#111111');
-    expect(view.index.get(casaId)).toEqual({ kind: 'category', expenseType: 'fixed', categoryKey: 'cat-casa', categoryLabel: 'Casa' });
+    expect(view.index.get(casaId)).toEqual({ kind: 'category', expenseType: 'debt', categoryKey: 'cat-casa', categoryLabel: 'Casa' });
   });
 
   it('adds a subcategory layer under each role category', () => {
@@ -998,7 +998,7 @@ describe('buildSpendingRolesFlowData — income and Budget in the palette’s ow
     const rows = [
       makeExpense({ type: 'income', amount: 3000, categoryId: 'i1', categoryName: 'Stipendio' }),
       makeExpense({ type: 'income', amount: 200, categoryId: 'i2', categoryName: 'Cedole' }),
-      makeExpense({ type: 'fixed', amount: -900, categoryId: 'f1', categoryName: 'Casa' }),
+      makeExpense({ type: 'debt', amount: -900, categoryId: 'f1', categoryName: 'Casa' }),
     ];
     const palette = { ...DEFAULT_SPENDING_ROLE_PALETTE, income: '#aa0001', budget: '#aa0002' };
     const colours = Object.fromEntries(

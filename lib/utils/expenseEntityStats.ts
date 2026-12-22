@@ -362,14 +362,6 @@ export interface EntityRunRate {
    */
   observedMonths: number;
   /**
-   * Where the running year lands: the lived total plus, for the months still ahead, the larger
-   * of what the calendar already holds and the lived pace. The calendar is a FLOOR (a fixed
-   * charge writes its future rows, so the pace would only restate them), the pace the estimate
-   * for what is not written yet — never both, which double-counted every instalment. Only for
-   * the current year without a month or a cut; null otherwise.
-   */
-  currentYearProjection: number | null;
-  /**
    * periodTotal as a share (0-1) of the same-side period total: all income magnitude
    * for an income entity, all spending magnitude (type ≠ income/transfer) otherwise.
    * Null when that denominator is 0.
@@ -451,14 +443,6 @@ export function computeEntityRunRate(
   }
   const trailing12MonthlyAverage = observedMonths > 0 ? trailing12Total / observedMonths : 0;
 
-  // The calendar ahead is a floor under the pace, not an addition to it (see EntityRunRate).
-  let currentYearProjection: number | null = null;
-  if (period.year === now.year && period.month === null && throughMonth === null && periodMonthlyAverage !== null) {
-    const monthsAhead = 12 - now.month;
-    const scheduledAhead = periodTotal - livedTotal;
-    currentYearProjection = livedTotal + Math.max(scheduledAhead, periodMonthlyAverage * monthsAhead);
-  }
-
   // Same-side denominator: income entities are compared to all income, everything else
   // to all spending — sign never enters the classification, only `type` does.
   const isIncomeEntity = scope.category.expenseType === 'income';
@@ -479,7 +463,6 @@ export function computeEntityRunRate(
     trailing12Total,
     trailing12MonthlyAverage,
     observedMonths,
-    currentYearProjection,
     shareOfPeriodTotal,
   };
 }

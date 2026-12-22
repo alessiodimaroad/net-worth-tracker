@@ -3,14 +3,14 @@ import type { ExpenseType } from '@/types/expenses';
 /**
  * The ONE colour vocabulary of an expense type, read by the feed's dots, the table's badges and
  * the hero's legend (Rule of Three: until 2026-09-14 three files each kept their own map, and the
- * table's said `income → --chart-1`, `fixed → --chart-2` while the legend 400px above said
+ * table's said `income → --chart-1`, spending `→ --chart-2` while the legend 400px above said
  * `Entrate → --chart-2`, `Spese → --chart-1` — the same green meant «Entrate» in one place and
- * «Spese Fisse» in the other, measured on the mirror).
+ * «Spese» in the other, measured on the mirror).
  *
  * Two registers, deliberately:
  *   - a ROW's type takes the income FLOW token for income (`--flow-in`, the same colour as the income
  *     bars — a type marker, not a verdict: the sign colours are for judgements only, fork owner's
- *     rule of 2026-09-15) and a chart slot for each kind of outflow — `fixed` on the slot the flow
+ *     rule of 2026-09-15) and a chart slot for each kind of outflow — spending on the slot the flow
  *     series paints spending with by default, so a dot and a bar mean the same thing;
  *   - the flow SERIES (income vs spending bars) take chart slots, because a series is drawn against
  *     a plot area, not read as text (AGENTS.md → Layout and Color Tokens). Income's series colour
@@ -33,16 +33,14 @@ import type { ExpenseType } from '@/types/expenses';
  */
 export const EXPENSE_TYPE_COLOR_VAR: Record<ExpenseType, string> = {
   income: 'var(--flow-in)',
-  fixed: 'var(--chart-1)',
-  variable: 'var(--chart-4)',
+  variable: 'var(--chart-1)',
   debt: 'var(--chart-3)',
   transfer: 'var(--chart-5)',
 };
 
 export const EXPENSE_TYPE_DOT_CLASS: Record<ExpenseType, string> = {
   income: 'bg-[var(--flow-in)]',
-  fixed: 'bg-[var(--chart-1)]',
-  variable: 'bg-[var(--chart-4)]',
+  variable: 'bg-[var(--chart-1)]',
   debt: 'bg-[var(--chart-3)]',
   transfer: 'bg-[var(--chart-5)]',
 };
@@ -54,8 +52,7 @@ export const EXPENSE_TYPE_DOT_CLASS: Record<ExpenseType, string> = {
  */
 export const EXPENSE_TYPE_BADGE_CLASS: Record<ExpenseType, string> = {
   income: 'bg-[color-mix(in_oklch,var(--flow-in)_12%,transparent)] border-[color-mix(in_oklch,var(--flow-in)_35%,transparent)] text-[var(--flow-in)]',
-  fixed: 'bg-[color-mix(in_oklch,var(--chart-1)_12%,transparent)] border-[color-mix(in_oklch,var(--chart-1)_35%,transparent)] text-[var(--chart-1)]',
-  variable: 'bg-[color-mix(in_oklch,var(--chart-4)_12%,transparent)] border-[color-mix(in_oklch,var(--chart-4)_35%,transparent)] text-[var(--chart-4)]',
+  variable: 'bg-[color-mix(in_oklch,var(--chart-1)_12%,transparent)] border-[color-mix(in_oklch,var(--chart-1)_35%,transparent)] text-[var(--chart-1)]',
   debt: 'bg-[color-mix(in_oklch,var(--chart-3)_12%,transparent)] border-[color-mix(in_oklch,var(--chart-3)_35%,transparent)] text-[var(--chart-3)]',
   transfer: 'bg-[color-mix(in_oklch,var(--chart-5)_12%,transparent)] border-[color-mix(in_oklch,var(--chart-5)_35%,transparent)] text-[var(--chart-5)]',
 };

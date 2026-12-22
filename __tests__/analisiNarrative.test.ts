@@ -79,7 +79,7 @@ const PACING: TotalsPacing = {
 
 const ANOMALIES: SpendingAnomaly[] = [
   { key: 'variable:cat-rist', expenseType: 'variable', categoryKey: 'cat-rist', categoryLabel: 'Ristoranti', currentTotal: 430, referenceAverage: 290, deltaPercent: 48.3, absoluteDelta: 140 },
-  { key: 'fixed:cat-auto', expenseType: 'fixed', categoryKey: 'cat-auto', categoryLabel: 'Auto', currentTotal: 550, referenceAverage: 420, deltaPercent: 31, absoluteDelta: 130 },
+  { key: 'debt:cat-auto', expenseType: 'debt', categoryKey: 'cat-auto', categoryLabel: 'Auto', currentTotal: 550, referenceAverage: 420, deltaPercent: 31, absoluteDelta: 130 },
 ];
 
 /** Nothing ahead — the default for a period that has already happened. */
@@ -93,7 +93,7 @@ const INPUT: AnalisiVerdictInput = {
   scheduled: NOTHING_SCHEDULED,
   pacing: PACING,
   baseline: 'gen–ago 2025',
-  topCategory: { label: 'Casa', percentage: 33.3, categoryKey: 'cat-casa', expenseType: 'fixed' },
+  topCategory: { label: 'Casa', percentage: 33.3, categoryKey: 'cat-casa', expenseType: 'debt' },
   grown: { label: 'Vacanze', delta: 1100, deltaPercent: 55, expenseType: 'variable', categoryKey: 'cat-vac' },
   shrunk: { label: 'Alimentari', delta: -400, deltaPercent: -6.3, expenseType: 'variable', categoryKey: 'cat-ali' },
   anomalies: ANOMALIES,
@@ -258,7 +258,7 @@ describe('buildAnalisiVerdict', () => {
   });
 
   it('should say «ed è anche» when the heaviest category is the one that moved the most', () => {
-    const verdict = buildAnalisiVerdict({ ...INPUT, grown: { label: 'Casa', delta: 680, deltaPercent: 7.5, expenseType: 'fixed', categoryKey: 'cat-casa' }, anomalies: [] });
+    const verdict = buildAnalisiVerdict({ ...INPUT, grown: { label: 'Casa', delta: 680, deltaPercent: 7.5, expenseType: 'debt', categoryKey: 'cat-casa' }, anomalies: [] });
     expect(plain(verdict.sentence)).toContain('Casa pesa un terzo ed è anche la categoria cresciuta di più (+680 €).');
     // A same-named category under another type is a different category.
     const namesake = buildAnalisiVerdict({ ...INPUT, grown: { label: 'Casa', delta: 680, deltaPercent: 7.5, expenseType: 'variable', categoryKey: 'cat-casa-var' }, anomalies: [] });
@@ -403,24 +403,22 @@ describe('describeFlow', () => {
     expensesTotal: 31200,
     categoryCount: 10,
     typeShares: [
-      { type: 'fixed', label: 'Fisse', amount: 18100, percentage: 58, printedPercentage: 58 },
-      { type: 'variable', label: 'Variabili', amount: 11540, percentage: 37, printedPercentage: 37 },
+      { type: 'variable', label: 'Spese', amount: 29640, percentage: 95, printedPercentage: 95 },
       { type: 'debt', label: 'Debiti', amount: 1560, percentage: 5, printedPercentage: 5 },
     ],
   };
 
-  it('should print the shares summarizeFlow rounded, so three equal types add up to 100', () => {
+  it('should print the shares summarizeFlow rounded, so they add up to 100', () => {
     const third = 100 / 3;
     const flow: FlowSummary = {
       ...FLOW,
       expensesTotal: 3000,
       typeShares: [
-        { type: 'fixed', label: 'Fisse', amount: 1000, percentage: third, printedPercentage: 34 },
-        { type: 'variable', label: 'Variabili', amount: 1000, percentage: third, printedPercentage: 33 },
+        { type: 'variable', label: 'Spese', amount: 2000, percentage: 2 * third, printedPercentage: 67 },
         { type: 'debt', label: 'Debiti', amount: 1000, percentage: third, printedPercentage: 33 },
       ],
     };
-    expect(plain(describeFlow(flow, 20))).toContain('Fisse 34%, variabili 33%, debiti 33%.');
+    expect(plain(describeFlow(flow, 20))).toContain('Spese 67%, debiti 33%.');
   });
 
   it('should write a type that holds money but rounds to zero as «meno dell’1%», never «0%»', () => {
@@ -428,25 +426,25 @@ describe('describeFlow', () => {
       ...FLOW,
       expensesTotal: 10000,
       typeShares: [
-        { type: 'fixed', label: 'Fisse', amount: 9960, percentage: 99.6, printedPercentage: 100 },
+        { type: 'variable', label: 'Spese', amount: 9960, percentage: 99.6, printedPercentage: 100 },
         { type: 'debt', label: 'Debiti', amount: 40, percentage: 0.4, printedPercentage: 0 },
       ],
     };
-    expect(plain(describeFlow(flow, 20))).toContain("Fisse 100%, debiti meno dell'1%.");
+    expect(plain(describeFlow(flow, 20))).toContain("Spese 100%, debiti meno dell'1%.");
   });
 
   it('should describe the flow from the sources to the types and categories, with the savings share', () => {
-    expect(plain(describeFlow(FLOW, 20.81))).toBe('Da 4 fonti (39.400 €) a 3 tipi di spesa e 10 categorie; il 21% resta come risparmio. Fisse 58%, variabili 37%, debiti 5%.');
+    expect(plain(describeFlow(FLOW, 20.81))).toBe('Da 4 fonti (39.400 €) a 10 categorie; il 21% resta come risparmio. Spese 95%, debiti 5%.');
   });
 
   it('should say when spending exceeds income, and when there is one source or one type', () => {
-    expect(plain(describeFlow({ ...FLOW, incomeSources: 1, typeShares: [FLOW.typeShares[0]] }, -12.3))).toBe('Da una fonte (39.400 €) a 1 tipo di spesa e 10 categorie; le spese superano le entrate del 12,3%. Tutte spese fisse.');
-    expect(plain(describeFlow({ ...FLOW, typeShares: [FLOW.typeShares[2]] }, 10))).toContain('Tutte spese di debito.');
+    expect(plain(describeFlow({ ...FLOW, incomeSources: 1, typeShares: [FLOW.typeShares[0]] }, -12.3))).toBe('Da una fonte (39.400 €) a 10 categorie; le spese superano le entrate del 12,3%.');
+    expect(plain(describeFlow({ ...FLOW, typeShares: [FLOW.typeShares[1]] }, 10))).toContain('Tutte rate di debiti.');
     expect(plain(describeFlow({ incomeTotal: 3200, incomeSources: 2, expensesTotal: 0, categoryCount: 0, typeShares: [] }, 100))).toBe('Nessuna spesa: 3.200 € da 2 fonti, tutto resta come risparmio.');
   });
 
   it('should describe spending without income, and return null with nothing', () => {
-    expect(plain(describeFlow({ ...FLOW, incomeTotal: 0, incomeSources: 0 }, null))).toBe('Nessuna entrata: 31.200 € di spese in 10 categorie. Fisse 58%, variabili 37%, debiti 5%.');
+    expect(plain(describeFlow({ ...FLOW, incomeTotal: 0, incomeSources: 0 }, null))).toBe('Nessuna entrata: 31.200 € di spese in 10 categorie. Spese 95%, debiti 5%.');
     expect(describeFlow({ incomeTotal: 0, incomeSources: 0, expensesTotal: 0, categoryCount: 0, typeShares: [] }, null)).toBeNull();
   });
 });
@@ -823,8 +821,8 @@ describe('describeAnalisiClosedAnswers', () => {
     expensesTotal: 10000,
     categoryCount: 2,
     typeShares: [
-      { type: 'fixed', label: 'Fisse', amount: 900, percentage: 9, printedPercentage: 9 },
-      { type: 'variable', label: 'Variabili', amount: 9100, percentage: 91, printedPercentage: 91 },
+      { type: 'debt', label: 'Debiti', amount: 900, percentage: 9, printedPercentage: 9 },
+      { type: 'variable', label: 'Spese', amount: 9100, percentage: 91, printedPercentage: 91 },
     ],
   };
   const input = (overrides: Partial<Parameters<typeof describeAnalisiClosedAnswers>[0]> = {}) =>
@@ -850,9 +848,9 @@ describe('describeAnalisiClosedAnswers', () => {
   });
 
   it('should answer the Flusso by type with the LARGEST printed share, wherever it sits', () => {
-    expect(answer(input()[ANALISI_SECTION_IDS.flusso])).toBe('Variabili 91%');
-    const one: FlowSummary = { ...FLOW, typeShares: [{ type: 'variable', label: 'Variabili', amount: 10000, percentage: 100, printedPercentage: 100 }] };
-    expect(answer(input({ flow: one })[ANALISI_SECTION_IDS.flusso])).toBe('tutte variabili');
+    expect(answer(input()[ANALISI_SECTION_IDS.flusso])).toBe('Spese 91%');
+    const one: FlowSummary = { ...FLOW, typeShares: [{ type: 'variable', label: 'Spese', amount: 10000, percentage: 100, printedPercentage: 100 }] };
+    expect(answer(input({ flow: one })[ANALISI_SECTION_IDS.flusso])).toBe('2 categorie');
     expect(input({ flow: { ...FLOW, expensesTotal: 0, typeShares: [] } })[ANALISI_SECTION_IDS.flusso]).toBeNull();
   });
 

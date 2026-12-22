@@ -35,7 +35,27 @@ import {
   ImportableExpenseType,
 } from '@/types/expenseImport';
 
-const IMPORTABLE_TYPES: ImportableExpenseType[] = ['fixed', 'variable', 'debt', 'income'];
+const IMPORTABLE_TYPES: ImportableExpenseType[] = ['variable', 'debt', 'income'];
+
+// What the «tipo» column accepts → the stored type. The two kinds of spending of before D-CF42
+// (`fixed`, `variable`, «fissa», «variabile») are one: a file prepared for them still imports.
+const TYPE_ALIASES: Record<string, ImportableExpenseType> = {
+  spesa: 'variable',
+  spese: 'variable',
+  expense: 'variable',
+  variable: 'variable',
+  variabile: 'variable',
+  'spesa variabile': 'variable',
+  fixed: 'variable',
+  fissa: 'variable',
+  'spesa fissa': 'variable',
+  debt: 'debt',
+  debito: 'debt',
+  debiti: 'debt',
+  income: 'income',
+  entrata: 'income',
+  entrate: 'income',
+};
 
 // Header aliases → canonical Italian key. Matching is case-insensitive and trimmed.
 const HEADER_ALIASES: Record<string, keyof Omit<RawRow, 'line'>> = {
@@ -61,9 +81,9 @@ const HEADER_ALIASES: Record<string, keyof Omit<RawRow, 'line'>> = {
 /** Template shown/downloaded to guide users. Excel-IT friendly (`;` + BOM). */
 const TEMPLATE_HEADERS = ['data', 'importo', 'tipo', 'categoria', 'sottocategoria', 'note', 'valuta'] as const;
 const TEMPLATE_EXAMPLE_ROWS: string[][] = [
-  ['2024-01-15', '1200,00', 'fixed', 'Casa', 'Affitto', 'Canone gennaio', 'EUR'],
-  ['2024-01-27', '2500,00', 'income', 'Stipendio', '', 'Busta paga', 'EUR'],
-  ['2024-02-03', '54,90', 'variable', 'Spesa', 'Supermercato', '', 'EUR'],
+  ['2024-01-15', '1200,00', 'spesa', 'Casa', 'Affitto', 'Canone gennaio', 'EUR'],
+  ['2024-01-27', '2500,00', 'entrata', 'Stipendio', '', 'Busta paga', 'EUR'],
+  ['2024-02-03', '54,90', 'spesa', 'Spesa', 'Supermercato', '', 'EUR'],
 ];
 
 /** Build the downloadable CSV template as a string (with UTF-8 BOM + `;` delimiter). */
@@ -257,14 +277,14 @@ export function buildImportPlan(rows: RawRow[], existingCategories: ExpenseCateg
     }
 
     const rawType = norm(row.tipo);
-    if (rawType === 'transfer') {
+    if (rawType === 'transfer' || rawType === 'trasferimento') {
       errors.push({ line: row.line, reason: "Tipo 'transfer' non supportato dall'import (riga saltata).", raw: row });
       continue;
     }
     let type: ImportableExpenseType;
     if (rawType === '') {
       // Untyped row: inherit the type of the single existing namesake — defaulting
-      // blindly to 'variable' beside an existing fixed "Casa" would silently create
+      // blindly to 'variable' beside an existing debt "Mutuo" would silently create
       // a same-named duplicate. Ambiguous namesakes need the user to say which.
       const namesakeTypes = existingTypesByName.get(norm(row.categoria)) ?? new Set<ImportableExpenseType>();
       if (namesakeTypes.size > 1) {
@@ -277,8 +297,8 @@ export function buildImportPlan(rows: RawRow[], existingCategories: ExpenseCateg
         continue;
       }
       type = namesakeTypes.size === 1 ? [...namesakeTypes][0] : 'variable';
-    } else if ((IMPORTABLE_TYPES as string[]).includes(rawType)) {
-      type = rawType as ImportableExpenseType;
+    } else if (Object.hasOwn(TYPE_ALIASES, rawType)) {
+      type = TYPE_ALIASES[rawType];
     } else {
       errors.push({ line: row.line, reason: `Tipo non valido: "${row.tipo}".`, raw: row });
       continue;

@@ -39,7 +39,6 @@ import {
   resolveFlowWindow,
   resolvePeriodCalendar,
   settleTotals,
-  splitSpendingAtDate,
   summarizeMovements,
   summarizePeriodCashflow,
   summarizeSavingsHistory,
@@ -77,7 +76,7 @@ const NOW = d(2026, 8, 22);
 const AUGUST_ROWS: Expense[] = [
   makeExpense({ type: 'income', amount: 4200, categoryId: 'cat-salary', categoryName: 'Stipendio', date: d(2026, 8, 3) }),
   makeExpense({ type: 'income', amount: 650, categoryId: 'cat-div', categoryName: 'Dividendi', date: d(2026, 8, 15) }),
-  makeExpense({ type: 'fixed', amount: -1150, categoryId: 'cat-home', categoryName: 'Casa', date: d(2026, 8, 1) }),
+  makeExpense({ type: 'variable', amount: -1150, categoryId: 'cat-home', categoryName: 'Casa', date: d(2026, 8, 1) }),
   makeExpense({ type: 'variable', amount: -520, categoryId: 'cat-food', categoryName: 'Alimentari', date: d(2026, 8, 10) }),
   makeExpense({ type: 'variable', amount: -310, categoryId: 'cat-transport', categoryName: 'Trasporti', date: d(2026, 8, 12) }),
   makeExpense({ type: 'variable', amount: -265, categoryId: 'cat-rest', categoryName: 'Ristoranti', date: d(2026, 8, 20) }),
@@ -114,7 +113,7 @@ describe('summarizePeriodCashflow', () => {
   });
 
   it('should return a null rate without income and a null coverage without spending or without income', () => {
-    const spendingOnly = summarizePeriodCashflow([makeExpense({ type: 'fixed', amount: -10, date: d(2026, 8) })]);
+    const spendingOnly = summarizePeriodCashflow([makeExpense({ type: 'variable', amount: -10, date: d(2026, 8) })]);
     expect(spendingOnly.savingsRate).toBeNull();
     // A ratio with a zero numerator says nothing: null, not 0.
     expect(spendingOnly.coverageRatio).toBeNull();
@@ -146,19 +145,6 @@ describe('filterExpensesByPeriod', () => {
     expect(filterExpensesByPeriod(rows, { kind: 'year', year: 2026 }).map((e) => e.amount)).toEqual([-1, -2, -3, -4]);
     // A closed year keeps all twelve months, as it always did.
     expect(filterExpensesByPeriod(rows.map((e) => ({ ...e, date: new Date(2025, e.date.getMonth(), 15, 12) })), { kind: 'year', year: 2025 })).toHaveLength(5);
-  });
-});
-
-describe('splitSpendingAtDate', () => {
-  it('should separate what is booked up to today from what is already scheduled', () => {
-    const rows = [
-      makeExpense({ type: 'fixed', amount: -800, date: d(2026, 8, 1) }),
-      makeExpense({ type: 'variable', amount: -200, date: d(2026, 8, 22, 9) }),
-      makeExpense({ type: 'debt', amount: -300, date: d(2026, 8, 27) }),
-      makeExpense({ type: 'income', amount: 4000, date: d(2026, 8, 27) }),
-      makeExpense({ type: 'transfer', amount: 500, date: d(2026, 8, 27) }),
-    ];
-    expect(splitSpendingAtDate(rows, NOW)).toEqual({ fixedToDate: 800, spentToDate: 1000, scheduled: 300 });
   });
 });
 
@@ -250,7 +236,7 @@ describe('buildTrailingMonthFlows', () => {
       makeExpense({ type: 'variable', amount: -2740, date: d(2026, 4) }),
       // May has income only; June has nothing; July has spending only.
       makeExpense({ type: 'income', amount: 1000, date: d(2026, 5) }),
-      makeExpense({ type: 'fixed', amount: -800, date: d(2026, 7) }),
+      makeExpense({ type: 'variable', amount: -800, date: d(2026, 7) }),
       makeExpense({ type: 'transfer', amount: 500, date: d(2026, 7) }),
       ...AUGUST_ROWS,
       // Outside the window on both sides.
@@ -362,13 +348,13 @@ describe('rankCategories', () => {
 
   it('should keep two same-named categories apart and qualify their labels by type', () => {
     const rows = [
-      makeExpense({ type: 'fixed', amount: -900, categoryId: 'cat-home-fixed', categoryName: 'Casa', date: d(2026, 8) }),
+      makeExpense({ type: 'variable', amount: -900, categoryId: 'cat-home-fixed', categoryName: 'Casa', date: d(2026, 8) }),
       makeExpense({ type: 'variable', amount: -100, categoryId: 'cat-home-var', categoryName: 'Casa', date: d(2026, 8) }),
     ];
 
     const ranking = rankCategories(rows, 'expenses');
 
-    expect(ranking.rows.map((r) => r.category)).toEqual(['Casa (Spese Fisse)', 'Casa (Spese Variabili)']);
+    expect(ranking.rows.map((r) => r.category)).toEqual(['Casa (Spese)', 'Casa (Spese)']);
   });
 
   it('should return an empty ranking with no rows of that kind', () => {
@@ -445,8 +431,8 @@ describe('summarizeMovements', () => {
   it('should keep a scheduled row inside its type total AND inside the calendar subset', () => {
     const summary = summarizeMovements(
       [
-        makeExpense({ type: 'fixed', amount: -100, date: d(2026, 8) }),
-        makeExpense({ type: 'fixed', amount: -406, date: new Date(2026, 8, 28, 12) }), // after NOW
+        makeExpense({ type: 'variable', amount: -100, date: d(2026, 8) }),
+        makeExpense({ type: 'variable', amount: -406, date: new Date(2026, 8, 28, 12) }), // after NOW
       ],
       NOW,
     );
@@ -473,11 +459,11 @@ describe('summarizeMovements', () => {
 
   it('should label the largest by its note when there is one', () => {
     const summary = summarizeMovements(
-      [makeExpense({ type: 'fixed', amount: -820, categoryName: 'Casa', notes: 'Rata mutuo ', date: d(2026, 8) })],
+      [makeExpense({ type: 'variable', amount: -820, categoryName: 'Casa', notes: 'Rata mutuo ', date: d(2026, 8) })],
       NOW,
     );
 
-    expect(summary.largest).toEqual({ label: 'Rata mutuo', amount: 820, type: 'fixed' });
+    expect(summary.largest).toEqual({ label: 'Rata mutuo', amount: 820, type: 'variable' });
   });
 
   it('should count the rows dated after today apart, across every type', () => {
@@ -668,13 +654,11 @@ describe('isScheduledRow', () => {
   });
 
   it('should split today into what is booked, never into what is scheduled', () => {
-    // The projection divides by the days elapsed, today included, so today's spending has to be
-    // on the paced side of the split or the month-end figure understates it.
     const rows = [
       makeExpense({ type: 'variable', amount: -40, date: d(2026, 8, 22, 19) }),
       makeExpense({ type: 'variable', amount: -60, date: d(2026, 8, 27) }),
     ];
-    expect(splitSpendingAtDate(rows, NOW)).toEqual({ fixedToDate: 0, spentToDate: 40, scheduled: 60 });
+    expect(summarizeScheduled(rows, NOW)).toMatchObject({ count: 1, expenses: 60 });
   });
 });
 

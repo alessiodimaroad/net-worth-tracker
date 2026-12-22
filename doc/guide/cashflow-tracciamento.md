@@ -13,7 +13,7 @@
 Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 
 - **Cashflow**: `app/dashboard/cashflow/page.tsx`; Tracciamento `components/cashflow/ExpenseTrackingTab.tsx` + `components/cashflow/{TransactionFeed,CompactExpenseRow,MobileFiltersDrawer}.tsx` + `components/expenses/ExpenseTable.tsx` (the «Tabella» view: armed row delete, `SeriesDeleteDialog`), pure `lib/utils/{tracciamentoSummary,cashflowNarrative,movementsOwnerFilter}.ts` (`settleTotals` = the lived part the verdict judges; `currentComparisonWindow`/`previousComparisonWindow` = the two comparable windows, same days of the previous month for the month in progress; the «Intestatario» filter and the owner chip), `lib/constants/expenseTypeColors.ts` (the ONE type→colour map: dot, badge, flow series), specs `e2e/cashflow.{tracciamento,mobile,owner,accounts,budget,tablet}.spec.ts`
-- **Suites to run after a change here — Cashflow › Tracciamento** (moved from `AGENTS.md` § Commands on 2026-09-30): `tracciamentoSummary`, `spendingTrend`, `cashflowNarrative` (with `describeTrackingClosedAnswers`, the landscape index), `tabletComposition` (+ `overviewNarrative` for `projectMonthEndSpending`, `patrimonioNarrative` for the articles)
+- **Suites to run after a change here — Cashflow › Tracciamento** (moved from `AGENTS.md` § Commands on 2026-09-30): `tracciamentoSummary`, `spendingTrend`, `cashflowNarrative` (with `describeTrackingClosedAnswers`, the landscape index), `tabletComposition` (+ `patrimonioNarrative` for the articles)
 
 ## Cashflow › Tracciamento (`components/cashflow/ExpenseTrackingTab.tsx`, `components/cashflow/tiles/*`)
 - **ONE period axis, two slices.** `expenses` = `filterExpensesByPeriod(allExpenses, period)` feeds the verdict and
@@ -66,7 +66,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   a total that genuinely EXCLUDES them, so on Tracciamento and Analisi the words have to be unambiguous.
   **A row dated after today is `isScheduledRow`** — after TODAY, by Italian calendar DAY and never by instant
   (`isItalyDayAfter`): a row saved from the dialog carries its creation time and the page's `now` is frozen at mount,
-  so an instant comparison chipped a spesa recorded an hour ago. The same day rule governs `splitSpendingAtDate`,
+  so an instant comparison chipped a spesa recorded an hour ago. The same day rule governs `summarizeScheduled`,
   `budgetUtils`' two splits and `costCenterSummary`'s `isBooked`, so the four surfaces agree on what «oggi» is.
   A scheduled row takes the chip «In calendario» in the feed, the table and the detail drawer, and its amount drops
   the sign colour (the sign tokens mean gained and lost, and it is neither yet). The two month charts draw the months not started at reduced opacity, never outlined — the
@@ -117,13 +117,9 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   match: twelve against eight is a rise by construction, the mirror of the drop `previousPeriod` already refuses. Both
   sides then cover gen–ago and `describeComparisonPhrase` names it. Analisi reaches the same place through
   `resolveComparisonScope` → `sameMonths`, which already computed both sides off `allExpenses`.
-- **CF1 (2026-12-15) — one estimate** (`projectMonthEnd` in `spendingProjection.ts`, `doc/cashflow-revisione/README.md` § 5.1): `F + (booked − F)/d × n + scheduled`, `F` = the fixed and debt rows already booked (`fixedToDate`, also the «Fuori dal budget» ones for «all spending»), counted once and never scaled; Budget, `projectCrossingDay`, the weekly email and the Panoramica (`expensesOnceToDate`, source version 26) read the same function. The paragraph below still describes the split by day.
-- **The month-end projection** exists only when the period IS the current Italian month (`resolvePeriodCalendar`)
-  and extrapolates only what is booked up to today (`splitSpendingAtDate`): a row dated after today is added as it
-  is, never scaled by the days left. The Panoramica's CashflowTile applies the SAME split through the payload's
-  `currentMonth.expensesScheduled` (`DASHBOARD_OVERVIEW_SOURCE_VERSION` 10; absent → 0 on older cached payloads),
-  so the two pages print one projection — the 2026-08-22 mismatch (6164 vs 5734) was exactly this rule applied on
-  one page only.
+- **No month-end projection** (D-CF41, 2026-12-22, `doc/cashflow-revisione/README.md` § 8): the page prints what is
+  booked, what is in the calendar, what is left of the ceiling and how much that is per day. `resolvePeriodCalendar`
+  survives only as the tiles' «giorno N di M». The Panoramica's payload lost `expensesOnceToDate` (source version 27).
 - **Month windows are anchored** (`resolveAnchorMonth`): a month on itself, a year on today's month when current (the
   future is not data) and on December when past, a custom range on the month of its last day. The hero's bars take
   the trailing 6 (a year takes its own months from January), the savings history the trailing 12; both series are
@@ -147,7 +143,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   detail is a `ResponsiveModal` `sm`, «Elimina» arms through `useArmedDelete` and the reading prints
   `describeExpenseDeleteConsequence` until the second press or a disarm (`describeMovementDetailReading`); a row of a
   series skips the arming and reaches `SeriesDeleteDialog` on its first press. The «Tipo» and «Note» rows left the
-  detail: the eyebrow carries the type («Movimenti · Spesa variabile») and the title IS the note, printed whole.
+  detail: the eyebrow carries the type («Movimenti · Spesa», «Movimenti · Spesa fissa» for a recurring or instalment row, D-CF42) and the title IS the note, printed whole.
   `deleteSingleExpense` MUST branch on `type === 'transfer'` to call
   `reconcileTransferDelete` (both legs), like `ExpenseTable` does. The feed keeps `surface="flat"` on every width (a
   card per day inside the Movimenti tile would be a card inside a card); `ExpenseTable` is desktop-only, so with the
@@ -238,7 +234,7 @@ di costo · Dividendi, the ceiling and the budgets are read here and edited in �
   the DOM keeps the phone's order (THE tile, the mosaic, Entrate spese e risparmio, Movimenti, Entrate per categoria).
   The skeleton follows (`SKELETON_CELLS_WITH_TREND` / `SKELETON_CELLS`).
 - **THE tile**: Andamento with a month (`trk-andamento` is its id, never a row); with any other period Entrate, spese e
-  risparmio (`trk-periodo`). A strip cell that names THE tile («Fine mese» → Andamento; «Risparmio» → Entrate spese e
+  risparmio (`trk-periodo`). A strip cell that names THE tile («Risparmio» → Entrate spese e
   risparmio when that leads) scrolls to it and focuses its first control (`handleStripOpen`); every other cell opens its
   row.
 - **The rows, in DOM order** (`TRACKING_SECTIONS`; without a month `TRACKING_SECTIONS_WITHOUT_TREND` drops `trk-periodo`):
@@ -293,11 +289,11 @@ Doc: `doc/cashflow-revisione/README.md` § 5.4, § 5.11, § 10.3 (D-CF3, D-CF5).
 ceiling (`budgets/{uid}.overallMonthlyAmount`, read through the tab's `useQuery(['budget-config', …])`) the verdict is
 «A dicembre puoi spendere ancora R.»: `R = tetto − speso − calendario` over every spending row that `countsTowardBudget`, NOT
 the sum of the category budgets. The figures are `resolveTrackingBudget` (`lib/utils/trackingBudget.ts`), the words
-`buildTrackingBudgetVerdict` (`cashflowNarrative.ts`); the estimate is the app's ONE (`projectMonthEnd`: fixed rows once, variable at
-their pace, the calendar as it is; «Fuori dal budget» rows only in the savings line). The strip is Restano · Al giorno · Fine mese (a
+`buildTrackingBudgetVerdict` (`cashflowNarrative.ts`); «Fuori dal budget» rows weigh on none of them. The strip is
+Restano · Al giorno · In calendario (the last only with rows ahead; it opens Movimenti, whose first group lists them; a
 month ahead: Restano · In calendario), whole euros, Restano never coloured; the scope line goes (its clause is in the sentence).
 Elsewhere the generic verdict stays, closing with «Il tetto di … è superato dal N, di … €.» (running month, ceiling exceeded by
-what happened) or «Imposta un tetto …» (running month, no ceiling; strip Spese · Entrate · Fine mese). Until the budget document is
+what happened) or «Imposta un tetto …» (running month, no ceiling; strip Spese · Entrate). Until the budget document is
 read the verdict is generic, never a false «Imposta un tetto». Cells that are not budget cells lift nothing, so THE tile keeps its
 trio whole on a phone (CF7 moves it). `trackingWindow(period, now)` reads on to 31 December for a month of the running year or a
 later one. «Restano» opens the mosaic's row `trk-spese`.
@@ -323,7 +319,7 @@ A new period is still a new read behind a skeleton (D-AN12, `doc/animazioni/READ
 
 - **The trio's spending arrow repeats the first sentence's pacing on a phone** (seen 2026-10-15 on the census fixture, once the previous month's same days hold rows: «in aumento del 121,2%» in the sentence and «↑ 121,2%» under Spese, 7 figures outside the verdict at 390): Analisi lifts that arrow (`CashflowKpiTrio`'s `expensesDeltaLifted`, since 2026-10-14), Tracciamento does not — the owner's call that day was for Analisi alone. Whether to lift it here too is a decision not taken; `perf/mobile-budget.json` records the 7 with its `raisedBy`.
 - **The trio loses its three figures at 390** (2026-10-12): the strip prints them, THE tile keeps the labels, the deltas, the rate and the coverage, up to 1439 (on a tablet too since 2026-10-16); whole at 1440, where there is no strip. **The title stands alone** over the strip whenever the month has no calendar ahead («Il perché · le cifre del periodo»): the first sentence would reprint the three cells, so the «solo titolo» deroga (DESIGN.md → The Binding-Clause Rule) is declared here, not a cut gone missing. A row saved out of the period, or that the list's filters would hide, opens no row and moves no filter — the toast is the only sign. With nothing in and nothing out the verdict is whole, no «Il perché».
-- **Tracciamento**: a period never opened before shows the tiles' skeleton while its window is read (the pickers stay), and the pickers offer every year between the oldest and the newest row, one with no row included; the period slice uses `periodToRange` (browser local time) while the month buckets use the Italian calendar; the phone bar's controls are 36px; `TransactionFeed`/`CompactExpenseRow` carry two pre-existing `react-hooks` errors; a custom range has no previous period; the month-end projection exists only in the current month; `components/dashboard/overview/NarrativeText.tsx` is an unused re-export (knip). The hero's KPIs print the PERIOD's totals (calendar included) beside a delta measured on the lived window («↓ 70,1% vs 1–14 ago» under a whole-month 1953 €) — the verdict's second sentence is what reconciles the two, by design. The Movimenti reading still sums scheduled spending and income into one figure («7 in calendario (3753 €)»). The `describePeriodCashflow` reading and `expenseEntityStats` keep their own windows (§ *Two conventions now coexist on purpose*, above in this guide — the citation pointed at an `AGENTS.md` section that left it with the 2026-09-06 scorporo).
+- **Tracciamento**: a period never opened before shows the tiles' skeleton while its window is read (the pickers stay), and the pickers offer every year between the oldest and the newest row, one with no row included; the period slice uses `periodToRange` (browser local time) while the month buckets use the Italian calendar; the phone bar's controls are 36px; `TransactionFeed`/`CompactExpenseRow` carry two pre-existing `react-hooks` errors; a custom range has no previous period; `components/dashboard/overview/NarrativeText.tsx` is an unused re-export (knip). The hero's KPIs print the PERIOD's totals (calendar included) beside a delta measured on the lived window («↓ 70,1% vs 1–14 ago» under a whole-month 1953 €) — the verdict's second sentence is what reconciles the two, by design. The Movimenti reading still sums scheduled spending and income into one figure («7 in calendario (3753 €)»). The `describePeriodCashflow` reading and `expenseEntityStats` keep their own windows (§ *Two conventions now coexist on purpose*, above in this guide — the citation pointed at an `AGENTS.md` section that left it with the 2026-09-06 scorporo).
 
 ## Movimenti accanto alle categorie (RU3, 2026-11-21)
 

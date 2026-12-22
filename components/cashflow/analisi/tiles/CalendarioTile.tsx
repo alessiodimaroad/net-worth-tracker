@@ -24,7 +24,7 @@ import { cn } from '@/lib/utils';
 
 const FILTER_OPTIONS = [
   { value: 'all', label: 'Tutte' },
-  { value: 'variable', label: 'Solo variabili' },
+  { value: 'unfixed', label: 'Senza fisse' },
 ] as const;
 
 const MONTH_LETTERS_SHORT = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'] as const;

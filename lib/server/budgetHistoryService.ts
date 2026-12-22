@@ -11,6 +11,7 @@
 
 import { adminDb } from '@/lib/firebase/admin';
 import type { BudgetItem } from '@/types/budget';
+import { isRetiredTypeBudget } from '@/lib/utils/budgetUtils';
 import { buildBudgetHistoryRecord } from '@/lib/utils/budgetHistory';
 
 export interface BudgetHistoryCaptureResult {
@@ -47,7 +48,7 @@ export async function captureBudgetHistory(now: Date, demoUserId?: string): Prom
     }
     try {
       const data = doc.data() ?? {};
-      const items = ((data.items ?? []) as Array<BudgetItem & { monthlyAmount?: number }>).map(normalizeItem);
+      const items = ((data.items ?? []) as Array<BudgetItem & { monthlyAmount?: number }>).filter((item) => !isRetiredTypeBudget(item)).map(normalizeItem);
       const record = buildBudgetHistoryRecord(
         userId,
         {

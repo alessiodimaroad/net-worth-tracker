@@ -37,7 +37,7 @@ function row(over: Partial<Expense> & { iso: string }): Expense {
   return {
     id: `e${seq}`,
     userId: 'u1',
-    type: 'fixed',
+    type: 'variable',
     categoryId: 'c1',
     categoryName: 'Abbonamenti',
     amount: -10,

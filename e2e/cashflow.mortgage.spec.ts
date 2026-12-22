@@ -151,7 +151,6 @@ test('a mortgage series repays today\'s principal at save and leaves the next on
   await expect(dialog.locator('#debtAssetId-hint')).toHaveText(
     /^Alla data della rata il debito di Mutuo Fenicottero scende della quota capitale: sul debito di oggi 412,00[\s ]*€ di 1\.?012,00[\s ]*€, il resto \(600,00[\s ]*€\) sono interessi al TAN 3,6%\.$/
   );
-  await dialog.getByRole('button', { name: /Impostazioni avanzate/ }).click();
   await dialog.locator('#isRecurring').click();
   // A series never offers the payoff: it is one row.
   await expect(dialog.locator('#isDebtPayoff')).toHaveCount(0);

@@ -125,6 +125,21 @@ describe('buildImportPlan', () => {
     expect(plan.validRows[0].type).toBe('variable');
   });
 
+  it('reads every word for spending, the two kinds of before D-CF42 included, as one type', () => {
+    const words = ['spesa', 'Spese', 'fissa', 'variabile', 'fixed', 'variable', 'Spesa fissa'];
+    const plan = buildImportPlan(rowsCsv(words.map((w) => `2024-01-15;50,00;${w};Casa;;;`).join('\n')), []);
+    expect(plan.errors).toHaveLength(0);
+    expect(plan.validRows.map((r) => r.type)).toEqual(words.map(() => 'variable'));
+    // One «Casa», not one per word.
+    expect(plan.categoriesToCreate).toEqual([{ name: 'Casa', type: 'variable', subCategories: [] }]);
+  });
+
+  it('reads the Italian words of the other types, and refuses an unknown one', () => {
+    const plan = buildImportPlan(rowsCsv('2024-01-15;50,00;debito;Auto;;;\n2024-01-15;50,00;entrata;Stipendio;;;\n2024-01-15;50,00;constructor;X;;;'), []);
+    expect(plan.validRows.map((r) => r.type)).toEqual(['debt', 'income']);
+    expect(plan.errors.map((e) => e.reason)).toEqual(['Tipo non valido: "constructor".']);
+  });
+
   it('skips transfer rows with a dedicated reason', () => {
     const plan = buildImportPlan(rowsCsv('2024-01-15;50,00;transfer;Giroconto;;;'), []);
     expect(plan.validRows).toHaveLength(0);
@@ -132,22 +147,22 @@ describe('buildImportPlan', () => {
   });
 
   it('treats a name used with two types in the file as two distinct categories', () => {
-    // (name, type) is the identity app-wide: "Auto" fissa and "Auto" variabile are
+    // (name, type) is the identity app-wide: "Auto" as spending and "Auto" as a debt are
     // two documents, not a conflict.
     const plan = buildImportPlan(
-      rowsCsv('2024-01-15;50,00;fixed;Auto;;;\n2024-02-15;60,00;variable;Auto;;;'),
+      rowsCsv('2024-01-15;50,00;debt;Auto;;;\n2024-02-15;60,00;variable;Auto;;;'),
       []
     );
     expect(plan.errors).toHaveLength(0);
     expect(plan.validRows).toHaveLength(2);
     expect(plan.categoriesToCreate).toHaveLength(2);
-    expect(plan.categoriesToCreate.map((c) => c.type).sort()).toEqual(['fixed', 'variable']);
+    expect(plan.categoriesToCreate.map((c) => c.type).sort()).toEqual(['debt', 'variable']);
   });
 
   it('creates a same-named category of a different type beside the existing one', () => {
     const plan = buildImportPlan(
       rowsCsv('2024-01-15;50,00;variable;Casa;;;'),
-      [cat({ name: 'Casa', type: 'fixed' })]
+      [cat({ name: 'Casa', type: 'debt' })]
     );
     expect(plan.errors).toHaveLength(0);
     expect(plan.validRows).toHaveLength(1);
@@ -158,42 +173,42 @@ describe('buildImportPlan', () => {
   it('inherits the single existing namesake type when the row has no type', () => {
     const plan = buildImportPlan(
       rowsCsv('2024-01-15;50,00;;Casa;;;'),
-      [cat({ name: 'Casa', type: 'fixed' })]
+      [cat({ name: 'Casa', type: 'variable' })]
     );
     expect(plan.errors).toHaveLength(0);
-    expect(plan.validRows[0]).toMatchObject({ type: 'fixed', categoryId: 'id-Casa' });
+    expect(plan.validRows[0]).toMatchObject({ type: 'variable', categoryId: 'id-Casa' });
     expect(plan.categoriesToCreate).toHaveLength(0);
   });
 
   it('rejects an untyped row when same-named categories of different types exist', () => {
     const plan = buildImportPlan(
       rowsCsv('2024-01-15;50,00;;Casa;;;'),
-      [cat({ id: 'c-fix', name: 'Casa', type: 'fixed' }), cat({ id: 'c-var', name: 'Casa', type: 'variable' })]
+      [cat({ id: 'c-debt', name: 'Casa', type: 'debt' }), cat({ id: 'c-var', name: 'Casa', type: 'variable' })]
     );
     expect(plan.validRows).toHaveLength(0);
     expect(plan.errors[0].reason).toMatch(/ambiguo/i);
-    expect(plan.errors[0].reason).toMatch(/Spese Fisse/);
+    expect(plan.errors[0].reason).toMatch(/Spese/);
   });
 
   it('attaches same-name-same-type duplicates to the OLDEST document and says so', () => {
     const plan = buildImportPlan(
       rowsCsv('2024-01-15;50,00;fixed;Casa;;;'),
       [
-        cat({ id: 'c-new', name: 'Casa', type: 'fixed', createdAt: new Date(2026, 0, 1) }),
-        cat({ id: 'c-old', name: 'Casa', type: 'fixed', createdAt: new Date(2024, 0, 1) }),
+        cat({ id: 'c-new', name: 'Casa', type: 'variable', createdAt: new Date(2026, 0, 1) }),
+        cat({ id: 'c-old', name: 'Casa', type: 'variable', createdAt: new Date(2024, 0, 1) }),
       ]
     );
     expect(plan.errors).toHaveLength(0);
     expect(plan.validRows[0].categoryId).toBe('c-old');
     expect(plan.notices).toHaveLength(1);
-    expect(plan.notices[0]).toMatchObject({ categoryName: 'Casa', type: 'fixed', duplicateCount: 2 });
+    expect(plan.notices[0]).toMatchObject({ categoryName: 'Casa', type: 'variable', duplicateCount: 2 });
     expect(plan.notices[0].message).toMatch(/più vecchia/);
   });
 
   it('resolves existing categories case-insensitively and plans new subcategories', () => {
     const plan = buildImportPlan(
       rowsCsv('2024-01-15;50,00;fixed;casa;Bollette;;'),
-      [cat({ name: 'Casa', type: 'fixed', subCategories: [{ id: 's1', name: 'Affitto' }] })]
+      [cat({ name: 'Casa', type: 'variable', subCategories: [{ id: 's1', name: 'Affitto' }] })]
     );
     expect(plan.validRows).toHaveLength(1);
     expect(plan.validRows[0].categoryId).toBe('id-Casa');

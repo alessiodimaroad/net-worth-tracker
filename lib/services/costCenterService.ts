@@ -34,6 +34,7 @@ import { CostCenter, CostCenterFormData } from '@/types/costCenters';
 import type { CenterAssignment } from '@/lib/utils/costCenterLinking';
 import { Expense } from '@/types/expenses';
 import { toDate } from '@/lib/utils/dateHelpers';
+import { withNormalizedType } from '@/lib/utils/expenseKind';
 
 const COST_CENTERS = 'costCenters';
 const EXPENSES = 'expenses';
@@ -95,7 +96,7 @@ export async function getExpensesForCostCenter(
     // Dates as `Date`, like `getAllExpenses`: the rows used to leave here as raw Timestamps,
     // which the page never noticed (it reads every date through `toDate()`) and the expense
     // form does — opened from a center's row it threw «Invalid time value» on its date field.
-    return { ...data, id: d.id, date: toDate(data.date as never), createdAt: toDate(data.createdAt as never), updatedAt: toDate(data.updatedAt as never) } as Expense;
+    return { ...withNormalizedType(data), id: d.id, date: toDate(data.date as never), createdAt: toDate(data.createdAt as never), updatedAt: toDate(data.updatedAt as never) } as Expense;
   });
 }
 

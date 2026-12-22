@@ -15,7 +15,7 @@
  * adding milliseconds: a month is not a fixed number of days, and DST would shift the wall clock.
  */
 
-import { ExpenseType, RecurrenceFrequency } from '@/types/expenses';
+import { Expense, ExpenseType, RecurrenceFrequency } from '@/types/expenses';
 
 /**
  * The cadence assumed when a row carries none. See `resolveRecurrenceFrequency`.
@@ -35,10 +35,33 @@ export const RECURRENCE_FREQUENCY_LABELS: Record<RecurrenceFrequency, string> = 
  * only on its first entry (see createRecurringExpenses) — a recurring transfer would need a
  * two-legged reconciliation per occurrence, which does not exist.
  */
-export const RECURRING_EXPENSE_TYPES: readonly ExpenseType[] = ['fixed', 'variable', 'debt'];
+export const RECURRING_EXPENSE_TYPES: readonly ExpenseType[] = ['variable', 'debt'];
 
 export function canTypeRecur(type: ExpenseType): boolean {
   return RECURRING_EXPENSE_TYPES.includes(type);
+}
+
+/**
+ * Whether a SAVED row can become the first occurrence of a series (D-CF42): one that belongs to none
+ * and is nobody's fee — a fee is edited from the row, or the trade, that owns it. The type is the
+ * form's to check (`canTypeRecur`), because it can change in the same edit.
+ */
+export function canStartSeries(
+  row: Pick<
+    Expense,
+    'isRecurring' | 'recurringParentId' | 'isInstallment' | 'installmentParentId' | 'feeOfTransferId' | 'feeOfTradeId' | 'provision'
+  >
+): boolean {
+  return (
+    // An accantonamento is one expense, and so is the one that uses it (lib/utils/provisions.ts).
+    !row.provision &&
+    !row.isRecurring &&
+    !row.recurringParentId &&
+    !row.isInstallment &&
+    !row.installmentParentId &&
+    !row.feeOfTransferId &&
+    !row.feeOfTradeId
+  );
 }
 
 /**

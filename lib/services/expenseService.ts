@@ -5,13 +5,13 @@
  *
  * Features:
  * - CRUD operations for expenses (create, read, update, delete)
- * - Recurring expenses (monthly or yearly series of fixed/variable/debt entries)
+ * - Recurring expenses (monthly or yearly series of spending or debt entries)
  * - Installment expenses (BNPL - Buy Now Pay Later)
  * - Monthly summaries and statistics with month-over-month comparison
  * - Category and subcategory management integration
  *
  * Amount sign convention:
- * - Expenses (fixed, variable, debt): stored as negative values
+ * - Expenses (variable, debt): stored as negative values
  * - Income: stored as positive values
  * - Transfers: stored as positive values (direction encoded by origin/destination asset IDs)
  * This allows simple summing for net cashflow calculations.
@@ -41,7 +41,7 @@ import { invalidateDashboardOverviewSummary } from '@/lib/services/dashboardOver
 import { markExpenseMonthsChanged } from '@/lib/services/expenseTotalsClient';
 import { needsSignFlip, crossesTransferBoundary } from '@/lib/utils/expenseTypeTransition';
 import { buildRecurrenceDates, resolveRecurrenceFrequency } from '@/lib/utils/recurrenceDates';
-import { buildRenewal } from '@/lib/utils/recurringReminders';
+import { buildRenewal, type Renewal } from '@/lib/utils/recurringReminders';
 import { appliedBalanceEffectsOf, editBalanceEffects, hasDatedEffects, repaysDebt, reverseBalanceEffects, selectLinkableOccurrences, settlesLater, type BalanceEffect, type SettlementRow } from '@/lib/utils/cashSettlement';
 import { buildExpenseFeeFormData, type ExpenseFeeCategory, type ExpenseFeePlan } from '@/lib/utils/expenseFee';
 import { selectDebtLinkableOccurrences, type DebtRow } from '@/lib/utils/mortgageRepayment';
@@ -50,6 +50,10 @@ import {
   ExpenseFormData,
   ExpenseType
 } from '@/types/expenses';
+import { withNormalizedType } from '@/lib/utils/expenseKind';
+import { amountAfterRelease, checkAccrualChange, checkUses, summarizeProvisions, type ProvisionRefusal, type ProvisionSummary } from '@/lib/utils/provisions';
+import { describeProvisionRefusal } from '@/lib/utils/provisionNarrative';
+import { userFacingError } from '@/lib/utils/dialogNarrative';
 
 const EXPENSES_COLLECTION = 'expenses';
 
@@ -61,12 +65,18 @@ const EXPENSES_COLLECTION = 'expenses';
  * user-facing message the dialogs surface as-is.
  */
 export class TransferBoundaryError extends Error {
-  constructor() {
-    super(
-      'Impossibile convertire in blocco da o verso Trasferimento: ogni voce tocca due conti e i saldi non sarebbero riconciliabili. Modifica le singole voci dal Cashflow.'
-    );
+  constructor(
+    message = 'Impossibile convertire in blocco da o verso Trasferimento: ogni voce tocca due conti e i saldi non sarebbero riconciliabili. Modifica le singole voci dal Cashflow.'
+  ) {
+    super(message);
     this.name = 'TransferBoundaryError';
   }
+}
+
+/** An accrual and a covered expense are spending: a bulk re-typing refuses them, like a transfer's boundary. */
+function refuseProvisionRetype(docs: DocumentSnapshot[], newType: ExpenseType): void {
+  if (newType === 'variable' || !docs.some((docSnapshot) => docSnapshot.data()?.provision)) return;
+  throw new TransferBoundaryError(describeProvisionRefusal({ kind: 'type' }));
 }
 
 /**
@@ -85,7 +95,7 @@ export async function getAllExpenses(userId: string): Promise<Expense[]> {
 
     const expenses = querySnapshot.docs.map(doc => ({
       id: doc.id,
-      ...doc.data(),
+      ...withNormalizedType(doc.data()),
       date: doc.data().date?.toDate() || new Date(),
       createdAt: doc.data().createdAt?.toDate() || new Date(),
       updatedAt: doc.data().updatedAt?.toDate() || new Date(),
@@ -155,7 +165,7 @@ export async function getExpensesByDateRange(
 
     const expenses = querySnapshot.docs.map(doc => ({
       id: doc.id,
-      ...doc.data(),
+      ...withNormalizedType(doc.data()),
       date: doc.data().date?.toDate() || new Date(),
       createdAt: doc.data().createdAt?.toDate() || new Date(),
       updatedAt: doc.data().updatedAt?.toDate() || new Date(),
@@ -216,6 +226,7 @@ export async function createExpenseSettledOnDate(
   now: Date,
   fee?: ExpenseFee
 ): Promise<{ ids: string[]; parents: Expense[]; appliedEffects: BalanceEffect[]; appliedDebtRows: DebtRow[] }> {
+  if (expenseData.provisionUses?.length) await assertUsesFit(userId, expenseData.provisionUses);
   const created = await writeExpenseRows(userId, expenseData, categoryName, subCategoryName, now, fee);
   // The rows already happened that repay a loan: applied by the caller with the balances
   // (lib/services/debtRepaymentService.ts), in date order on the debt as it stands. A fee row
@@ -380,7 +391,8 @@ function buildSingleExpenseDoc(
   // This allows simple sum() for net cashflow without conditional logic
   let amount = Math.abs(expenseData.amount);
   if (expenseData.type !== 'income' && expenseData.type !== 'transfer') {
-    amount = -amount;
+    // `|| 0`: a whole-covered expense counts 0, never −0.
+    amount = -amount || 0;
   }
 
   const row: WrittenRow = {
@@ -390,6 +402,8 @@ function buildSingleExpenseDoc(
     linkedCashAssetId: expenseData.linkedCashAssetId,
     transferCashAssetId: expenseData.transferCashAssetId,
     debtAssetId: expenseData.type === 'debt' ? expenseData.debtAssetId : undefined,
+    provision: expenseData.provision,
+    cashAmount: expenseData.cashAmount,
   };
   // The payoff flag rides with the row the caller applies NOW (`applyDebtRepayments` reads it):
   // without it a payoff saved today would be split like an instalment (seen in the browser, 2026-10-10).
@@ -419,6 +433,11 @@ function buildSingleExpenseDoc(
     personalMemberId: expenseData.personalMemberId,
     // «Fuori dal budget» is stored only when set: absent means counted (types/expenses.ts).
     excludeFromBudget: expenseData.excludeFromBudget ? true : undefined,
+    // Accantonamenti (lib/utils/provisions.ts): set by the form on single spending rows only.
+    provision: expenseData.provision,
+    provisionDue: expenseData.provisionDue,
+    provisionUses: expenseData.provisionUses,
+    cashAmount: expenseData.cashAmount,
     transferFeeExpenseId: expenseData.transferFeeExpenseId,
     feeOfTransferId: expenseData.feeOfTransferId,
     createdAt: now,
@@ -486,7 +505,7 @@ async function writeExpenseRows(
 }
 
 /**
- * Create a recurring expense series (fixed, variable or debt).
+ * Create a recurring expense series (spending or debt).
  *
  * The series is MATERIALISED: one real, future-dated document per occurrence, all sharing a
  * `recurringParentId` so they can be deleted together. Nothing downstream evaluates a rule —
@@ -561,7 +580,8 @@ async function createRecurringExpenses(
         recurringDay,
         recurringParentId: parentId,
         // The length the user chose, for «Rinnova per N mesi» (doc/promemoria-ricorrenze § 5.1, D-PR11).
-        recurringTerm: dates.length,
+        // A series started from a saved row passes the whole length, the first row included.
+        recurringTerm: expenseData.recurringTerm ?? dates.length,
         linkedCashAssetId,
         debtAssetId,
         ...settlement,
@@ -785,16 +805,17 @@ export async function updateExpense(
   categoryName?: string,
   subCategoryName?: string
 ): Promise<void> {
+  const expenseRef = doc(db, EXPENSES_COLLECTION, expenseId);
+  const existingExpense = await getDoc(expenseRef);
+  await assertProvisionEdit(existingExpense, updates);
   try {
-    const expenseRef = doc(db, EXPENSES_COLLECTION, expenseId);
-    const existingExpense = await getDoc(expenseRef);
 
     // If amount is being updated, ensure correct sign
     let updatedAmount = updates.amount;
     if (updatedAmount !== undefined && updates.type) {
       updatedAmount = Math.abs(updatedAmount);
       if (updates.type !== 'income' && updates.type !== 'transfer') {
-        updatedAmount = -updatedAmount;
+        updatedAmount = -updatedAmount || 0;
       }
     }
 
@@ -841,12 +862,107 @@ export async function deleteExpense(expenseId: string): Promise<void> {
   }
 }
 
+// ─── Accantonamenti (lib/utils/provisions.ts, D-CF43) ───────────────────────────
+
+/** A refused write on an accantonamento: its message is written for the reader (`describeWriteError` says it as it is). */
+const provisionError = (refusal: ProvisionRefusal): Error => userFacingError(describeProvisionRefusal(refusal));
+
+/** Every accrual of the account and every expense that used one: few rows, whatever their year. */
+export async function getProvisionRows(userId: string): Promise<Expense[]> {
+  const snapshot = await getDocs(
+    query(collection(db, EXPENSES_COLLECTION), where('userId', '==', userId), where('provision', 'in', ['accrual', 'use']))
+  );
+  return snapshot.docs.map(expenseFromSnapshot);
+}
+
+async function assertUsesFit(userId: string, uses: NonNullable<ExpenseFormData['provisionUses']>, editingId?: string): Promise<void> {
+  const refusal = checkUses(summarizeProvisions(await getProvisionRows(userId), new Date()), uses, editingId);
+  if (refusal) throw provisionError(refusal);
+}
+
+/** An edit keeps the accruals consistent: a use still fits, an accrual never drops under what was used of it. */
+async function assertProvisionEdit(existing: DocumentSnapshot, updates: Partial<ExpenseFormData>): Promise<void> {
+  const stored = existing.data();
+  if (!stored) return;
+  const uses = Array.isArray(updates.provisionUses) ? updates.provisionUses : [];
+  if (uses.length > 0) await assertUsesFit(stored.userId, uses, existing.id);
+  if (stored.provision !== 'accrual') return;
+  const item = await readAccrual(stored.userId, existing.id);
+  if (updates.type && updates.type !== 'variable') throw provisionError({ kind: 'type' });
+  const refusal = checkAccrualChange(item, {
+    amount: updates.amount ?? stored.amount,
+    categoryId: updates.categoryId ?? stored.categoryId,
+  });
+  if (refusal) throw provisionError(refusal);
+}
+
+/** An accrual some expense uses cannot be deleted, unless that expense goes with it. */
+async function assertAccrualsDeletable(userId: string, rows: Expense[]): Promise<void> {
+  const going = new Set(rows.map((row) => row.id));
+  for (const item of summarizeProvisions(await getProvisionRows(userId), new Date())) {
+    if (!going.has(item.row.id)) continue;
+    const refusal = checkAccrualChange({ ...item, uses: item.uses.filter((use) => !going.has(use.row.id)) }, null);
+    if (refusal) throw provisionError(refusal);
+  }
+}
+
+async function readAccrual(userId: string, accrualId: string): Promise<ProvisionSummary> {
+  const item = summarizeProvisions(await getProvisionRows(userId), new Date()).find((summary) => summary.row.id === accrualId);
+  if (!item) throw provisionError({ kind: 'gone' });
+  return item;
+}
+
+/**
+ * «Rendi risparmio»: what is left of an accrual leaves the spending of the month it was set aside in. Only what
+ * was used stays; an accrual nobody used goes.
+ */
+export async function releaseProvision(userId: string, accrualId: string): Promise<void> {
+  const item = await readAccrual(userId, accrualId);
+  const ref = doc(db, EXPENSES_COLLECTION, accrualId);
+  const kept = amountAfterRelease(item);
+  if (kept === 0) await deleteDoc(ref);
+  else await updateDoc(ref, { amount: -kept, updatedAt: new Date() });
+  await afterProvisionChange(userId, item);
+}
+
+/** «Sposta»: what is left becomes an accrual of another category, on the same date; the month's total does not move. */
+export async function moveProvision(
+  userId: string,
+  accrualId: string,
+  target: { categoryId: string; categoryName: string }
+): Promise<void> {
+  const item = await readAccrual(userId, accrualId);
+  if (item.left === 0) throw provisionError({ kind: 'too-much', available: 0 });
+  const now = new Date();
+  const batch = writeBatch(db);
+  const ref = doc(db, EXPENSES_COLLECTION, accrualId);
+  const kept = amountAfterRelease(item);
+  if (kept === 0) {
+    batch.update(ref, { ...target, subCategoryId: deleteField(), subCategoryName: deleteField(), updatedAt: now });
+  } else {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the fields the new row does not inherit
+    const { id, subCategoryId, subCategoryName, date, createdAt, updatedAt, ...rest } = item.row;
+    batch.update(ref, { amount: -kept, updatedAt: now });
+    batch.set(
+      doc(collection(db, EXPENSES_COLLECTION)),
+      removeUndefinedFields({ ...rest, ...target, userId, amount: -item.left, date: Timestamp.fromDate(date), createdAt: now, updatedAt: now })
+    );
+  }
+  await batch.commit();
+  await afterProvisionChange(userId, item);
+}
+
+async function afterProvisionChange(userId: string, item: ProvisionSummary): Promise<void> {
+  await invalidateDashboardOverviewSummary(userId, 'expense_updated');
+  await markExpenseMonthsChanged(userId, [item.row.date], 'provision_changed');
+}
+
 /** A stored expense document as the app reads it: Timestamps converted to Dates. */
 function expenseFromSnapshot(snapshot: DocumentSnapshot): Expense {
   const data = snapshot.data()!;
   return {
     id: snapshot.id,
-    ...data,
+    ...withNormalizedType(data),
     date: data.date?.toDate() || new Date(),
     createdAt: data.createdAt?.toDate() || new Date(),
     updatedAt: data.updatedAt?.toDate() || new Date(),
@@ -889,6 +1005,7 @@ export async function getFeesOf(userId: string, rows: Pick<Expense, 'id' | 'tran
  * in the same batch, so the parent never points at a row that is gone.
  */
 export async function deleteExpenseRows(userId: string, rows: Expense[]): Promise<void> {
+  if (rows.some((row) => row.provision === 'accrual')) await assertAccrualsDeletable(userId, rows);
   try {
     const deletedIds = new Set(rows.map((row) => row.id));
     const batch = writeBatch(db);
@@ -971,7 +1088,7 @@ export function calculateTotalIncome(expenses: Expense[]): number {
 }
 
 /** Expense types that count as real spending (excludes income and transfers). */
-export const COUNTABLE_EXPENSE_TYPES: ExpenseType[] = ['fixed', 'variable', 'debt'];
+export const COUNTABLE_EXPENSE_TYPES: ExpenseType[] = ['variable', 'debt'];
 
 /** Returns true if the expense is a real spending entry (not income or transfer). */
 export function isCountableExpense(e: Expense): boolean {
@@ -1281,6 +1398,7 @@ export async function moveExpensesToCategory(
     if (crossesTransferBoundary(oldType, newType)) {
       throw new TransferBoundaryError();
     }
+    refuseProvisionRetype(querySnapshot.docs, newType);
 
     const flipSign = needsSignFlip(oldType, newType);
     const batch = writeBatch(db);
@@ -1359,6 +1477,7 @@ export async function moveExpensesFromSubCategory(
     if (crossesTransferBoundary(oldType, newType)) {
       throw new TransferBoundaryError();
     }
+    refuseProvisionRetype(querySnapshot.docs, newType);
 
     const flipSign = needsSignFlip(oldType, newType);
     const batch = writeBatch(db);
@@ -1437,6 +1556,7 @@ export async function updateExpensesType(
     if (crossesTransferBoundary(oldType, newType)) {
       throw new TransferBoundaryError();
     }
+    refuseProvisionRetype(querySnapshot.docs, newType);
 
     const flipSign = needsSignFlip(oldType, newType);
     const batch = writeBatch(db);
@@ -1498,7 +1618,7 @@ export async function getExpensesByRecurringParentId(
 
     return snapshot.docs.map(doc => ({
       id: doc.id,
-      ...doc.data(),
+      ...withNormalizedType(doc.data()),
       date: doc.data().date?.toDate() || new Date(),
       createdAt: doc.data().createdAt?.toDate() || new Date(),
       updatedAt: doc.data().updatedAt?.toDate() || new Date(),
@@ -1539,7 +1659,7 @@ export async function getExpensesByInstallmentParentId(
 
     return snapshot.docs.map(doc => ({
       id: doc.id,
-      ...doc.data(),
+      ...withNormalizedType(doc.data()),
       date: doc.data().date?.toDate() || new Date(),
       createdAt: doc.data().createdAt?.toDate() || new Date(),
       updatedAt: doc.data().updatedAt?.toDate() || new Date(),
@@ -1637,8 +1757,64 @@ export async function renewRecurringSeries(
   term: number,
   now: Date
 ): Promise<{ count: number; first: Date | null; last: Date | null }> {
-  const renewal = buildRenewal(last, term);
-  if (renewal.count === 0 || !last.recurringParentId) return { count: 0, first: null, last: null };
+  const { renewal } = await writeOccurrencesAfter(userId, last, term, undefined, now);
+  if (renewal.count === 0) return { count: 0, first: null, last: null };
+  return { count: renewal.count, first: renewal.rows[0].date, last: renewal.rows[renewal.rows.length - 1].date };
+}
+
+/**
+ * Turn a saved row into the first occurrence of a series of `term` (D-CF42, «Ricorrenza» on an edited
+ * row). The `term − 1` rows after it are written first, then the row itself is marked: a failure in between
+ * leaves the row as it was. Unlike a renewal's, these rows can be in the past: their effects are returned
+ * for the caller to apply, exactly like `createExpenseSettledOnDate`.
+ */
+export async function startSeriesFromRow(
+  userId: string,
+  row: Expense,
+  term: number,
+  now: Date
+): Promise<{ row: Expense; count: number; appliedEffects: BalanceEffect[]; appliedDebtRows: DebtRow[] }> {
+  const first: Expense = {
+    ...row,
+    isRecurring: true,
+    recurringFrequency: resolveRecurrenceFrequency(row.recurringFrequency),
+    recurringDay: row.recurringDay ?? row.date.getDate(),
+    recurringParentId: `recurring-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
+    recurringTerm: term,
+  };
+  const { renewal, written } = await writeOccurrencesAfter(userId, first, term - 1, term, now);
+  await updateDoc(
+    doc(db, EXPENSES_COLLECTION, row.id),
+    removeUndefinedFields({
+      isRecurring: true,
+      recurringFrequency: first.recurringFrequency,
+      recurringDay: first.recurringDay,
+      recurringParentId: first.recurringParentId,
+      recurringTerm: term,
+      debitCheckOff: first.debitCheckOff,
+      updatedAt: now,
+    })
+  );
+  const rows = written?.rows ?? [];
+  const ids = written?.ids ?? [];
+  return {
+    row: first,
+    count: renewal.count,
+    appliedEffects: rows.flatMap(appliedBalanceEffectsOf),
+    appliedDebtRows: rows.map((r, index) => ({ ...r, id: ids[index] })).filter((r) => repaysDebt(r) && !r.balancePending),
+  };
+}
+
+/** `count` rows after `last` in its series, copied from it with its fee row; `term` is the length they carry (default `count`). */
+async function writeOccurrencesAfter(
+  userId: string,
+  last: Expense,
+  count: number,
+  term: number | undefined,
+  now: Date
+): Promise<{ renewal: Renewal; written: WrittenRows | null }> {
+  const renewal = buildRenewal(last, last.recurringParentId ? count : 0);
+  if (renewal.count === 0) return { renewal, written: null };
   const feeRow = await getFeeOf(last);
   const fee: ExpenseFee | undefined = feeRow
     ? {
@@ -1667,6 +1843,7 @@ export async function renewRecurringSeries(
     recurringFrequency: fields.recurringFrequency,
     recurringDay: fields.recurringDay,
     recurringCount: renewal.count,
+    recurringTerm: term,
     recurringParentId: fields.recurringParentId,
     linkedCashAssetId: fields.linkedCashAssetId,
     debtAssetId: fields.debtAssetId,
@@ -1676,8 +1853,7 @@ export async function renewRecurringSeries(
     excludeFromBudget: fields.excludeFromBudget,
     debitCheckOff: fields.debitCheckOff,
   };
-  await writeExpenseRows(userId, formData, fields.categoryName, fields.subCategoryName, now, fee);
-  return { count: renewal.count, first: renewal.rows[0].date, last: renewal.rows[renewal.rows.length - 1].date };
+  return { renewal, written: await writeExpenseRows(userId, formData, fields.categoryName, fields.subCategoryName, now, fee) };
 }
 
 /**

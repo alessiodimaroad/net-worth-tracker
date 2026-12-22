@@ -112,6 +112,7 @@ describe('every key builder under a persisted prefix', () => {
     'expenses.categories',
     'expenses.flows',
     'expenses.month',
+    'expenses.provisions',
     'expenses.range',
     'goals.all',
     'hallOfFame.all',

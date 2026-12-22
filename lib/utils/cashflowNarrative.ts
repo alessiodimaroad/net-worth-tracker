@@ -39,7 +39,7 @@ import { TRACKING_SECTION_IDS, comparedDaysOfPreviousMonth, isYearToDate, resolv
 import type { RowAnswerMap } from '@/components/ui/row-answers';
 import type { TrendReading, TrendScissors } from '@/lib/utils/spendingTrend';
 import type { AnnualQuota, AnnualQuotaPart } from '@/lib/utils/annualQuota';
-import { estimatedSavings, type TrackingBudgetReading, type TrackingCeilingState } from '@/lib/utils/trackingBudget';
+import type { TrackingBudgetReading, TrackingCeilingState } from '@/lib/utils/trackingBudget';
 
 /** A month saving this share of its income or more is going well (the Panoramica's bar). */
 export const GOOD_SAVINGS_RATE = 20;
@@ -480,26 +480,11 @@ export function buildCashflowVerdict(input: CashflowVerdictInput): PageVerdictMo
 
 // ─── The budget verdict (CF4, doc/cashflow-revisione/README.md § 5.4) ────────────────
 
-/** «Con lo stipendio del 27 …» / «Con le entrate del mese …» / «Il mese chiude …» + the savings, or null. */
-function savingsLine(reading: TrackingBudgetReading): Narrative | null {
-  const savings = estimatedSavings(reading);
-  if (savings === null) return null;
-  const rows = reading.income.scheduledRows;
-  let opening: string;
-  if (rows.length === 0) opening = 'Il mese chiude con';
-  else if (rows.length === 1) {
-    const salary = /stipendi/i.test(rows[0].label);
-    opening = `Con ${salary ? 'lo stipendio' : "l'entrata"} del ${rows[0].day} il mese chiude con`;
-  } else opening = 'Con le entrate del mese il mese chiude con';
-  const outcome = savings < 0 ? [prose(' un disavanzo di circa '), signed(euro(savings), 'negative')] : [prose(' un risparmio di circa '), signed(euro(savings), 'positive')];
-  return [prose(` ${opening}`), ...outcome, prose('.')];
-}
-
 /**
  * The verdict of a running or future month with a ceiling that what has happened has not exceeded:
  * «A dicembre puoi spendere ancora 600 €.», read on the ceiling (D-CF3: every spending row that counts for
  * the budget, the calendar to month end included). The tone is neutral under the ceiling, `warning` when
- * the pace takes the month over it, never on the figure itself (D-CF9, rule 8). On a phone the strip says
+ * what is already in the calendar takes the month over it, never on the figure itself (D-CF9, rule 8). On a phone the strip says
  * the figures, so the sentence goes whole behind «Il perché» (`leadLength: 0`).
  */
 export function buildTrackingBudgetVerdict(reading: TrackingBudgetReading, month: number): PageVerdictModel {
@@ -528,10 +513,6 @@ export function buildTrackingBudgetVerdict(reading: TrackingBudgetReading, month
     };
   }
 
-  const hasEstimate = reading.estimate !== null;
-  const closing: Narrative = hasEstimate ? [prose(' Al ritmo attuale chiudi a '), figure(`~${euro(reading.estimate as number)}`)] : [];
-  const savings = savingsLine(reading);
-  const tail = (dentro: boolean): Narrative => [...closing, ...(hasEstimate && dentro ? [prose(', dentro il tetto')] : []), ...(hasEstimate ? [prose('.')] : []), ...(savings ?? [])];
   const inCalendar = reading.scheduled > 0 ? [prose(' e ne hai '), calendar, prose(' già in calendario')] : [];
 
   // The calendar alone carries the month to the ceiling or past it.
@@ -543,8 +524,6 @@ export function buildTrackingBudgetVerdict(reading: TrackingBudgetReading, month
       sentence: [
         prose('Sul tetto di '), ceiling, prose(' hai speso '), spent, prose(' e ne hai '), calendar, prose(' in calendario'),
         ...(over > 0 ? [prose(': sono '), figure(euro(over)), prose(' oltre il tetto.')] : [prose(': non resta nulla da spendere.')]),
-        ...(hasEstimate ? [prose(' Al ritmo attuale chiudi a '), figure(`~${euro(reading.estimate as number)}`), prose('.')] : []),
-        ...(savings ?? []),
       ],
       leadLength: 0,
       restLabel,
@@ -555,25 +534,6 @@ export function buildTrackingBudgetVerdict(reading: TrackingBudgetReading, month
   const perDay = reading.perDay !== null ? Math.round(reading.perDay) : null;
   const daysPhrase = `${reading.daysLeft} ${pluralize(reading.daysLeft, 'giorno', 'giorni')}`;
 
-  // The pace takes the month over the ceiling.
-  if (reading.estimate !== null && reading.estimate > reading.ceiling) {
-    const day = reading.crossingDay ?? reading.daysInMonth;
-    return {
-      headline: `${monthName} puoi spendere ancora ${euro(reading.remaining)}, ma al ritmo attuale lo superi il ${day}.`,
-      tone: 'warning',
-      sentence: [
-        prose('Sul tetto di '), ceiling, prose(' hai speso '), spent, ...(reading.scheduled > 0 ? [prose(' e ne hai '), calendar, prose(' in calendario')] : []),
-        prose(': per restarci '),
-        ...(perDay !== null ? [prose('servono '), figure(euro(perDay)), prose(' al giorno, oggi ne spendi ')] : [prose('oggi ne spendi ')]),
-        figure(euro(reading.pace ?? 0)),
-        prose('.'),
-        ...tail(false),
-      ],
-      leadLength: 0,
-      restLabel,
-    };
-  }
-
   return {
     headline: `${monthName} puoi spendere ancora ${euro(reading.remaining)}.`,
     tone: 'neutral',
@@ -582,7 +542,6 @@ export function buildTrackingBudgetVerdict(reading: TrackingBudgetReading, month
       prose(': restano '), remaining,
       ...(perDay !== null ? [prose(', circa '), figure(euro(perDay)), prose(` al giorno per ${daysPhrase}`)] : []),
       prose('.'),
-      ...tail(true),
     ],
     leadLength: 0,
     restLabel,

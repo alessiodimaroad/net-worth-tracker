@@ -310,7 +310,7 @@ export function formatBundleForPrompt(
   const shareOfExpenses = (value: number): string =>
     totalExpenses !== 0 ? share((value / totalExpenses) * 100) : share(0);
 
-  // Coarse-grained view first, so the model has the Fisse/Variabili/Debiti mix (or the email's
+  // Coarse-grained view first, so the model has the Spese/Debiti mix (or the email's
   // 50/30/20 roles) in mind before it reads the long category list.
   if (options.spendingRoles && options.spendingRoles.rows.length > 0) {
     lines.push(...formatEmailSpendingRoles(options.spendingRoles, eur));

@@ -70,7 +70,7 @@ function makeExpense(
 
 describe('isCountableExpense', () => {
   it('returns true for fixed, variable, debt', () => {
-    expect(isCountableExpense(makeExpense('fixed', -500))).toBe(true)
+    expect(isCountableExpense(makeExpense('variable', -500))).toBe(true)
     expect(isCountableExpense(makeExpense('variable', -200))).toBe(true)
     expect(isCountableExpense(makeExpense('debt', -300))).toBe(true)
   })
@@ -86,7 +86,7 @@ describe('isCountableExpense', () => {
   it('COUNTABLE_EXPENSE_TYPES does not include transfer or income', () => {
     expect(COUNTABLE_EXPENSE_TYPES).not.toContain('transfer')
     expect(COUNTABLE_EXPENSE_TYPES).not.toContain('income')
-    expect(COUNTABLE_EXPENSE_TYPES).toEqual(['fixed', 'variable', 'debt'])
+    expect(COUNTABLE_EXPENSE_TYPES).toEqual(['variable', 'debt'])
   })
 })
 
@@ -97,7 +97,7 @@ describe('isCountableExpense', () => {
 describe('expense calculations exclude transfers', () => {
   const expenses = [
     makeExpense('income', 5000),
-    makeExpense('fixed', -1000),
+    makeExpense('variable', -1000),
     makeExpense('variable', -200),
     makeExpense('transfer', 500), // stored positive, should be ignored
   ]
@@ -123,7 +123,7 @@ describe('getCashFlowsFromExpenses excludes transfers', () => {
   it('transfer expenses do not contribute to cash flow data', () => {
     const expenses = [
       makeExpense('income', 3000, { date: new Date(2025, 0, 15) }),
-      makeExpense('fixed', -800, { date: new Date(2025, 0, 20) }),
+      makeExpense('variable', -800, { date: new Date(2025, 0, 20) }),
       makeExpense('transfer', 500, { date: new Date(2025, 0, 25) }),
     ]
     const start = new Date(2025, 0, 1)
@@ -143,13 +143,13 @@ describe('getCashFlowsFromExpenses excludes transfers', () => {
 // ---------------------------------------------------------------------------
 
 describe('budget matching excludes transfers', () => {
-  it('transfer expense never matches a type-scope budget item', () => {
+  it('transfer expense never matches the target over every income', () => {
     const item: BudgetItem = {
       id: 'b1',
-      kind: 'expense',
+      kind: 'income',
       scope: 'type',
       period: 'monthly',
-      expenseType: 'fixed',
+      expenseType: 'income',
       amount: 1000,
       order: 0,
     }
@@ -203,7 +203,7 @@ describe('monthly expense summary logic excludes transfers from totals', () => {
     // that transfers are excluded from totalIncome and totalExpenses.
     const expenses = [
       makeExpense('income', 5000),
-      makeExpense('fixed', -1000),
+      makeExpense('variable', -1000),
       makeExpense('variable', -200),
       makeExpense('transfer', 500),
     ]

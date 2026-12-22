@@ -82,7 +82,7 @@ import type {
 } from '@/types/assistant';
 import { buildPeriodComparison, MAX_CATEGORY_DELTAS } from '@/lib/server/emailPeriodComparison';
 import type { PeriodComparison, MetricDelta, ComparisonSet } from '@/lib/server/emailPeriodComparison';
-import { evaluateBudgetAlerts } from '@/lib/utils/budgetUtils';
+import { evaluateBudgetAlerts, isRetiredTypeBudget } from '@/lib/utils/budgetUtils';
 import { DEFAULT_ALERT_THRESHOLDS } from '@/types/budget';
 import type { BudgetAlert, BudgetItem } from '@/types/budget';
 import { type Expense, type ExpenseCategory, type ExpenseType, EXPENSE_TYPE_LABELS } from '@/types/expenses';
@@ -134,6 +134,7 @@ import {
   rankPeriodByNetWorthGrowth,
   type PeriodGrowthRank,
 } from '@/lib/utils/hallOfFameRecords';
+import { withNormalizedType } from '@/lib/utils/expenseKind';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -161,7 +162,7 @@ export interface MonthlyEmailData {
   allIncomeCategories: Array<{ key: string; name: string; amount: number }>; // all income categories sorted desc
   topIndividualExpenses: Array<{ description: string; categoryName: string; subCategoryName?: string; amount: number }>; // top transactions (5, or 10 for yearly)
   topIndividualIncome: Array<{ description: string; categoryName: string; subCategoryName?: string; amount: number }>; // top income transactions (used only in the yearly report)
-  expensesByType: Array<{ type: ExpenseType; label: string; amount: number }>; // Fisse/Variabili/Debiti, sorted desc
+  expensesByType: Array<{ type: ExpenseType; label: string; amount: number }>; // Spese/Debiti, sorted desc
   // The same outflows by 50/30/20 role, only with `spendingRolesEnabled` (owner's call, 2026-10-05):
   // when present it REPLACES the type split in the expense tile's footer and in the prompt.
   // null = roles off or unreadable; undefined on data built before the field existed.
@@ -809,10 +810,8 @@ function formatBudgetAlertsForPrompt(emailData: MonthlyEmailData): string[] {
   const lines = ['--- AVVISI BUDGET DEL MESE ---'];
   for (const alert of alerts) {
     const state = alert.level === 'exceeded' ? 'budget superato' : `soglia ${alert.threshold}% superata`;
-    const forecast =
-      alert.forecastedOverrun && alert.level !== 'exceeded' ? ' · sforamento previsto a fine mese' : '';
     lines.push(
-      `- ${alert.label}: ${formatEur(alert.spent)} su ${formatEur(alert.budgetAmount)} (${Math.round(alert.usedRatio * 100)}%) — ${state}${forecast}`
+      `- ${alert.label}: ${formatEur(alert.spent)} su ${formatEur(alert.budgetAmount)} (${Math.round(alert.usedRatio * 100)}%) — ${state}`
     );
   }
   lines.push('');
@@ -1151,8 +1150,8 @@ export interface CashflowAggregation {
   expensesByType: Array<{ type: ExpenseType; label: string; amount: number }>;
 }
 
-// The three real spending types, in the order shown in the email (structural first).
-const EMAIL_EXPENSE_TYPE_ORDER: ExpenseType[] = ['fixed', 'variable', 'debt'];
+// The two spending types, in the order shown in the email.
+const EMAIL_EXPENSE_TYPE_ORDER: ExpenseType[] = ['variable', 'debt'];
 
 /**
  * Aggregates a set of expense docs into income/expense totals and per-category /
@@ -1184,7 +1183,7 @@ export function aggregateExpenses(
     [];
 
   for (const doc of docs) {
-    const data = doc.data() as {
+    const data = withNormalizedType(doc.data()) as {
       amount: number;
       type?: ExpenseType;
       categoryName?: string;
@@ -1227,7 +1226,7 @@ export function aggregateExpenses(
       }
       expenseCategoryTotals[key].amount += absAmount;
 
-      // Per-type totals — only the three real spending types contribute.
+      // Per-type totals — only the spending types contribute.
       if (data.type && EMAIL_EXPENSE_TYPE_ORDER.includes(data.type)) {
         expenseTypeTotals[data.type] = (expenseTypeTotals[data.type] ?? 0) + absAmount;
       }
@@ -1305,8 +1304,7 @@ function aggregateDividends(
  * as the in-app banner (evaluateBudgetAlerts), so the email and the UI never
  * disagree. Returns an empty array when alerts are disabled or no budgets exist.
  *
- * `now` is pinned to the period-end day so the forecast collapses to actuals for
- * the completed month (daysElapsed === daysInMonth → no extrapolation).
+ * `now` is pinned to the period-end day, so every row of the completed month is booked.
  */
 async function buildBudgetAlertsForMonth(
   userId: string,
@@ -1323,6 +1321,7 @@ async function buildBudgetAlertsForMonth(
   // Monthly email evaluates only monthly budgets: annual budgets are year-to-date
   // and the query window here is a single month.
   const items = ((data.items ?? []) as Array<BudgetItem & { monthlyAmount?: number }>)
+    .filter((item) => !isRetiredTypeBudget(item))
     .map((item) => ({
       ...item,
       kind: item.kind ?? (item.scope === 'type' && item.expenseType === 'income' ? 'income' : 'expense'),
@@ -1335,7 +1334,7 @@ async function buildBudgetAlertsForMonth(
   const expenses: Expense[] = expenseDocs.map((doc) => {
     const e = doc.data();
     return {
-      ...(e as Expense),
+      ...(withNormalizedType(e) as Expense),
       date: e.date?.toDate ? e.date.toDate() : e.date,
     };
   });
@@ -1596,7 +1595,7 @@ async function buildEmailPortfolio(input: {
   const contributions = contributionsRead.value;
   const expenses = input.expenseDocs.map((doc) => {
     const data = doc.data();
-    return { ...data, id: doc.id, date: data.date?.toDate?.() ?? new Date() } as Expense;
+    return { ...withNormalizedType(data), id: doc.id, date: data.date?.toDate?.() ?? new Date() } as Expense;
   });
 
   // Storico's Driver over the window: the email's own two snapshots and every real one between.
@@ -1700,9 +1699,9 @@ async function buildExpensesByRoleForPeriod(
     const categoriesSnap = await adminDb.collection('expenseCategories').where('userId', '==', userId).get();
     const categories = categoriesSnap.docs.map((doc) => {
       const data = doc.data();
-      return { id: doc.id, ...data, subCategories: data.subCategories ?? [] } as ExpenseCategory;
+      return { id: doc.id, ...withNormalizedType(data), subCategories: data.subCategories ?? [] } as ExpenseCategory;
     });
-    const expenses = expenseDocs.map((doc) => ({ ...doc.data(), id: doc.id }) as Expense);
+    const expenses = expenseDocs.map((doc) => ({ ...withNormalizedType(doc.data()), id: doc.id }) as Expense);
     return summarizeEmailSpendingRoles(summarizeSpendingRoles(expenses, categories), totalExpenses);
   } catch (error) {
     console.error('Failed to build the spending by role', { userId, error });
@@ -1723,7 +1722,7 @@ async function buildExpenseSplitForPeriod(
     const expenses = expenseDocs.map((doc) => {
       const data = doc.data();
       return {
-        ...data,
+        ...withNormalizedType(data),
         id: doc.id,
         date: data.date?.toDate?.() ?? new Date(),
       } as Expense;
@@ -1956,10 +1955,9 @@ function buildBudgetTile(data: MonthlyEmailData): string {
   const reading = describeBudgetAlertsTile(alerts.map((alert) => ({ label: alert.label, level: alert.level })));
 
   const rows = alerts.map((alert) => {
-    const forecast = alert.forecastedOverrun && alert.level !== 'exceeded' ? ' · sforamento previsto a fine mese' : '';
     return {
       label: alert.label,
-      caption: `${formatEur(alert.spent)} / ${formatEur(alert.budgetAmount)} · ${formatPercentageIt(alert.usedRatio * 100, 0)}${forecast}`,
+      caption: `${formatEur(alert.spent)} / ${formatEur(alert.budgetAmount)} · ${formatPercentageIt(alert.usedRatio * 100, 0)}`,
       level: alert.level,
     };
   });

@@ -162,6 +162,9 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   its too-light / too-dark fallback to `CHART_COLORS` now fires on the served forms too (before, it never did): a theme
   whose served chart slot is above L 0.82 in light, or below 0.30 in dark, now paints the static slot instead.
   **`colorToHex`** turns any served form into `#rrggbb` for Nivo, through `lib/hooks/useCssColorTokens.ts`.
+- **A token `useCssColorTokens` asks for must be in `THEME_HEX_TOKENS`** (`lib/utils/themePalette.ts`), or it silently gets
+  its fallback: the seven of the Flusso (`--role-income`, `--role-budget`, `--type-flow-*`) were missing until 2026-12-22
+  and «Per tipo» drew the historical palette in Lime Frost. Pinned by `__tests__/flussoTokens.test.ts`.
 - **The 50/30/20 roles** (`--role-income · --role-budget · --role-need · --role-want · --role-saving ·
   --role-unclassified · --role-deficit`, Analisi's Flusso): aliases in `:root` (`--flow-in`, `--muted-foreground`,
   `--flow-out`, `--chart-4`, `--flow-in`, `--muted-foreground`, `--destructive`), the approved triad in Lime Frost

@@ -54,7 +54,7 @@ function row(id: string, partial: Partial<Expense> & Pick<Expense, 'amount' | 'd
 const r1 = row('r1', { type: 'income', categoryId: 'stipendio', categoryName: 'Stipendio', amount: 2500, date: italy('2025-03-27T12:00:00') });
 const r2 = row('r2', { categoryId: 'spesa', subCategoryId: 'super', subCategoryName: 'Supermercato', amount: -120.4, date: italy('2025-03-10T12:00:00') });
 const r3 = row('r3', { categoryId: 'spesa', subCategoryId: 'super', subCategoryName: 'Supermercato', amount: -79.6, date: italy('2025-03-15T12:00:00') });
-const r4 = row('r4', { type: 'fixed', categoryId: 'casa', categoryName: 'Casa', subCategoryId: 'affitto', subCategoryName: 'Affitto', amount: -800, date: italy('2025-03-05T12:00:00') });
+const r4 = row('r4', { type: 'variable', categoryId: 'casa', categoryName: 'Casa', subCategoryId: 'affitto', subCategoryName: 'Affitto', amount: -800, date: italy('2025-03-05T12:00:00') });
 const r5 = row('r5', { type: 'transfer', categoryId: 'trasf', categoryName: 'Trasferimenti', amount: 300, date: italy('2025-03-20T12:00:00') });
 const r6 = row('r6', { categoryId: 'comm', categoryName: 'Commissioni', amount: -2.5, feeOfTradeId: 'trade-1', date: italy('2025-03-12T12:00:00') });
 const r7 = row('r7', { type: 'income', categoryId: 'dividendi', categoryName: 'Dividendi', amount: 50, date: italy('2025-03-01T00:00:00') });
@@ -73,7 +73,7 @@ describe('buildMonthTotals (CA1)', () => {
     // r2 + r3 = −120,40 − 79,60 = −200,00 in two rows
     expect(byKey['variable/spesa/super/'].sum).toBeCloseTo(-200, 9);
     expect(byKey['variable/spesa/super/'].count).toBe(2);
-    expect(byKey['fixed/casa/affitto/']).toMatchObject({ sum: -800, count: 1 });
+    expect(byKey['variable/casa/affitto/']).toMatchObject({ sum: -800, count: 1 });
     expect(byKey['transfer/trasf//']).toMatchObject({ sum: 300, count: 1 });
     expect(byKey['variable/comm//fee']).toMatchObject({ sum: -2.5, count: 1, tradeFee: true });
     expect(byKey['income/dividendi//']).toMatchObject({ sum: 50, count: 1 });

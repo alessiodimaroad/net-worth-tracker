@@ -361,7 +361,7 @@ export const EXPENSE_TYPE_PICKER_READING: Narrative = [
  * A transfer says what it is NOT counted in, because that is the whole reason the type exists
  * and the only thing a reader can get wrong about it.
  */
-export function describeExpenseIntent(type: 'variable' | 'fixed' | 'debt' | 'income' | 'transfer'): Narrative {
+export function describeExpenseIntent(type: 'variable' | 'debt' | 'income' | 'transfer'): Narrative {
   switch (type) {
     case 'income':
       return [
@@ -378,7 +378,7 @@ export function describeExpenseIntent(type: 'variable' | 'fixed' | 'debt' | 'inc
     case 'debt':
       return [
         {
-          text: 'Una rata entra nelle spese del mese e nei budget per tipo; cadendo a data fissa, non viene proiettata a fine mese.',
+          text: 'Una rata entra nelle spese del mese e nei budget della categoria che scegli.',
         },
       ];
     default:
@@ -391,13 +391,15 @@ export function describeExpenseIntent(type: 'variable' | 'fixed' | 'debt' | 'inc
 }
 
 export interface ExpenseDeleteFacts {
-  type: 'variable' | 'fixed' | 'debt' | 'income' | 'transfer';
+  type: 'variable' | 'debt' | 'income' | 'transfer';
   /** The row's amount, any sign. */
   amount: number;
   /** The row moved a cash account (`linkedCashAssetId`), so deleting it moves the account back. */
   hasAccount: boolean;
   /** A transfer carrying a fee row (`transferFeeExpenseId`): the fee goes with it. */
   hasFee?: boolean;
+  /** Accantonamenti (lib/utils/provisions.ts): the row used some, and they are open again without it. */
+  usesProvision?: boolean;
 }
 
 /**
@@ -413,11 +415,12 @@ export function describeExpenseDeleteConsequence(facts: ExpenseDeleteFacts): str
     // here, or the reader finds a cost missing from the month with no delete to explain it.
     return facts.hasFee ? `${base}, e la sua commissione con lui.` : `${base}.`;
   }
-  if (!facts.hasAccount) return 'Eliminando, la voce sparisce dal periodo e dai budget.';
+  const reopened = facts.usesProvision ? ' L’accantonamento usato torna disponibile; un avanzo già reso risparmio o spostato resta com’è.' : '';
+  if (!facts.hasAccount) return `Eliminando, la voce sparisce dal periodo e dai budget.${reopened}`;
   const amount = cachedFormatCurrencyEUR(Math.abs(facts.amount));
   return facts.type === 'income'
     ? `Eliminando, il conto viene addebitato di ${amount}.`
-    : `Eliminando, il conto viene riaccreditato di ${amount}.`;
+    : `Eliminando, il conto viene riaccreditato di ${amount}.${reopened}`;
 }
 
 export interface SeriesDeleteFacts {
@@ -1061,7 +1064,7 @@ export interface ExpenseFeeFieldFacts {
   /** The fee the row already carries, as saved (null: none). */
   savedAmount: number | null;
   /** The row's type: a transfer's fee leaves its origin, any other row's its account. */
-  type: 'variable' | 'fixed' | 'debt' | 'income' | 'transfer';
+  type: 'variable' | 'debt' | 'income' | 'transfer';
   /** A new series or instalment plan: the fee is charged on EVERY occurrence. */
   isSeries?: boolean;
 }

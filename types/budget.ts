@@ -1,10 +1,8 @@
-import { ExpenseType } from './expenses';
-
 // Budget feature types
 //
-// Budget items target expense types, categories, or subcategories.
+// Budget items target categories or subcategories; a target over every income has scope 'type'.
 // Scope drives which fields are populated:
-//   'type'        → expenseType only
+//   'type'        → expenseType 'income' only (spending types retired, D-CF42)
 //   'category'    → categoryId + categoryName
 //   'subcategory' → categoryId + categoryName + subCategoryId + subCategoryName
 //
@@ -30,8 +28,9 @@ export interface BudgetItem {
   kind: BudgetKind;
   scope: BudgetScope;
   period: BudgetPeriod;
-  // Populated only for scope='type' — expense items exclude 'income' and 'transfer'
-  expenseType?: Exclude<ExpenseType, 'transfer'>;
+  // Populated only for scope='type', and only 'income': an older document can still name a spending
+  // type, dropped at read (`isRetiredTypeBudget`)
+  expenseType?: 'income';
   // Populated for scope='category' | 'subcategory'
   categoryId?: string;
   categoryName?: string; // denormalized fallback if category is deleted
@@ -47,6 +46,9 @@ export interface BudgetItem {
 export interface BudgetConfig {
   userId: string;
   items: BudgetItem[];
+  // The budgets over a whole spending type found in the document and left out of `items` (D-CF42): the
+  // window names them until the next save, which writes the document without them.
+  retired?: { label: string; amount: number }[];
   // Overall monthly spending ceiling across all expenses. undefined = not set.
   // When set, the sum of expense Category budgets must not exceed it (validateBudgetAllocation).
   overallMonthlyAmount?: number;
@@ -93,46 +95,13 @@ export interface BudgetComparison {
   budgetUsedRatio: number;
 }
 
-// ==================== Spending Forecast ====================
+// ==================== Booked and scheduled ====================
 
-// How a budget scope's month-end figure is projected (budgetUtils.resolveItemPace):
-//   'variable' → the linear pace on what is booked to date, plus the rows already
-//                dated after today (the app's ONE projection rule, spendingProjection.ts).
-//   'fixed'    → no pace at all: a fixed or debt category is a charge that lands once
-//                (rent on the 1st, an instalment on the 27th), so projecting it by the
-//                day would flag it "at risk" all month. Only booked + scheduled rows count.
-export type BudgetPace = 'variable' | 'fixed';
-
-// What is booked in the month, split at today: the projection extrapolates only the former.
+// What is booked in the month, split at today: a row dated ahead is declared, never spent.
 export interface SpendingSplit {
-  // Of spentToDate, the fixed/debt rows that land once (never paced). Absent = 0, the item splits.
-  fixedToDate?: number;
   spentToDate: number;
   scheduled: number;
 }
-
-// End-of-month projection for a single budget scope (one item, or the overall budget).
-export interface SpendingForecast {
-  // Everything booked in the month (spentToDate + scheduled) — what the ratios read.
-  spentSoFar: number;
-  spentToDate: number;
-  scheduled: number;
-  // Monthly budget amount this forecast is measured against
-  budgetAmount: number;
-  // Month-end total: the pace on spentToDate + scheduled ('variable'), or spentSoFar ('fixed')
-  projectedTotal: number;
-  // budgetAmount − projectedTotal (negative = projected overspend)
-  remainingBudget: number;
-  // max(0, projectedTotal − budgetAmount) — how much the projection exceeds the budget
-  estimatedOverspend: number;
-  // Budget left for the rest of the month spread evenly over remaining days.
-  // 0 when the budget is already exhausted or the month is over.
-  dailyAllowance: number;
-  daysElapsed: number;
-  daysInMonth: number;
-}
-
-// ==================== Categories at Risk ====================
 
 // ==================== Budget Alerts ====================
 
@@ -149,12 +118,8 @@ export interface BudgetAlert {
   // ceiling), the year for an annual one. A row says which, because «3463 € su 1500 €»
   // without its window reads as a month.
   period: BudgetPeriod;
-  // Highest crossed threshold (e.g. 90) — 100+ means the budget is exceeded. For a
-  // forecast-only alert (nothing crossed yet) it reads 100 and `thresholdCrossed` is false.
+  // Highest crossed threshold (e.g. 90) — 100+ means the budget is exceeded.
   threshold: number;
-  // True when the spend BOOKED TO DATE crossed a configured threshold — the Avvisi tile
-  // lists only these; a forecast-only alert belongs to «Categorie a rischio» instead.
-  thresholdCrossed: boolean;
   // Booked up to today, in the alert's window: a threshold is a fact, and a row dated after
   // today is not one yet (2026-09-14; before, the month's scheduled rows counted as spent).
   spent: number;
@@ -166,8 +131,6 @@ export interface BudgetAlert {
   // usedRatio above the calendar's share. A crossed threshold behind the calendar is a
   // number, not a warning: Tecnologia at 54% with the year at 70% is not in trouble.
   aheadOfCalendar: boolean;
-  // True when the end-of-month projection (not just current spend) crosses the budget
-  forecastedOverrun: boolean;
   // Day of the month on which the running total first exceeded the budget (monthly
   // budgets and the ceiling); null while under, and for annual budgets.
   crossedOn: number | null;

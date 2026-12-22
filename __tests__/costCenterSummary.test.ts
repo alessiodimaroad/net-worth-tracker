@@ -7,7 +7,6 @@ import {
   summarizeCenter,
   summarizeCostCenters,
 } from '@/lib/utils/costCenterSummary';
-import { projectWindowEndWithScheduled } from '@/lib/utils/spendingProjection';
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -65,17 +64,6 @@ describe('resolveYearCalendar', () => {
 
   it('counts 366 days in a leap year', () => {
     expect(resolveYearCalendar(new Date('2028-03-01T10:00:00+01:00')).daysInYear).toBe(366);
-  });
-});
-
-describe('projectWindowEndWithScheduled', () => {
-  it('extrapolates the booked pace over the window and adds the scheduled rows as they are', () => {
-    expect(projectWindowEndWithScheduled(220, 50, 22, 31)).toBeCloseTo(360, 5);
-    expect(projectWindowEndWithScheduled(1000, 0, 100, 365)).toBeCloseTo(3650, 5);
-  });
-
-  it('is null on a window that has not started', () => {
-    expect(projectWindowEndWithScheduled(10, 0, 0, 31)).toBeNull();
   });
 });
 

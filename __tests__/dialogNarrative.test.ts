@@ -350,8 +350,8 @@ describe('describeExpenseIntent', () => {
     expect(text).toContain('non entra in spese, entrate né budget');
   });
 
-  it('says an instalment is not projected, because it falls on a fixed day', () => {
-    expect(plain(describeExpenseIntent('debt'))).toContain('non viene proiettata a fine mese');
+  it('says where an instalment counts', () => {
+    expect(plain(describeExpenseIntent('debt'))).toBe('Una rata entra nelle spese del mese e nei budget della categoria che scegli.');
   });
 
   it('gives income its own consequence', () => {
@@ -557,7 +557,7 @@ describe('describeExpenseDeleteConsequence — the row says what the second pres
   it('says what a transfer and an unlinked row lose instead', () => {
     expect(describeExpenseDeleteConsequence({ type: 'transfer', amount: 500, hasAccount: true })).toBe('Eliminando, i due conti tornano come prima del trasferimento.');
     expect(describeExpenseDeleteConsequence({ type: 'transfer', amount: 500, hasAccount: false })).toBe('Eliminando, il trasferimento sparisce dal registro.');
-    expect(describeExpenseDeleteConsequence({ type: 'fixed', amount: -40, hasAccount: false })).toBe('Eliminando, la voce sparisce dal periodo e dai budget.');
+    expect(describeExpenseDeleteConsequence({ type: 'variable', amount: -40, hasAccount: false })).toBe('Eliminando, la voce sparisce dal periodo e dai budget.');
   });
 
   it('says that a transfer takes its fee with it', () => {

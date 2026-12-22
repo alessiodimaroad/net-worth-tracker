@@ -114,11 +114,9 @@ import {
   buildBudgetMosaic,
   buildBudgetRows,
   collectMosaicSpending,
-  typeFrameLabel,
   type BudgetRow,
   type MosaicCell,
   type MosaicScope,
-  type SpendingType,
 } from '@/lib/utils/budgetMosaic';
 import { describeBudgetMosaic, describeExcludedLine, describeMosaicAnswer, describeMosaicHead } from '@/lib/utils/budgetMosaicNarrative';
 import { countsTowardBudget, reconcileBudgetItems } from '@/lib/utils/budgetUtils';
@@ -127,6 +125,13 @@ import { useRecurringReminders } from '@/lib/hooks/useRecurringReminders';
 import { buildRenewal, describeDebitRemoved, describeRenewed, periodContainsToday, reminderName, type SeriesEnd } from '@/lib/utils/recurringReminders';
 import { DEFAULT_ALERT_THRESHOLDS } from '@/types/budget';
 import { getItalyMonthYear, getItalyYear } from '@/lib/utils/dateHelpers';
+import { AccantonamentiTile } from '@/components/cashflow/tiles/AccantonamentiTile';
+import { ProvisionDialog } from '@/components/cashflow/ProvisionDialog';
+import { useProvisions } from '@/lib/hooks/useProvisions';
+import { cashAmountOf, coveredAmountOf } from '@/lib/utils/provisions';
+import { findAvoidedOverruns } from '@/lib/utils/provisionBudget';
+import { PROVISION_LABEL, describeAvoidedOverrun, displayAmountOf } from '@/lib/utils/provisionNarrative';
+import { describeWriteError } from '@/lib/utils/dialogNarrative';
 import { AndamentoTile } from '@/components/cashflow/tiles/AndamentoTile';
 import {
   TREND_STORAGE_KEY,
@@ -144,7 +149,6 @@ import { type Period } from '@/lib/utils/period';
 import { MultiSelect, type MultiSelectGroup } from '@/components/ui/multi-select';
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { cn } from '@/lib/utils';
-import { projectMonthEnd } from '@/lib/utils/spendingProjection';
 import { resolveTrackingBudget, selectNoCeilingStrip, selectTrackingBudgetStrip } from '@/lib/utils/trackingBudget';
 import {
   TRACKING_REST_ID,
@@ -162,7 +166,6 @@ import {
   FEED_PAGE_SIZE,
   growFeedWindow,
   selectTracciamentoStrip,
-  splitSpendingAtDate,
   summarizeMovements,
   summarizePeriodCashflow,
   summarizeScheduled,
@@ -207,6 +210,15 @@ const TRACKING_SECTIONS_WITHOUT_TREND: readonly SectionSpec[] = TRACKING_SECTION
 /** The rows are always on the composed tab: their DOM order is the tablet's (since 2026-10-16). */
 const TRACKING_ORDER = TRACKING_SECTIONS.map((section) => section.id);
 const TRACKING_ORDER_WITHOUT_TREND = TRACKING_SECTIONS_WITHOUT_TREND.map((section) => section.id);
+/** With an accantonamento open, its row sits before Movimenti (D-CF43); without one there is no tile and no row. */
+const withProvisionRow = (sections: readonly SectionSpec[]): readonly SectionSpec[] =>
+  sections.flatMap((section) =>
+    section.id === TRACKING_SECTION_IDS.movimenti ? [{ id: TRACKING_SECTION_IDS.accantonamenti, eyebrow: 'Accantonamenti' }, section] : [section],
+  );
+const TRACKING_SECTIONS_PROVISIONS = withProvisionRow(TRACKING_SECTIONS);
+const TRACKING_SECTIONS_WITHOUT_TREND_PROVISIONS = withProvisionRow(TRACKING_SECTIONS_WITHOUT_TREND);
+const TRACKING_ORDER_PROVISIONS = TRACKING_SECTIONS_PROVISIONS.map((section) => section.id);
+const TRACKING_ORDER_WITHOUT_TREND_PROVISIONS = TRACKING_SECTIONS_WITHOUT_TREND_PROVISIONS.map((section) => section.id);
 
 /**
  * Where each cell sits at 1440 (D-CF16): placed explicitly, because the DOM keeps the phone's order (Andamento,
@@ -334,7 +346,7 @@ function applyListFilters(expenses: Expense[], filters: ListFilters): Expense[] 
       ) {
         return true;
       }
-      return isNumericQuery && Math.abs(e.amount).toFixed(2).includes(amountQuery);
+      return isNumericQuery && displayAmountOf(e).toFixed(2).includes(amountQuery);
     });
   }
 
@@ -460,6 +472,7 @@ export function ExpenseTrackingTab({
 }: ExpenseTrackingTabProps) {
   const { user } = useAuth();
   const { ownerId } = useActiveAccount();
+  const now = useMemo(() => new Date(), []);
   const isDemo = useDemoMode();
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -477,15 +490,26 @@ export function ExpenseTrackingTab({
   // With a month «Andamento del mese» is THE tile (D-CF17); with any other period it does not exist.
   const andamentoLeads = hasTrend;
   const LAYOUT = andamentoLeads ? LAYOUT_WITH_TREND : LAYOUT_WITHOUT_TREND;
+  // The accantonamenti still open (D-CF43), whatever the period: with one, the tile and its row exist.
+  const provisions = useProvisions(ownerId ?? undefined, now);
+  const openProvisions = useMemo(() => provisions.items.filter((item) => item.left > 0), [provisions]);
+  const hasProvisions = openProvisions.length > 0;
+  const [provisionOpenId, setProvisionOpenId] = useState<string | null>(null);
+  const trackingSections = hasProvisions
+    ? hasTrend ? TRACKING_SECTIONS_PROVISIONS : TRACKING_SECTIONS_WITHOUT_TREND_PROVISIONS
+    : hasTrend ? TRACKING_SECTIONS : TRACKING_SECTIONS_WITHOUT_TREND;
+  const trackingOrder = hasProvisions
+    ? hasTrend ? TRACKING_ORDER_PROVISIONS : TRACKING_ORDER_WITHOUT_TREND_PROVISIONS
+    : hasTrend ? TRACKING_ORDER : TRACKING_ORDER_WITHOUT_TREND;
   const sections = useMobileSections({
     route: 'cashflow',
     tab: 'tracking',
-    sections: hasTrend ? TRACKING_SECTIONS : TRACKING_SECTIONS_WITHOUT_TREND,
+    sections: trackingSections,
     restId: TRACKING_REST_ID,
   });
   // At 768 the same rows on two columns, in landscape in the index (2026-10-16, lib/utils/tabletComposition.ts).
   const stageRef = useTabletStage();
-  const tablet = useTabletComposition({ sections, order: hasTrend ? TRACKING_ORDER : TRACKING_ORDER_WITHOUT_TREND });
+  const tablet = useTabletComposition({ sections, order: trackingOrder });
 
   // The row the «+» just saved, on a phone: Movimenti opens on it and the focus lands on its
   // button (`TransactionFeed.focusRowId`, the modal's `returnFocusTo`). Forgotten by the next
@@ -628,7 +652,6 @@ export function ExpenseTrackingTab({
 
   // One clock per mount, like the Panoramica: the verdict's tense, the projection's day, the
   // end of a year still running.
-  const now = useMemo(() => new Date(), []);
 
   // The period slice: the calendar's bounds, whole. «Il 2026» is January → December even in
   // August, so a materialised instalment due in October is in the tiles AND in the list.
@@ -654,22 +677,27 @@ export function ExpenseTrackingTab({
   const sanitizeCSVCell = (s: string): string => (/^[=+\-@\t\r]/.test(s) ? `'${s}` : s);
 
   const handleExportCSV = () => {
+    // The two columns exist only when a listed row has an accantonamento: the price paid, what was set aside.
+    const withProvisions = filteredExpenses.some((e) => e.provision);
+    const decimal = (value: number) => value.toFixed(2).replace('.', ',');
     const headers = [
       'Data',
       'Tipo',
       'Categoria',
       'Sottocategoria',
       'Importo (\u20ac)',
+      ...(withProvisions ? ['Accantonato (\u20ac)', 'Conta nel mese (\u20ac)'] : []),
       'Note',
       'Conto',
       'Link',
     ];
     const rows = filteredExpenses.map((e) => [
       format(getExpenseDate(e.date), 'dd/MM/yyyy'),
-      EXPENSE_TYPE_LABELS[e.type] || e.type,
+      e.provision === 'accrual' ? PROVISION_LABEL : EXPENSE_TYPE_LABELS[e.type] || e.type,
       sanitizeCSVCell(e.categoryName),
       sanitizeCSVCell(e.subCategoryName || ''),
-      e.amount.toFixed(2).replace('.', ','),
+      decimal(cashAmountOf(e)),
+      ...(withProvisions ? [decimal(e.provision === 'accrual' ? Math.abs(e.amount) : coveredAmountOf(e)), decimal(e.amount)] : []),
       sanitizeCSVCell(e.notes || ''),
       sanitizeCSVCell(e.linkedCashAssetId ? (assetNameMap.get(e.linkedCashAssetId) ?? '') : ''),
       sanitizeCSVCell(e.link || ''),
@@ -740,7 +768,7 @@ export function ExpenseTrackingTab({
         await onRefresh();
       } catch (error) {
         console.error('Error deleting expense:', error);
-        toast.error("Errore nell'eliminazione della voce");
+        toast.error("Errore nell'eliminazione della voce", { description: describeWriteError(error) });
       }
     },
     [user, ownerId, queryClient, onRefresh],
@@ -947,9 +975,9 @@ export function ExpenseTrackingTab({
         case 'date-asc':
           return getExpenseDate(a.date).getTime() - getExpenseDate(b.date).getTime();
         case 'amount-desc':
-          return Math.abs(b.amount) - Math.abs(a.amount);
+          return displayAmountOf(b) - displayAmountOf(a);
         case 'amount-asc':
-          return Math.abs(a.amount) - Math.abs(b.amount);
+          return displayAmountOf(a) - displayAmountOf(b);
         case 'category-asc':
           return a.categoryName.localeCompare(b.categoryName, 'it');
         default:
@@ -999,14 +1027,8 @@ export function ExpenseTrackingTab({
     [flowsView, period, now, totals, savingsHistory, hasCalendar],
   );
 
-  // Where spending lands at the current pace — only while the month is still running (the strip's «Fine mese» cell).
+  // «giorno 14 di 30» beside the running month's tiles.
   const calendar = resolvePeriodCalendar(period, now);
-  const projected = useMemo((): number | null => {
-    if (!calendar) return null;
-    // A row dated after today (an instalment, a recurring entry) is neither spent yet nor to
-    // be scaled by the days left: it is added as it is.
-    return projectMonthEnd(splitSpendingAtDate(expenses, now), calendar.dayOfMonth, calendar.daysInMonth);
-  }, [calendar, expenses, now]);
 
   // D-CF40: «2026» or «da inizio anno» of the running year show the year's budgets; a closed year and a range do not.
   const currentYear = (period.kind === 'year' || period.kind === 'ytd') && period.year === getItalyMonthYear(now).year ? period.year : null;
@@ -1039,25 +1061,26 @@ export function ExpenseTrackingTab({
     [budgetConfig, categories],
   );
   const mosaicSpending = useMemo(() => collectMosaicSpending(expenses, now), [expenses, now]);
-  // The pill's type and the category entered; a level the period no longer has falls back to the root (derived).
-  const [mosaicType, setMosaicType] = useState<SpendingType | null>(null);
+  // The category entered; a level the period no longer has falls back to the root (derived).
   const [mosaicDrill, setMosaicDrill] = useState<string | null>(null);
+  // Where an accantonamento kept a budget from being exceeded, or is what exceeds it (D-CF43): a grey line, never an alert.
+  const provisionNotes = useMemo(
+    () => (budgetsOn ? findAvoidedOverruns(expenses, budgetItems, budgetConfig?.overallMonthlyAmount).map(describeAvoidedOverrun) : []),
+    [budgetsOn, expenses, budgetItems, budgetConfig],
+  );
   const rootMosaic = useMemo(
     () => buildBudgetMosaic({ spending: mosaicSpending, items: budgetItems, ceiling: budgetConfig?.overallMonthlyAmount, budgetsOn, scope: { kind: 'all' } }),
     [mosaicSpending, budgetItems, budgetConfig, budgetsOn],
   );
-  const effectiveType = mosaicType && rootMosaic.typeBudgets.some((t) => t.type === mosaicType) ? mosaicType : null;
   const effectiveDrill = mosaicDrill && mosaicSpending.categories.some((c) => c.id === mosaicDrill) ? mosaicDrill : null;
   const viewMosaic = useMemo(() => {
     const scope: MosaicScope = effectiveDrill
       ? { kind: 'category', categoryId: effectiveDrill }
-      : effectiveType
-        ? { kind: 'type', type: effectiveType }
-        : { kind: 'all' };
+      : { kind: 'all' };
     return scope.kind === 'all'
       ? rootMosaic
       : buildBudgetMosaic({ spending: mosaicSpending, items: budgetItems, ceiling: budgetConfig?.overallMonthlyAmount, budgetsOn, scope });
-  }, [rootMosaic, mosaicSpending, budgetItems, budgetConfig, budgetsOn, effectiveDrill, effectiveType]);
+  }, [rootMosaic, mosaicSpending, budgetItems, budgetConfig, budgetsOn, effectiveDrill]);
   const budgetRows = useMemo(() => buildBudgetRows(rootMosaic, mosaicSpending), [rootMosaic, mosaicSpending]);
   // The year's budgets show while their year is open (D-CF40): a running or future month, or the running year's view.
   const annualYear = budgetsOn && period.kind === 'month' ? period.year : currentYear !== null && budgetConfigRead ? currentYear : null;
@@ -1194,18 +1217,18 @@ export function ExpenseTrackingTab({
   // mobile): the PERIOD's totals, so the scope line under it says how much of them is still in the
   // calendar (The Binding-Clause Rule, at every width). The cells open the two category rows and the
   // savings history.
-  // With the ceiling leading the verdict the strip is the budget's (Restano · Al giorno · Fine mese) and the
+  // With the ceiling leading the verdict the strip is the budget's (Restano · Al giorno · In calendario) and the
   // scope line goes: its calendar clause is in the sentence. The trio then stays whole in THE tile, which
   // lifts nothing; CF7 moves it.
   const strip =
     ceilingState.kind === 'budget'
       ? selectTrackingBudgetStrip(ceilingState.reading)
       : ceilingState.kind === 'no-ceiling'
-        ? selectNoCeilingStrip({ totals, projected })
+        ? selectNoCeilingStrip({ totals })
         : selectTracciamentoStrip({ totals });
   const scope = ceilingState.kind === 'budget' ? null : describeTrackingScope(period, now, scheduled);
   const liftedFigures = liftedBlocks(strip, TRACKING_SECTION_IDS.periodo).filter(isCashflowPeriodoLiftedBlock);
-  // THE tile is no row: a strip cell that names it (Fine mese → Andamento; Risparmio → Entrate, spese e risparmio
+  // THE tile is no row: a strip cell that names it (Risparmio → Entrate, spese e risparmio
   // when no month leads) scrolls to it and lands on its first control, every other cell opens its row (CF10).
   const leadId = andamentoLeads ? TRACKING_SECTION_IDS.andamento : TRACKING_SECTION_IDS.periodo;
   const stripEyebrows = { ...sections.eyebrows, [leadId]: andamentoLeads ? 'Andamento del mese' : 'Entrate, spese e risparmio' };
@@ -1439,6 +1462,7 @@ export function ExpenseTrackingTab({
             alertsEnabled: budgetConfig?.alertsEnabled ?? true,
             alertThresholds: budgetConfig?.alertThresholds ?? DEFAULT_ALERT_THRESHOLDS,
           }}
+          retired={budgetConfig?.retired}
           isDemo={isDemo}
           onSave={saveBudgetWindow}
         />
@@ -1452,6 +1476,21 @@ export function ExpenseTrackingTab({
         onSuccess={handleSuccess}
         returnFocusTo={savedRowRef}
       />
+
+      {ownerId && (
+        <ProvisionDialog
+          item={provisions.items.find((item) => item.row.id === provisionOpenId) ?? null}
+          ownerId={ownerId}
+          categories={categories}
+          isDemo={isDemo}
+          onClose={() => setProvisionOpenId(null)}
+          onEdit={(row) => {
+            setProvisionOpenId(null);
+            handleEditExpense(row);
+          }}
+          onChanged={onRefresh}
+        />
+      )}
 
       {/* «Solo questa o tutte?» — for a row of an instalment plan or a recurring series deleted from the feed */}
       <SeriesDeleteDialog
@@ -1809,19 +1848,11 @@ export function ExpenseTrackingTab({
             quotaChosenIsToday={quotaChosenIsToday}
             annualLabel={annualYear !== null ? `${annualYear}, da gennaio` : ''}
             excludedLine={describeExcludedLine(mosaicSpending.excluded, rootMosaic.frame?.kind === 'ceiling')}
+            provisionNotes={provisionNotes}
             invite={nothingSet ? 'Imposta un tetto per vedere quanto puoi ancora spendere.' : null}
-            typePill={
-              rootMosaic.typeBudgets.length > 0 && !effectiveDrill
-                ? {
-                    options: [{ value: 'all', label: 'Tutte' }, ...rootMosaic.typeBudgets.map((t) => ({ value: t.type, label: typeFrameLabel(t.type).replace(/^Spese /, '').replace(/^./, (c) => c.toUpperCase()) }))],
-                    value: effectiveType ?? 'all',
-                    onChange: (value) => setMosaicType(value === 'all' ? null : (value as SpendingType)),
-                  }
-                : null
-            }
             drill={
               drilledCategory
-                ? { back: effectiveType ? typeFrameLabel(effectiveType) : 'Tetto', label: drilledCategory.name, onBack: leaveMosaicDrill }
+                ? { back: 'Tetto', label: drilledCategory.name, onBack: leaveMosaicDrill }
                 : null
             }
             selectedKey={mosaicSelectedKey}
@@ -1874,7 +1905,17 @@ export function ExpenseTrackingTab({
           </div>
         )}
 
-        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.movimenti), LAYOUT.movimenti)}>
+        {hasProvisions && (
+          <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.accantonamenti), 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-3')}>
+            <AccantonamentiTile
+              items={openProvisions}
+              onOpen={setProvisionOpenId}
+              collapse={sections.collapse(TRACKING_SECTION_IDS.accantonamenti)}
+            />
+          </div>
+        )}
+
+        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.movimenti), LAYOUT.movimenti, hasProvisions && 'desktop:row-start-4')}>
           <div className={cn(TILE_CELL_CLASS, 'flex-1')}>
           <MovimentiTile
             aside={describeMovementsCount(filteredExpenses.length, expenses.length)}

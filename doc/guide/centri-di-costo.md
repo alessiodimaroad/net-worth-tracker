@@ -24,11 +24,11 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   cost. A backdated row moves the total AND the crossing day retroactively.
 - **A CENTER HAS NO PACE (2026-09-18, the owner's call).** A window's end is what is booked plus what is already
   in the calendar — `ytd` + `yearScheduled`, `monthSpentToDate` + `monthScheduled` — and nothing else: no
-  `projectWindowEndWithScheduled`, no «al ritmo attuale», no «~» (it is a sum). Two reasons, both measured on
+  «al ritmo attuale», no «~» (it is a sum). Two reasons, both measured on
   the owner's account: a recurring series is N REAL future rows, so its future already sits in `scheduled` and
   pacing its booked part counted it twice (50 €/month of insurance read 779 € at year end instead of 600); and
-  a project spends in blocks — a 1650 € repair on the 17th read «~2942 € a fine mese». Budget KEEPS its pace (a
-  category of groceries is smooth; a project is not): do not «unify» the two. The cells are «Questo mese» /
+  a project spends in blocks — a 1650 € repair on the 17th read «~2942 € a fine mese». Since 2026-12-22 no
+  spending surface has a pace (D-CF41). The cells are «Questo mese» /
   «Quest'anno» — the figure is what is BOOKED in the window, the caption adds the calendar («con il calendario
   chiude a 1100 €, 100 € oltre») or says «speso finora»; the verdict of a center without a ceiling adds «con
   le spese in calendario l'anno chiude a X» only when something is scheduled. `resolveYearCalendar` keeps

@@ -1050,7 +1050,7 @@ describe('calculateCurrentYieldMetrics (prospective, per-share)', () => {
 describe('getCashFlowsFromExpenses', () => {
   const expenses: Expense[] = [
     makeExpense(2025, 1, 15, 'income', 3000),          // Jan income
-    makeExpense(2025, 1, 20, 'fixed', -800),            // Jan expense (negative)
+    makeExpense(2025, 1, 20, 'variable', -800),            // Jan expense (negative)
     makeExpense(2025, 2, 10, 'income', 4000, 'div-cat'), // Feb dividend income
     makeExpense(2025, 2, 25, 'variable', -200),          // Feb expense
     makeExpense(2025, 3, 5, 'income', 2000),             // Mar income (outside range)
@@ -1356,7 +1356,7 @@ describe('calculatePerformanceForPeriod with measured boundary flows', () => {
 
   it('a rolling window with no measurable growth rate carries null, never a 0 that reads as flat', async () => {
     // 1000 → 500 with 1500 spent: the adjusted starting capital is negative, so the CAGR has no meaning.
-    const rolling = await calculateRollingPeriods('u', [makeSnapshot(2026, 1, 1000), makeSnapshot(2026, 2, 500)], 1, 2.5, undefined, [makeExpense(2026, 2, 10, 'fixed', -1500)])
+    const rolling = await calculateRollingPeriods('u', [makeSnapshot(2026, 1, 1000), makeSnapshot(2026, 2, 500)], 1, 2.5, undefined, [makeExpense(2026, 2, 10, 'variable', -1500)])
 
     expect(rolling).toHaveLength(1)
     expect(rolling[0].cagr).toBeNull()

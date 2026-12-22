@@ -27,7 +27,7 @@ export const BASE_EXPENSE_STATS = {
   currentMonth: { income: 4000, expenses: 2000, net: 2000, expensesScheduled: 350, incomeScheduled: 0 },
   previousMonth: { income: 4000, expenses: 3500, net: 500 },
   delta: { income: 0, expenses: -42.86, net: 300 },
-  topExpenseCategories: [{ category: 'Casa', categoryKey: 'casa', expenseType: 'fixed', amount: 900, percentage: 45 }],
+  topExpenseCategories: [{ category: 'Casa', categoryKey: 'casa', expenseType: 'variable', amount: 900, percentage: 45 }],
   topIncomeCategories: [{ category: 'Stipendio', categoryKey: 'stipendio', expenseType: 'income', amount: 4000, percentage: 100 }],
 };
 

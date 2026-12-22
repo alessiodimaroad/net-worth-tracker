@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import type { Asset } from '@/types/assets';
 import { useScrollsVertically } from '@/lib/hooks/useScrollsVertically';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
@@ -26,6 +27,8 @@ interface LiquiditaTileProps {
    * is left and scrolls inside, the footer stays. Off with the hero absent (the overview unread).
    */
   scrollBody?: boolean;
+  /** Under the total: how much of it is already set aside (`SetAsideLine`). */
+  setAside?: ReactNode;
   className?: string;
 }
 
@@ -35,7 +38,7 @@ interface LiquiditaTileProps {
  * row's share is of the money HELD, and an account in the red — a credit card — reads «debito».
  * Each row is a button: the account's detail dialog (edit, delete) opens from here.
  */
-export function LiquiditaTile({ summary, accountsById, onSelect, onAdd, isDemo, collapse, asideWhenClosed, scrollBody = false, className }: LiquiditaTileProps) {
+export function LiquiditaTile({ summary, accountsById, onSelect, onAdd, isDemo, collapse, asideWhenClosed, scrollBody = false, setAside, className }: LiquiditaTileProps) {
   // Thirteen accounts stretched the tile (and the chart beside it) to twice its row: the list
   // holds five and a half rows, largest first, and scrolls inside the tile — the cut row is the
   // cue that there is more.
@@ -60,6 +63,7 @@ export function LiquiditaTile({ summary, accountsById, onSelect, onAdd, isDemo, 
             <p className="font-mono text-[22px] font-bold leading-none tracking-[0.01em] tabular-nums text-foreground">
               {cachedFormatCurrencyEUR(summary.total)}
             </p>
+            {setAside}
           </div>
           {/* The -mx-2/px-2 pair keeps the rows' hover wash inside the scroll box, which clips on both axes. */}
           <div

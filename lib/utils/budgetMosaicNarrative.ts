@@ -7,7 +7,7 @@
 import { cachedFormatCurrencyEUR, formatPercentage } from '@/lib/utils/formatters';
 import { articleForPercent } from '@/lib/utils/patrimonioNarrative';
 import type { Narrative, NarrativeSegment } from '@/lib/utils/narrative';
-import { typeFrameLabel, type BudgetMosaic, type MosaicCell, type MosaicExcludedRow } from '@/lib/utils/budgetMosaic';
+import { type BudgetMosaic, type MosaicCell, type MosaicExcludedRow } from '@/lib/utils/budgetMosaic';
 
 const prose = (text: string): NarrativeSegment => ({ text });
 const figure = (text: string): NarrativeSegment => ({ text, mono: true });
@@ -69,18 +69,6 @@ export function describeBudgetMosaic(mosaic: BudgetMosaic): Narrative | null {
     if (list.length === 0) return head;
     const tail: NarrativeSegment[] = mosaic.free >= 0.5 ? [prose('; per le sottocategorie senza budget '), figure(euro(mosaic.free))] : [];
     return [...head, prose(' '), ...list, ...tail, prose('.')];
-  }
-
-  if (scope.kind === 'type' && frame) {
-    const name = typeFrameLabel(scope.type).toLowerCase();
-    if (mosaic.overFrame > 0) {
-      return [prose(`Le ${name} sono oltre il budget di `), figure(euro(frame.amount)), prose(' di '), figure(euro(mosaic.overFrame)), prose('.')];
-    }
-    const list = leftList(mosaic.cells);
-    return [
-      prose(`Nelle ${name} restano `), figure(euro(mosaic.remaining)), prose(' del budget di '), figure(euro(frame.amount)),
-      ...(list.length ? [prose(': '), ...list] : []), prose('.'),
-    ];
   }
 
   if (frame?.kind === 'ceiling') {
