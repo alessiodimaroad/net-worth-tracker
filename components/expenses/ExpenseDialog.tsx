@@ -25,7 +25,7 @@
  * On desktop: Dialog modal.
  */
 
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useForm, useFormState, Controller, useWatch, type FieldErrors, type UseFormReturn } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -49,7 +49,7 @@ import { useSettings } from '@/lib/hooks/useSettings';
 import { useExpenseCategories } from '@/lib/hooks/useExpenses';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Asset, FamilyMember } from '@/types/assets';
-import { createExpenseSettledOnDate, getFeeOf, saveExpenseFee, startSeriesFromRow, updateExpense, type ExpenseFee } from '@/lib/services/expenseService';
+import { createExpenseSettledOnDate, getFeeOf, saveExpenseFee, moveProvision, releaseProvision, startSeriesFromRow, updateExpense, type ExpenseFee } from '@/lib/services/expenseService';
 import { setSeriesDebitCheck } from '@/lib/services/recurringReminderService';
 import { describeRenewed, reminderName, selectDebitChecks } from '@/lib/utils/recurringReminders';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
@@ -107,6 +107,7 @@ import {
   Tag,
   TrendingUp,
   type LucideIcon,
+  PiggyBank,
 } from 'lucide-react';
 import { getLazyIcon } from '@/components/expenses/IconPickerPopover';
 import { formatCurrency } from '@/lib/utils/formatters';
@@ -137,6 +138,10 @@ import {
   type ModalStatus,
 } from '@/lib/utils/dialogNarrative';
 import { cn } from '@/lib/utils';
+import { useProvisions } from '@/lib/hooks/useProvisions';
+import { applyProvisions, availableFor } from '@/lib/utils/provisions';
+import { PROVISION_LABEL, PROVISION_TYPE_DESCRIPTION, describeAccrualIntent } from '@/lib/utils/provisionNarrative';
+import { ProvisionUseBlock, type LeftoverChoice } from '@/components/expenses/ProvisionUseBlock';
 
 
 // ---------------------------------------------------------------------------
@@ -366,8 +371,16 @@ function calculateInstallmentDate(startDate: Date, monthOffset: number): Date {
 interface ExpenseTypePickerProps {
   /** The form's current type, so the picker can be re-opened on the choice already made. */
   selectedType: ExpenseType;
-  onSelect: (type: ExpenseType) => void;
+  /** The accantonamento was picked: a spending row of its own kind (lib/utils/provisions.ts). */
+  accrualSelected: boolean;
+  onSelect: (type: ExpenseType, accrual: boolean) => void;
 }
+
+/** The picker's cards: the stored types, and the accantonamento after «Spesa» (it is stored as one). */
+const PICKER_OPTIONS: (TypeOption & { accrual: boolean })[] = [
+  ...TYPE_OPTIONS.map((option) => ({ ...option, accrual: false })),
+  { value: 'variable', label: PROVISION_LABEL, description: PROVISION_TYPE_DESCRIPTION, Icon: PiggyBank, accrual: true },
+];
 
 /**
  * Card picker over the five expense types.
@@ -377,7 +390,7 @@ interface ExpenseTypePickerProps {
  * `AssetDialog`'s picker does. One column on a phone, two from `sm:` up — five cards means the
  * last one spans both columns rather than leaving a hole in the grid.
  */
-function ExpenseTypePicker({ selectedType, onSelect }: Readonly<ExpenseTypePickerProps>) {
+function ExpenseTypePicker({ selectedType, accrualSelected, onSelect }: Readonly<ExpenseTypePickerProps>) {
   return (
     // No introductory paragraph: the modal's reading line already says what the type decides,
     // and a second copy of it a row below is the same job done twice.
@@ -387,19 +400,19 @@ function ExpenseTypePicker({ selectedType, onSelect }: Readonly<ExpenseTypePicke
         aria-label="Tipo di voce"
         className="grid grid-cols-1 sm:grid-cols-2 gap-3"
       >
-        {TYPE_OPTIONS.map(({ value, label, description, Icon }, index) => (
+        {PICKER_OPTIONS.map(({ value, label, description, Icon, accrual }, index) => (
           <button
-            key={value}
+            key={label}
             type="button"
             role="radio"
-            aria-checked={selectedType === value}
-            onClick={() => onSelect(value)}
+            aria-checked={selectedType === value && accrual === accrualSelected}
+            onClick={() => onSelect(value, accrual)}
             className={cn(
               'flex items-start gap-3 rounded-lg border border-border bg-card p-4 text-left',
               'transition-colors duration-150 ease-out hover:bg-muted/40 hover:border-primary/30',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              index === TYPE_OPTIONS.length - 1 &&
-                TYPE_OPTIONS.length % 2 !== 0 &&
+              index === PICKER_OPTIONS.length - 1 &&
+                PICKER_OPTIONS.length % 2 !== 0 &&
                 'sm:col-span-2'
             )}
           >
@@ -498,6 +511,15 @@ interface FormBodyProps {
   availableSubCategories: ComboboxOption[];
   onCreateCategory: (name: string) => void;
   onCreateSubCategory: (name: string) => void;
+  /** The row is an accantonamento: no account, fee, recurrence or instalments (lib/utils/provisions.ts). */
+  isAccrual: boolean;
+  /** «Per quando», 'YYYY-MM' or ''. */
+  provisionDue: string;
+  setProvisionDue: (month: string) => void;
+  /** «Usa un accantonamento», or null when the category has none open. */
+  provisionBlock: ReactNode;
+  /** The saved row uses an accantonamento: its type is settled until it lets go of it. */
+  typeLocked: boolean;
   /** Re-points the category selection when the type changes. */
   onTypeChange: (type: ExpenseType) => void;
   /**
@@ -568,6 +590,11 @@ function ExpenseFormBody({
   availableSubCategories,
   onCreateCategory,
   onCreateSubCategory,
+  isAccrual,
+  provisionDue,
+  setProvisionDue,
+  provisionBlock,
+  typeLocked,
   onTypeChange,
   onBackToTypePicker,
   typeChangeNotice,
@@ -613,7 +640,7 @@ function ExpenseFormBody({
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           Cambia tipo
         </button>
-      ) : (
+      ) : isAccrual ? null : (
         <div className="space-y-2">
           <Label htmlFor="type">Tipo di voce</Label>
           <Controller
@@ -622,6 +649,7 @@ function ExpenseFormBody({
             render={({ field }) => (
               <Select
                 value={field.value}
+                disabled={typeLocked}
                 onValueChange={(value: ExpenseType) => {
                   field.onChange(value);
                   onTypeChange(value);
@@ -653,6 +681,9 @@ function ExpenseFormBody({
               </Select>
             )}
           />
+          {typeLocked && (
+            <p className="text-xs text-muted-foreground">Usa un accantonamento: per cambiare tipo, prima toglilo e salva.</p>
+          )}
           {typeChangeNotice && (
             <p className="text-xs text-warning-foreground">{typeChangeNotice}</p>
           )}
@@ -760,13 +791,26 @@ function ExpenseFormBody({
         </div>
       </div>
 
+      {provisionBlock}
+
+      {/* ---- Per quando: the month an accantonamento is expected to be spent in ---- */}
+      {isAccrual && (
+        <div className="space-y-2">
+          <Label htmlFor="provisionDue">
+            Per quando <span className="text-muted-foreground font-normal">(opzionale)</span>
+          </Label>
+          <DateField id="provisionDue" mode="month" value={provisionDue} onChange={setProvisionDue} aria-describedby="provisionDue-hint" />
+          <p id="provisionDue-hint" className="text-xs text-muted-foreground">Il mese in cui aspetti la spesa: se passa, l’accantonamento te lo ricorda.</p>
+        </div>
+      )}
+
       {/* ---- Note ---- */}
       <div className="space-y-2">
-        <Label htmlFor="notes">Note / Descrizione</Label>
+        <Label htmlFor="notes">{isAccrual ? 'Nome' : 'Note / Descrizione'}</Label>
         <textarea
           id="notes"
           {...register('notes')}
-          placeholder="es. Spesa supermercato Conad"
+          placeholder={isAccrual ? 'es. Polizza auto' : 'es. Spesa supermercato Conad'}
           className="w-full min-h-[72px] rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 resize-none"
         />
       </div>
@@ -864,7 +908,7 @@ function ExpenseFormBody({
         <p role="alert" className="text-sm text-destructive">
           Un trasferimento sposta soldi tra due conti correnti: crea prima i conti in Patrimonio.
         </p>
-      ) : cashAssets.length > 0 ? (
+      ) : cashAssets.length > 0 && !isAccrual ? (
         <div className="space-y-2">
           <Label htmlFor="linkedCashAssetId">
             {selectedType === 'income' ? 'Conto di Accredito' : 'Conto di Prelievo'}
@@ -895,7 +939,7 @@ function ExpenseFormBody({
       {/* ---- Commissione: the bank's charge for this row, a spending row of its own
           (lib/utils/expenseFee.ts) in the category chosen in Impostazioni, on the row's account and
           date; on a series, one per occurrence. A fee row never takes a fee of its own. */}
-      {cashAssets.length > 0 && !isFeeRowEdit && (
+      {cashAssets.length > 0 && !isFeeRowEdit && !isAccrual && (
         <div className="space-y-2">
           <Label htmlFor="fee">
             Commissione <span className="text-muted-foreground font-normal">(opzionale)</span>
@@ -1048,7 +1092,7 @@ function ExpenseFormBody({
            One toggle, not one per cadence: the two are mutually exclusive, and two
            switches kept out of sync by hand are a state machine the user has to run.
            `canTypeRecur` is the single source on which types may recur. */}
-      {canTypeRecur(selectedType) && (!expense || canStart) && (
+      {canTypeRecur(selectedType) && !isAccrual && (!expense || canStart) && (
         <div className="space-y-4 rounded-xl border border-border/60 bg-muted/30 p-4">
           <div className="flex items-center justify-between gap-3">
             <div className="space-y-0.5 min-w-0">
@@ -1161,7 +1205,7 @@ function ExpenseFormBody({
       )}
 
       {/* ---- Acquisto rateale (solo spese, solo creazione) ---- */}
-      {!expense && !isRenewal && selectedType === 'variable' && (
+      {!expense && !isRenewal && !isAccrual && selectedType === 'variable' && (
         <div className="space-y-4 rounded-xl border border-border/60 bg-muted/30 p-4">
           <div className="flex items-center justify-between">
             <div className="space-y-0.5">
@@ -1506,6 +1550,20 @@ const EMPTY_ASSETS: Asset[] = [];
 const EMPTY_COST_CENTERS: CostCenter[] = [];
 const EMPTY_FAMILY_MEMBERS: FamilyMember[] = [];
 
+/** «Rendi risparmio» or, with a target, «Sposta» on each leftover; false when a write failed. */
+async function settleLeftovers(ownerId: string, accrualIds: string[], target: ExpenseCategory | undefined): Promise<boolean> {
+  try {
+    for (const id of accrualIds) {
+      if (target) await moveProvision(ownerId, id, { categoryId: target.id, categoryName: target.name });
+      else await releaseProvision(ownerId, id);
+    }
+    return true;
+  } catch (error) {
+    console.error('Error settling the leftover of an accantonamento:', error);
+    return false;
+  }
+}
+
 export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSuccess, returnFocusTo }: Readonly<ExpenseDialogProps>) {
   const isRenewal = !expense && !!renewalOf;
   const { user } = useAuth();
@@ -1568,6 +1626,15 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
   // 1 = type picker, 2 = form. Edit mode never leaves step 2 (see the file header).
   const [step, setStep] = useState<1 | 2>(() => (expense || renewalOf ? 2 : 1));
 
+  // ─── Accantonamenti (lib/utils/provisions.ts, D-CF43) ───
+  const [isAccrual, setIsAccrual] = useState(false);
+  const [provisionDue, setProvisionDue] = useState('');
+  const [chosenProvisionIds, setChosenProvisionIds] = useState<string[]>([]);
+  const [leftoverChoice, setLeftoverChoice] = useState<LeftoverChoice>('keep');
+  const [leftoverTargetId, setLeftoverTargetId] = useState('');
+  const [openedAt] = useState(() => new Date());
+  const provisions = useProvisions(ownerId, openedAt, { enabled: readsEnabled });
+
   const form = useForm<ExpenseFormValues>({
     resolver: zodResolver(expenseSchema),
     defaultValues: {
@@ -1613,6 +1680,25 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
   const watchedAmount = useWatch({ control, name: 'amount' });
 
   const isEdit = !!expense;
+
+  // Only a single spending row can use an accantonamento: not a series, an instalment plan, a fee or a renewal.
+  const canUseProvision =
+    selectedType === 'variable' && !isAccrual && !isRenewal && !isFeeRowEdit && !selectedIsRecurring && !watchedIsInstallment &&
+    !expense?.recurringParentId && !expense?.installmentParentId;
+  const availableProvisions = useMemo(
+    () => (canUseProvision ? availableFor(provisions.items, selectedCategoryId, selectedDate, expense) : []),
+    [canUseProvision, provisions.items, selectedCategoryId, selectedDate, expense],
+  );
+  const appliedProvisions = useMemo(() => {
+    const chosen = availableProvisions.filter((item) => chosenProvisionIds.includes(item.id));
+    return chosen.length > 0 && watchedAmount !== undefined && watchedAmount > 0 ? applyProvisions(watchedAmount, chosen) : null;
+  }, [availableProvisions, chosenProvisionIds, watchedAmount]);
+  const toggleProvision = (id: string) =>
+    setChosenProvisionIds((current) => (current.includes(id) ? current.filter((other) => other !== id) : [...current, id]));
+  const provisionDraft = useMemo(
+    () => ({ categoryId: selectedCategoryId, subCategoryId: watchedSubCategoryId || undefined, excludeFromBudget: watchedExcludeFromBudget === true || undefined }),
+    [selectedCategoryId, watchedSubCategoryId, watchedExcludeFromBudget],
+  );
 
   /**
    * What the series will actually write, in one sentence.
@@ -1691,6 +1777,11 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       setAdvancedOpen(isAdvancedPrePopulated(subject));
       setSelectedCostCenterId(subject?.costCenterId || '__none__');
       setPersonalMemberId(subject?.personalMemberId || '');
+      setIsAccrual(expense?.provision === 'accrual');
+      setProvisionDue(expense?.provisionDue ?? '');
+      setChosenProvisionIds((expense?.provisionUses ?? []).map((use) => use.expenseId));
+      setLeftoverChoice('keep');
+      setLeftoverTargetId('');
     }
   }
 
@@ -1744,7 +1835,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         type: expense.type,
         categoryId: expense.categoryId,
         subCategoryId: expense.subCategoryId || '',
-        amount: Math.abs(expense.amount),
+        // A covered expense shows its price, not the part that counts.
+        amount: Math.abs(expense.cashAmount ?? expense.amount),
         currency: expense.currency,
         date: expense.date,
         notes: expense.notes || '',
@@ -2089,6 +2181,19 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       return;
     }
 
+    // Same rule for the accantonamenti a saved row uses: unread, the save would let go of them.
+    if (expense?.provisionUses?.length && !provisions.ready) {
+      setStatus({ phase: 'error', message: 'Non ho ancora letto gli accantonamenti di questa spesa: riprova tra poco.' });
+      return;
+    }
+    const applied = appliedProvisions && appliedProvisions.uses.length > 0 ? appliedProvisions : null;
+    const leftovers = applied && leftoverChoice !== 'keep' ? applied.leftovers : [];
+    const leftoverTarget = categories.find((cat) => cat.id === leftoverTargetId);
+    if (leftovers.length > 0 && leftoverChoice === 'move' && !leftoverTarget) {
+      setStatus({ phase: 'error', message: 'Scegli la categoria in cui spostare quanto avanza.' });
+      return;
+    }
+
     setStatus({ phase: 'submitting' });
 
     let subCategoryName: string | undefined;
@@ -2099,7 +2204,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     }
 
     const linkedCashAssetId =
-      data.linkedCashAssetId === '__none__' ? undefined : data.linkedCashAssetId;
+      isAccrual || data.linkedCashAssetId === '__none__' ? undefined : data.linkedCashAssetId;
     const transferCashAssetId =
       data.transferCashAssetId === '__none__' ? undefined : data.transferCashAssetId;
     const resolvedCostCenterId =
@@ -2118,7 +2223,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     // «Fuori dal budget» is a spending row's flag: re-typed to income or transfer, it goes.
     const resolvedExcludeFromBudget = data.type !== 'income' && data.type !== 'transfer' && data.excludeFromBudget === true;
     // A fee row takes no fee of its own; any other row may carry one (lib/utils/expenseFee.ts).
-    const requestedFee = isFeeRowEdit ? null : normalizeExpenseFee(data.fee);
+    const requestedFee = isFeeRowEdit || isAccrual ? null : normalizeExpenseFee(data.fee);
     const feeNote = describeExpenseFeeNote({
       type: data.type,
       destinationName: allAssets.find((asset) => asset.id === transferCashAssetId)?.name,
@@ -2136,7 +2241,12 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         subCategoryId: data.subCategoryId,
         // An instalment plan overwrites this per row (createInstallmentExpenses), and its
         // own field is hidden — 0 is the honest placeholder, never a saved figure.
-        amount: data.amount ?? 0,
+        // With an accantonamento only the part it did not cover counts (lib/utils/provisions.ts).
+        amount: applied ? applied.counted : (data.amount ?? 0),
+        provision: isAccrual ? 'accrual' : applied ? 'use' : undefined,
+        provisionDue: isAccrual && provisionDue ? provisionDue : undefined,
+        provisionUses: applied?.uses,
+        cashAmount: applied ? -(data.amount ?? 0) : undefined,
         currency: data.currency,
         date: data.date,
         notes: data.notes,
@@ -2186,16 +2296,18 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       if (expense) {
         // Editing always has an amount: the instalment toggle is creation-only, so the field is
         // never hidden here. A transfer is stored positive, every other row by the sign of its type.
-        const editedAmount = Math.abs(data.amount ?? 0);
+        const editedAmount = Math.abs(expenseData.amount);
         const settlement = editBalanceEffects(
           expense,
           {
             type: data.type,
-            amount: data.type === 'income' || data.type === 'transfer' ? editedAmount : -editedAmount,
+            amount: data.type === 'income' || data.type === 'transfer' ? editedAmount : -editedAmount || 0,
             date: data.date,
             linkedCashAssetId,
             transferCashAssetId: data.type === 'transfer' ? transferCashAssetId : undefined,
             debtAssetId: resolvedDebtAssetId,
+            provision: expenseData.provision,
+            cashAmount: expenseData.cashAmount,
           },
           now,
         );
@@ -2238,6 +2350,10 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
           isDebtPayoff: resolvedIsDebtPayoff ? true : deleteField(),
           // Absent means counted (types/expenses.ts), so unticking has to DELETE the field.
           excludeFromBudget: resolvedExcludeFromBudget ? true : deleteField(),
+          provision: expenseData.provision ?? deleteField(),
+          provisionDue: expenseData.provisionDue ?? deleteField(),
+          provisionUses: expenseData.provisionUses ?? deleteField(),
+          cashAmount: expenseData.cashAmount ?? deleteField(),
         };
         // The series' switch changed (§ 5.7): every row of it follows, this one included. Turning the
         // reminder off is not an answer (§ 5.4), so only an unchanged switch can answer below.
@@ -2287,7 +2403,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
             ...expenseData,
             id: expense.id,
             userId: expense.userId,
-            amount: data.type === 'income' || data.type === 'transfer' ? editedAmount : -editedAmount,
+            amount: data.type === 'income' || data.type === 'transfer' ? editedAmount : -editedAmount || 0,
             categoryName: category.name,
             subCategoryName,
             linkedCashAssetId,
@@ -2321,7 +2437,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
             );
           }
         } else {
-          toast.success(data.type === 'transfer' ? 'Trasferimento aggiornato con successo' : 'Spesa aggiornata con successo');
+          toast.success(data.type === 'transfer' ? 'Trasferimento aggiornato con successo' : isAccrual ? 'Accantonamento aggiornato' : 'Spesa aggiornata con successo');
         }
       } else {
         // Every row of the shape carries its account; the rows already happened move it now
@@ -2371,10 +2487,15 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
               toast.success(`${parentCount} voci ricorrenti${withFee} create con successo`);
             }
           } else {
-            toast.success(newFee ? 'Spesa e commissione create con successo' : 'Spesa creata con successo');
+            toast.success(isAccrual ? 'Accantonamento registrato' : newFee ? 'Spesa e commissione create con successo' : 'Spesa creata con successo');
           }
         }
       }
+
+      // What avanza goes where the reader said, after the expense that used the rest is written. The expense
+      // is saved whatever happens here: a failure says so, and the leftover stays set aside.
+      const settled = await settleLeftovers(ownerId, leftovers.map((item) => item.id), leftoverChoice === 'move' ? leftoverTarget : undefined);
+      if (!settled) toast.error('La spesa è salvata, ma quanto avanza è rimasto accantonato: puoi sistemarlo dal riquadro Accantonamenti.');
 
       // Refresh the Cost Centers tab: its spend stats are derived from expenses,
       // so any create/edit (including adding, changing, or clearing a cost center)
@@ -2404,6 +2525,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     ? 'Che cosa vuoi registrare?'
     : isRenewal
       ? 'Rinnova la ricorrenza'
+      : isAccrual
+      ? isEdit ? 'Modifica accantonamento' : 'Nuovo accantonamento'
       : isEdit
       ? EDIT_TITLES[selectedType]
       : CREATE_TITLES[selectedType];
@@ -2415,10 +2538,10 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
   const dialogEyebrow = isTypePicker
     ? 'Nuova voce · Passo 1 di 2'
     // Step 2 keeps the counter: the eyebrow used to drop from «Passo 1 di 2» to the type alone.
-    : `${isEdit ? 'Modifica voce' : isRenewal ? 'Rinnovo' : 'Nuova voce · Passo 2 di 2'} · ${TYPE_OPTIONS.find((o) => o.value === selectedType)?.label ?? ''}`;
+    : `${isEdit ? 'Modifica voce' : isRenewal ? 'Rinnovo' : 'Nuova voce · Passo 2 di 2'} · ${isAccrual ? PROVISION_LABEL : (TYPE_OPTIONS.find((o) => o.value === selectedType)?.label ?? '')}`;
 
   const reading = describeModalStatus(isSubmitting ? { phase: 'submitting' } : status, {
-    idle: isTypePicker ? EXPENSE_TYPE_PICKER_READING : describeExpenseIntent(selectedType),
+    idle: isTypePicker ? EXPENSE_TYPE_PICKER_READING : isAccrual ? [{ text: describeAccrualIntent(selectedDate) }] : describeExpenseIntent(selectedType),
     submitting: isEdit ? 'Sto salvando le modifiche.' : 'Sto registrando la voce.',
   });
 
@@ -2455,7 +2578,12 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
    * recurrence exists only for the spending types (`canTypeRecur`).
    */
   const handleTypeSelect = useCallback(
-    (nextType: ExpenseType) => {
+    (nextType: ExpenseType, accrual: boolean) => {
+      setIsAccrual(accrual);
+      if (accrual) {
+        setValue('isRecurring', false);
+        setValue('isInstallment', false);
+      }
       handleTypeChange(nextType);
       setValue('type', nextType);
       if (!canTypeRecur(nextType)) {
@@ -2463,7 +2591,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       }
       setStep(2);
     },
-    [handleTypeChange, setValue, setStep]
+    [handleTypeChange, setValue, setStep, setIsAccrual]
   );
 
   /**
@@ -2544,6 +2672,30 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     availableSubCategories,
     onCreateCategory: handleCreateCategory,
     onCreateSubCategory: handleCreateSubCategory,
+    isAccrual,
+    provisionDue,
+    setProvisionDue,
+    typeLocked: expense?.provision === 'use',
+    provisionBlock:
+      availableProvisions.length > 0 && selectedDate ? (
+        <ProvisionUseBlock
+          ownerId={ownerId}
+          available={availableProvisions}
+          chosenIds={chosenProvisionIds}
+          onToggle={toggleProvision}
+          applied={appliedProvisions}
+          total={watchedAmount ?? 0}
+          date={selectedDate}
+          hasAccount={!!watchedLinkedCashAssetId && watchedLinkedCashAssetId !== '__none__'}
+          draft={provisionDraft}
+          editingId={expense?.id}
+          leftoverChoice={leftoverChoice}
+          onLeftoverChoice={setLeftoverChoice}
+          moveTargetId={leftoverTargetId}
+          onMoveTarget={setLeftoverTargetId}
+          categories={categories}
+        />
+      ) : null,
     onTypeChange: handleTypeChange,
     onBackToTypePicker: isEdit || isRenewal ? undefined : () => setStep(1),
     isRenewal,
@@ -2594,7 +2746,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         }
       >
         {isTypePicker ? (
-          <ExpenseTypePicker selectedType={selectedType} onSelect={handleTypeSelect} />
+          <ExpenseTypePicker selectedType={selectedType} accrualSelected={isAccrual} onSelect={handleTypeSelect} />
         ) : (
           <ExpenseFormBody {...formBodyProps} />
         )}

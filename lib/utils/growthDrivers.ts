@@ -54,6 +54,7 @@
 import { fromZonedTime } from 'date-fns-tz';
 import { isLoanAsset, type Asset, type MonthlySnapshot } from '@/types/assets';
 import type { Expense } from '@/types/expenses';
+import { toCashRows } from '@/lib/utils/provisions';
 import type { AssetTransaction } from '@/types/assetTransactions';
 import type { PensionContribution } from '@/types/pension';
 import { getItalyDateIso, getItalyMonth, getItalyYear, ITALY_TIMEZONE } from '@/lib/utils/dateHelpers';
@@ -138,7 +139,8 @@ const held = (row: SnapshotRow | undefined): PositionValue | undefined => (row &
 export function createGrowthDriverMeter(context: GrowthDriverContext) {
   const todayIso = getItalyDateIso(context.today);
   const savingsByMonth = new Map<number, { total: number; hasRows: boolean }>();
-  for (const expense of context.expenses) {
+  // Money that moved, not spending: an accrual is still on the account (lib/utils/provisions.ts).
+  for (const expense of toCashRows(context.expenses)) {
     // Transfers are net-zero; a row after today is in calendar, not yet saved or spent.
     if (expense.type === 'transfer' || getItalyDateIso(expense.date) > todayIso) continue;
     const index = monthIndexOf(getItalyYear(expense.date), getItalyMonth(expense.date));

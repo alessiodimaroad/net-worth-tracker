@@ -49,10 +49,12 @@ export function canTypeRecur(type: ExpenseType): boolean {
 export function canStartSeries(
   row: Pick<
     Expense,
-    'isRecurring' | 'recurringParentId' | 'isInstallment' | 'installmentParentId' | 'feeOfTransferId' | 'feeOfTradeId'
+    'isRecurring' | 'recurringParentId' | 'isInstallment' | 'installmentParentId' | 'feeOfTransferId' | 'feeOfTradeId' | 'provision'
   >
 ): boolean {
   return (
+    // An accantonamento is one expense, and so is the one that uses it (lib/utils/provisions.ts).
+    !row.provision &&
     !row.isRecurring &&
     !row.recurringParentId &&
     !row.isInstallment &&

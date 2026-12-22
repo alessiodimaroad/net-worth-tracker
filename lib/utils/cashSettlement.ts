@@ -21,6 +21,7 @@
  */
 
 import type { Expense } from '@/types/expenses';
+import { cashAmountOf } from '@/lib/utils/provisions';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 
 /** What a row does to one account: `delta` euro added to its balance (negative = debited). */
@@ -32,6 +33,9 @@ export interface BalanceEffect {
 /** The fields that decide a row's effect on the accounts. */
 export type SettlementRow = Pick<Expense, 'type' | 'amount' | 'linkedCashAssetId' | 'transferCashAssetId' | 'debtAssetId'> & {
   balancePending?: boolean;
+  /** Accantonamenti: an accrual moves nothing, a covered expense its whole price (lib/utils/provisions.ts). */
+  provision?: Expense['provision'];
+  cashAmount?: number;
 };
 
 /**
@@ -55,7 +59,8 @@ export function balanceEffectsOf(row: SettlementRow): BalanceEffect[] {
     if (row.transferCashAssetId) effects.push({ assetId: row.transferCashAssetId, delta: amount });
     return effects;
   }
-  return row.linkedCashAssetId ? [{ assetId: row.linkedCashAssetId, delta: row.amount }] : [];
+  const delta = cashAmountOf(row);
+  return row.linkedCashAssetId && row.provision !== 'accrual' ? [{ assetId: row.linkedCashAssetId, delta }] : [];
 }
 
 /** The effect a row HAS HAD on its accounts: none while it waits for its date. */

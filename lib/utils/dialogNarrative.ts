@@ -398,6 +398,8 @@ export interface ExpenseDeleteFacts {
   hasAccount: boolean;
   /** A transfer carrying a fee row (`transferFeeExpenseId`): the fee goes with it. */
   hasFee?: boolean;
+  /** Accantonamenti (lib/utils/provisions.ts): the row used some, and they are open again without it. */
+  usesProvision?: boolean;
 }
 
 /**
@@ -413,11 +415,12 @@ export function describeExpenseDeleteConsequence(facts: ExpenseDeleteFacts): str
     // here, or the reader finds a cost missing from the month with no delete to explain it.
     return facts.hasFee ? `${base}, e la sua commissione con lui.` : `${base}.`;
   }
-  if (!facts.hasAccount) return 'Eliminando, la voce sparisce dal periodo e dai budget.';
+  const reopened = facts.usesProvision ? ' L’accantonamento usato torna disponibile; un avanzo già reso risparmio o spostato resta com’è.' : '';
+  if (!facts.hasAccount) return `Eliminando, la voce sparisce dal periodo e dai budget.${reopened}`;
   const amount = cachedFormatCurrencyEUR(Math.abs(facts.amount));
   return facts.type === 'income'
     ? `Eliminando, il conto viene addebitato di ${amount}.`
-    : `Eliminando, il conto viene riaccreditato di ${amount}.`;
+    : `Eliminando, il conto viene riaccreditato di ${amount}.${reopened}`;
 }
 
 export interface SeriesDeleteFacts {

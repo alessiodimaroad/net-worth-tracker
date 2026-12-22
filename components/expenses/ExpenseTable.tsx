@@ -64,7 +64,8 @@ import { resolveOwnerLabel } from '@/lib/utils/movementsOwnerFilter';
 import { UPCOMING_GROUP_LABEL, describeUpcomingTotal, splitUpcoming, sumSignedMovements } from '@/lib/utils/movementGroups';
 import { rowTitle } from '@/lib/utils/expenseRowSubtitle';
 import { cachedFormatCurrencyEUR, splitEuroCents, formatSignedEuro } from '@/lib/utils/formatters';
-import { describeExpenseDeleteConsequence, EXPENSE_BUDGET_EXCLUSION_CHIP } from '@/lib/utils/dialogNarrative';
+import { describeExpenseDeleteConsequence, describeWriteError, EXPENSE_BUDGET_EXCLUSION_CHIP } from '@/lib/utils/dialogNarrative';
+import { displayAmountOf } from '@/lib/utils/provisionNarrative';
 import { useAddedRows } from '@/lib/hooks/useAddedRows';
 import { useArmedDelete } from '@/lib/hooks/useArmedDelete';
 import { SeriesDeleteDialog, resolveSeriesDeleteMode, type SeriesDeleteRequest } from '@/components/expenses/SeriesDeleteDialog';
@@ -118,7 +119,7 @@ function GroupHeaderRow({ label, total }: { label: string; total: string | null 
 
 /** «+3.100» + small «,00 €» for an income, the same without the plus for the rest: the feed's amount (D-CF13). */
 function amountParts(expense: Expense) {
-  const { whole, cents } = splitEuroCents(`${expense.type === 'income' ? '+' : ''}${cachedFormatCurrencyEUR(Math.abs(expense.amount))}`);
+  const { whole, cents } = splitEuroCents(`${expense.type === 'income' ? '+' : ''}${cachedFormatCurrencyEUR(displayAmountOf(expense))}`);
   return (
     <>
       {whole}
@@ -173,7 +174,7 @@ function ExpenseTableRow({ expense, scheduled, ownerLabel, accountName, inUpcomi
   }, [armed, announce, rowName]);
 
   const consequence = armed
-    ? describeExpenseDeleteConsequence({ type: expense.type, amount: expense.amount, hasAccount: !!expense.linkedCashAssetId, hasFee: !!expense.transferFeeExpenseId })
+    ? describeExpenseDeleteConsequence({ type: expense.type, amount: displayAmountOf(expense), hasAccount: !!expense.linkedCashAssetId, hasFee: !!expense.transferFeeExpenseId, usesProvision: expense.provision === 'use' })
     : null;
   const disabled = isDemo || busy;
   // A LOOKUP in the module-level map, never a call: a component obtained from a call during
@@ -349,7 +350,7 @@ export function ExpenseTable({ expenses, onEdit, onRefresh, isDemo = false, hasA
       onRefresh();
     } catch (error) {
       console.error('Error deleting expense:', error);
-      toast.error('Errore nell\'eliminazione della voce');
+      toast.error('Errore nell\'eliminazione della voce', { description: describeWriteError(error) });
     }
     setDeletingId(null);
   };
@@ -434,7 +435,7 @@ export function ExpenseTable({ expenses, onEdit, onRefresh, isDemo = false, hasA
     return [...expenses].sort((a, b) => {
       let cmp = 0;
       if (sortCol === 'amount') {
-        cmp = Math.abs(b.amount) - Math.abs(a.amount);
+        cmp = displayAmountOf(b) - displayAmountOf(a);
       } else if (sortCol === 'date') {
         cmp = getExpenseDate(b.date).getTime() - getExpenseDate(a.date).getTime();
       } else if (sortCol === 'category') {

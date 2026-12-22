@@ -113,6 +113,7 @@ import { ComposizioneTile } from '@/components/dashboard/overview/ComposizioneTi
 import { IntestatariTile } from '@/components/dashboard/overview/IntestatariTile';
 import type { SparklinePeriod } from '@/components/dashboard/PeriodSelector';
 import { LiquiditaTile } from '@/components/assets/tiles/LiquiditaTile';
+import dynamic from 'next/dynamic';
 import { MovimentiTile } from '@/components/assets/tiles/MovimentiTile';
 import { isAssetRendimentoLiftedBlock, RendimentoTile } from '@/components/assets/tiles/RendimentoTile';
 import { MutuoTile } from '@/components/assets/tiles/MutuoTile';
@@ -128,6 +129,9 @@ import { CashAccountDialog } from '@/components/assets/CashAccountDialog';
 import { AssetDeleteDialog } from '@/components/assets/AssetDeleteDialog';
 import Link from 'next/link';
 import { useViewArea } from '@/contexts/ViewAreasContext';
+
+// Its own chunk: the page's first load does not pay for the accantonamenti (doc/guide/accantonamenti.md).
+const SetAsideLine = dynamic(() => import('@/components/assets/SetAsideLine').then((mod) => mod.SetAsideLine), { ssr: false });
 
 /** The page's own skeleton spans — the grid above, no numbers. */
 const SKELETON_CELLS = [
@@ -796,6 +800,7 @@ export default function AssetsPage() {
               isDemo={isDemo}
               collapse={sections.collapse(PATRIMONIO_SECTION_IDS.liquidita)}
               asideWhenClosed={liquiditaCount || 'nessun conto'}
+              setAside={<SetAsideLine ownerId={ownerId ?? undefined} />}
               scrollBody={!overviewUnavailable}
             />
             </div>

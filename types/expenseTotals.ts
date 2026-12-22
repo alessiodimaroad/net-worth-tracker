@@ -43,6 +43,12 @@ export interface ExpenseTotalsCell {
   negative: boolean;
   /** Signed sum of `amount`, in euro, as the rows store it (D-TM10). */
   sum: number;
+  /**
+   * Signed sum of the money the rows moved (lib/utils/provisions.ts), written only where it differs from
+   * `sum`. Absent = the same, which is true of every month built before the accantonamenti existed: so
+   * the field needs no new schema version and no year is read again for it.
+   */
+  cashSum?: number;
   count: number;
 }
 

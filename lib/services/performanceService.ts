@@ -4,6 +4,7 @@ import type { Asset, AssetAllocationSettings, MonthlySnapshot } from '@/types/as
 import type { AssetTransaction } from '@/types/assetTransactions';
 import type { PensionContribution } from '@/types/pension';
 import { Expense } from '@/types/expenses';
+import { toCashRows } from '@/lib/utils/provisions';
 import {
   PerformanceMetrics,
   CashFlowData,
@@ -753,7 +754,8 @@ export function getCashFlowsFromExpenses(
   dividendCategoryId?: string
 ): CashFlowData[] {
   // Filter expenses by date range in-memory
-  const filtered = expenses.filter(expense => {
+  // The money that moved, not the spending: an accrual left no account (lib/utils/provisions.ts).
+  const filtered = toCashRows(expenses).filter(expense => {
     const date = expense.date;
     return date >= startDate && date <= endDate;
   });

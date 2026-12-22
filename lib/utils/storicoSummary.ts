@@ -19,6 +19,7 @@
 
 import type { DoublingMilestone, MonthlySnapshot } from '@/types/assets';
 import type { Expense } from '@/types/expenses';
+import { toCashRows } from '@/lib/utils/provisions';
 import { getItalyMonth, getItalyYear } from '@/lib/utils/dateHelpers';
 import type { GrowthDrivers } from '@/lib/utils/growthDrivers';
 import { VERDICT_REST_SECTION } from '@/lib/utils/mobileSections';
@@ -434,7 +435,8 @@ export function summarizeLaborMetrics(
     .filter((r): r is typeof r & { baseline: MonthlySnapshot; latest: MonthlySnapshot } => !!r.baseline && !!r.latest && r.to >= r.from);
   if (ranges.length === 0) return null;
 
-  const inWindow = expenses.filter((e) => {
+  // Compared with the net worth: the money that moved, accruals out (lib/utils/provisions.ts).
+  const inWindow = toCashRows(expenses).filter((e) => {
     if (e.type === 'transfer') return false;
     const key = getItalyYear(e.date) * 12 + (getItalyMonth(e.date) - 1);
     return ranges.some((r) => key >= r.from && key <= r.to);

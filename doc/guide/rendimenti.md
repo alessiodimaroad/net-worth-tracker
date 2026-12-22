@@ -300,6 +300,7 @@ Composed on 2026-10-14 (its spec, retired the same day, is in `git log -- doc/mo
 
 ## Per-page blind spots
 
+- **Accantonamenti** (D-CF43): the flows are the money that moved (`toCashRows` in `getCashFlowsFromExpenses`): setting aside is no withdrawal, the expense that arrives is one for its whole price. doc/guide/accantonamenti.md.
 - **«Analizza con AI» is ABSENT without `ANTHROPIC_API_KEY`** (2026-09-28, owner's decision — doc/ai-open-models-wiki.md
   § 4.2): the page is a client component, so `app/dashboard/performance/layout.tsx` reads the key on the server
   (`isSurfaceConfigured('PERFORMANCE_ANALYSIS')`) and hands a boolean down through

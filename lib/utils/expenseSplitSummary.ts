@@ -40,6 +40,7 @@
 
 import type { Expense } from '@/types/expenses';
 import type { FamilyMember } from '@/types/assets';
+import { toCashRows } from '@/lib/utils/provisions';
 import { isScheduledRow, summarizeScheduled, type ScheduledSlice } from '@/lib/utils/tracciamentoSummary';
 import { formatEuroMinus, isPrintedZero } from '@/lib/utils/formatters';
 import type { StripFigure } from '@/lib/utils/verdictStrip';
@@ -338,7 +339,8 @@ export function summarizeExpenseSplit({ expenses, members, now }: ExpenseSplitIn
   const unassigned = { total: 0, rowCount: 0, income: 0, incomeRowCount: 0 };
   const incomeRows: Expense[] = [];
 
-  for (const expense of expenses) {
+  // The split settles money that moved: an accrual is still on the account (lib/utils/provisions.ts).
+  for (const expense of toCashRows(expenses)) {
     if (expense.type === 'transfer') continue;
     const scheduled = isScheduledRow(expense, now);
     const owner = resolveOwnerId(expense, knownIds);

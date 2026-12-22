@@ -626,6 +626,8 @@ export interface MosaicoTileProps {
   /** The chosen month is the running one. */
   quotaChosenIsToday?: boolean;
   excludedLine: string | null;
+  /** What the accantonamenti changed of these budgets, in grey under the mosaic (D-CF43). */
+  provisionNotes?: readonly string[];
   /** «Imposta un tetto…»: a running month with nothing set. */
   invite: string | null;
   /** Inside a category: the crumb back and the label of the filter it set. */
@@ -684,6 +686,7 @@ export function MosaicoTile({
   quota = null,
   quotaChosenIsToday = false,
   excludedLine,
+  provisionNotes = NO_NOTES,
   invite,
   drill,
   selectedKey,
@@ -824,6 +827,9 @@ export function MosaicoTile({
         {excludedLine && (
           <p className="text-muted-foreground mt-2 text-[11px] leading-[1.5]">{excludedLine}</p>
         )}
+        {provisionNotes.map((note) => (
+          <p key={note} data-provision-note="" className="text-muted-foreground mt-2 text-[11px] leading-[1.5]">{note}</p>
+        ))}
         {invite && <p className="text-muted-foreground mt-2 text-[11px] leading-[1.5]">{invite}</p>}
         <Legend {...marks} />
 
@@ -871,11 +877,17 @@ export function MosaicoTile({
         {excludedLine && (
           <p className="text-muted-foreground mt-2 text-[11px] leading-[1.5]">{excludedLine}</p>
         )}
+        {provisionNotes.map((note) => (
+          <p key={note} data-provision-note="" className="text-muted-foreground mt-2 text-[11px] leading-[1.5]">{note}</p>
+        ))}
         {invite && <p className="text-muted-foreground mt-2 text-[11px] leading-[1.5]">{invite}</p>}
       </div>
     </Tile>
   );
 }
+
+/** A stable empty list for the default. */
+const NO_NOTES: readonly string[] = [];
 
 function FilterChip({ label, onClear }: { label: string; onClear: () => void }) {
   return (

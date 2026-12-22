@@ -436,6 +436,11 @@ file used to carry.
 - Every number has one source (`analisiSummary.ts`, `comparisonDeltas.ts`); every sentence from `analisiNarrative.ts`/`cashflowNarrative.ts`, never a component.
 - Il resto — the mobile composition (§ Composizione mobile), «Fuori scala», the Periodo pacing, `EntityDossier`, the Sankey rules, the optional Flusso by 50/30/20 role (`spendingRoles.ts`), the Flusso's drawing below 640px (a share bar and rows, a legibility threshold of the chart), Playwright — in `doc/guide/cashflow-analisi.md`.
 
+### Accantonamenti → `doc/guide/accantonamenti.md`
+- A future expense counted today (D-CF43, fork): on a covered row `amount` is what COUNTS in the month, `cashAmount` the money that MOVED. Spending readers use `amount`; whoever compares flows with wealth or an account goes through `cashAmountOf` / `toCashRows` (`lib/utils/provisions.ts`); lists print `displayAmountOf`.
+- What is left is computed from the rows, never stored; «Rendi risparmio» and «Sposta» change the month it was set aside in.
+- Il resto — the refusals, the budget note, the blind spots — in `doc/guide/accantonamenti.md`.
+
 ### Budget (no tab since CF10) → `doc/guide/cashflow-budget.md`
 - The Budget tab is gone (2026-12-16, D-CF1): `?tab=budget` is an alias of Tracciamento; the ceiling and the budgets are read there and edited in «Tetto e budget» (`TettoEBudgetDialog`) from the mosaic's pencil.
 - Opt-in (`reconcileBudgetItems` never auto-creates); the ceiling is a cap on ALL the month's spending, not the sum of the category budgets; NO pace and no month-end estimate of spending anywhere (D-CF41, 2026-12-22): booked, in the calendar, left, per day; an alert fires only on a threshold crossed.

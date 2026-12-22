@@ -60,6 +60,7 @@ import {
   DASHBOARD_OVERVIEW_SUMMARY_TTL_MS,
 } from '@/lib/services/dashboardOverviewConstants';
 import { snapshotFromData } from '@/lib/utils/snapshotDocument';
+import { setAsideFlow } from '@/lib/utils/provisions';
 import { withNormalizedType } from '@/lib/utils/expenseKind';
 
 interface StoredDashboardOverviewSummary {
@@ -665,16 +666,20 @@ async function recomputeDashboardOverview(
   }
 
   let expenseStats: DashboardOverviewExpenseStats | null = null;
+  let setAside = 0;
   try {
     if (expensesRead.status === 'rejected') throw expensesRead.reason;
     const [currentMonthExpenses, previousMonthExpenses] = expensesRead.value;
     expenseStats = buildExpenseStats(currentMonthExpenses, previousMonthExpenses, now);
+    setAside = setAsideFlow(currentMonthExpenses, now);
   } catch (error) {
     console.warn('[dashboardOverviewService] Failed to compute expense stats, falling back to null:', error);
   }
 
+  const live = buildLiveOverviewPayload(now, assets, snapshots, settings, expenseStats, goalData, pensionContributions, transactions);
   const payloadWithoutFreshness = {
-    ...buildLiveOverviewPayload(now, assets, snapshots, settings, expenseStats, goalData, pensionContributions, transactions),
+    ...live,
+    monthFlows: live.monthFlows && setAside !== 0 ? { ...live.monthFlows, setAside } : live.monthFlows,
     monthSales,
   };
   timing?.mark('compute');

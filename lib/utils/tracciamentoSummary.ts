@@ -37,6 +37,7 @@ export const TRACKING_SECTION_IDS = {
   entrate: 'trk-entrate',
   andamento: 'trk-andamento',
   movimenti: 'trk-movimenti',
+  accantonamenti: 'trk-accantonamenti',
 } as const;
 
 /** The verdict's «Il perché» of this tab, a row of its controller (`useMobileSections`' `restId`). */

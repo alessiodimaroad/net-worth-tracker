@@ -101,6 +101,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   failed rebuild call (offline) leaves a closed month old on the pages until that evening.
 - **The key is `queryKeys.expenses.flows`, under `expenses.all`** (D-TM16): no new invalidation to remember.
 
+A cell carries `cashSum` only where the money moved differs from what counts (accantonamenti, D-CF43); absent = `sum`.
+
 ## Category icons: one chunk per icon, by name (`components/expenses/categoryIconLoaders.ts`)
 - **A category stores its icon by lucide's PascalCase name; the screen loads that one icon, never the library**
   (2026-09-30). Until then each lazy icon ran `import('lucide-react')` and read the name off the module — an
@@ -246,6 +248,11 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 - **Two categories of the same name that were one Fissa and one Variabile are now two «Spese» with the same name**, kept
   apart by id; the type cannot tell them apart any more. Merging them is a task of its own.
 - **The CSV import still accepts** `fissa`, `variabile`, `fixed`, `variable` as Spesa (`TYPE_ALIASES` in `expenseImport.ts`).
+
+## Accantonamenti (D-CF43)
+
+On a row that uses one, `amount` is what counts in the month and `cashAmount` what left the account; the settlement reads
+`cashAmountOf`. doc/guide/accantonamenti.md.
 
 ## Recurring Series (`lib/utils/recurrenceDates.ts`)
 - **A SAVED row can become the first of a series** (D-CF42): the switch «Ricorrenza» sits in the form's body, in creation

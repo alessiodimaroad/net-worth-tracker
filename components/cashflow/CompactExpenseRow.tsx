@@ -11,6 +11,7 @@ import type { Expense } from '@/types/expenses';
 import { rowSubtitle, rowTitle } from '@/lib/utils/expenseRowSubtitle';
 import { EXPENSE_TYPE_DOT_CLASS as TYPE_DOT_CLASS } from '@/lib/constants/expenseTypeColors';
 import { isFixedExpense } from '@/lib/utils/expenseKind';
+import { PROVISION_CHIP, describeCoveredRow, displayAmountOf } from '@/lib/utils/provisionNarrative';
 
 export interface CompactExpenseRowProps {
   expense: Expense;
@@ -80,8 +81,10 @@ export function CompactExpenseRow({
   const compactSubtitle = rowSubtitle(expense, accountName, true);
 
   const title = rowTitle(expense);
+  // The amount is the price paid; how much of it the month already had is said here.
+  const coveredLine = describeCoveredRow(expense);
 
-  const amountLabel = `${isIncome ? '+' : ''}${cachedFormatCurrencyEUR(Math.abs(expense.amount))}`;
+  const amountLabel = `${isIncome ? '+' : ''}${cachedFormatCurrencyEUR(displayAmountOf(expense))}`;
   // The cents are drawn smaller (D-CF13); the two pieces joined are the label a reader hears.
   const { whole, cents } = splitEuroCents(amountLabel);
 
@@ -96,7 +99,7 @@ export function CompactExpenseRow({
         data-expense-id={expense.id}
         className="flex min-w-0 flex-1 items-center gap-3 rounded-md py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={() => onSelect(expense)}
-        aria-label={`${title}, ${amountLabel}`}
+        aria-label={coveredLine ? `${title}, ${amountLabel}, ${coveredLine}` : `${title}, ${amountLabel}`}
       >
         {/* The category's icon on a NEUTRAL square (D-CF13): the colour of a category belongs to the mosaic,
             a list of rows in forty colours is noise. The icon is a LOOKUP in the shared module-level map,
@@ -137,12 +140,18 @@ export function CompactExpenseRow({
                 {ownerLabel}
               </Badge>
             )}
+            {expense.provision === 'accrual' && (
+              <Badge variant="outline" className="h-4 flex-shrink-0 px-1.5 py-0 text-[11px] text-muted-foreground">
+                {PROVISION_CHIP}
+              </Badge>
+            )}
             {expense.excludeFromBudget && (
               <Badge variant="outline" className="h-4 flex-shrink-0 px-1.5 py-0 text-[11px] text-muted-foreground">
                 {EXPENSE_BUDGET_EXCLUSION_CHIP}
               </Badge>
             )}
           </div>
+          {coveredLine && <p className="mt-0.5 text-[12px] text-muted-foreground">{coveredLine}</p>}
           {subtitle && (
             <p className="mt-0.5 truncate text-[12px] text-muted-foreground">
               <span className="desktop:hidden">{compactSubtitle}</span>

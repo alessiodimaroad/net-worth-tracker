@@ -76,6 +76,8 @@ export const queryKeys = {
       ['expenses', userId, 'flows', fromIso, realRowsCategoryId] as const,
     month: (userId: string, year: number, month: number) =>
       ['expenses', userId, year, month] as const,
+    // The accantonamenti and the expenses that used them (lib/utils/provisions.ts), whatever their year.
+    provisions: (userId: string) => ['expenses', userId, 'provisions'] as const,
     categories: (userId: string) => ['expense-categories', userId] as const,
   },
 
