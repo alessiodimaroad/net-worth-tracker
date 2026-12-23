@@ -71,6 +71,7 @@ import { isFirePlanFilled } from '@/lib/utils/fireProgress';
 import { CategoryTile } from '@/components/dashboard/overview/CategoryTile';
 import { AssetPrincipaliTile } from '@/components/dashboard/overview/AssetPrincipaliTile';
 import { IntestatariTile } from '@/components/dashboard/overview/IntestatariTile';
+import { PortafogliOggiTile } from '@/components/dashboard/overview/PortafogliOggiTile';
 import { InvestitoTile } from '@/components/dashboard/overview/InvestitoTile';
 import { OverviewTile, TILE_CELL_CLASS } from '@/components/dashboard/overview/OverviewTile';
 import { TILE_EYEBROW_CLASS, TILE_ROW_CELL_CLASS, type TileCollapse } from '@/components/ui/tile';
@@ -105,6 +106,7 @@ import { describeReadFailure, resolveSurfaceState } from '@/lib/utils/statesNarr
  *                                                        | Entrate(5)
  *                     Composizione(3) | Asset principali(4) | Spese(5, 2 rows)
  *                     Sintesi(3) | Costi(2) | Obiettivo(2)  |
+ *                     Portafogli(12, only with separate portfolios)
  *                     Investito nel {anno}(12, low)
  *                     Intestatari(12, a closed row)
  *                     Placed with `col-start`/`row-start`, never `order-*`: the DOM is unchanged.
@@ -159,18 +161,20 @@ const OVERVIEW_SECTIONS: readonly SectionSpec[] = [
   { id: OVERVIEW_SECTION_IDS.spese, eyebrow: 'Spese per categoria' },
   { id: OVERVIEW_SECTION_IDS.entrate, eyebrow: 'Entrate per categoria' },
   { id: OVERVIEW_SECTION_IDS.asset, eyebrow: 'Asset principali' },
+  { id: OVERVIEW_SECTION_IDS.portafogli, eyebrow: 'Portafogli' },
   { id: OVERVIEW_SECTION_IDS.investito, eyebrow: "Investito nell'anno" },
   { id: OVERVIEW_SECTION_IDS.intestatari, eyebrow: 'Intestatari' },
 ];
 
 /** The rows the payload renders — one `SectionSpec` per tile present, the DOM's order kept. */
-function resolveOverviewSections(present: { costs: boolean; goals: boolean; fire: boolean; expenseStats: boolean; ownership: boolean; investments: boolean }): readonly SectionSpec[] {
+function resolveOverviewSections(present: { costs: boolean; goals: boolean; fire: boolean; expenseStats: boolean; ownership: boolean; portfolios: boolean; investments: boolean }): readonly SectionSpec[] {
   return OVERVIEW_SECTIONS.filter((section) => {
     if (section.id === OVERVIEW_SECTION_IDS.costi) return present.costs;
     if (section.id === OVERVIEW_SECTION_IDS.obiettivo) return present.goals;
     if (section.id === OVERVIEW_SECTION_IDS.fire) return present.fire;
     if (section.id === OVERVIEW_SECTION_IDS.spese || section.id === OVERVIEW_SECTION_IDS.entrate) return present.expenseStats;
     if (section.id === OVERVIEW_SECTION_IDS.intestatari) return present.ownership;
+    if (section.id === OVERVIEW_SECTION_IDS.portafogli) return present.portfolios;
     if (section.id === OVERVIEW_SECTION_IDS.investito) return present.investments;
     return true;
   });
@@ -305,10 +309,11 @@ export default function DashboardPage() {
   const firePosition = (costsShownAtDesktop ? 1 : 0) + (hasGoals ? 1 : 0);
   // The Intestatari tile exists only when a held asset names a person (2026-10-17).
   const hasOwnership = Boolean(overview?.ownership);
+  const hasPortfolios = Boolean(overview?.portfolioPulse);
   const hasInvestments = Boolean(overview?.yearInvestments);
   const overviewSections = useMemo(
-    () => resolveOverviewSections({ costs: costsVisible, goals: hasGoals, fire: hasVersoIlFire, expenseStats: hasExpenseStats, ownership: hasOwnership, investments: hasInvestments }),
-    [costsVisible, hasGoals, hasVersoIlFire, hasExpenseStats, hasOwnership, hasInvestments],
+    () => resolveOverviewSections({ costs: costsVisible, goals: hasGoals, fire: hasVersoIlFire, expenseStats: hasExpenseStats, ownership: hasOwnership, portfolios: hasPortfolios, investments: hasInvestments }),
+    [costsVisible, hasGoals, hasVersoIlFire, hasExpenseStats, hasOwnership, hasPortfolios, hasInvestments],
   );
   const sections = useMobileSections({ route: 'panoramica', sections: overviewSections });
   // At 768 the same rows on two columns, in landscape in the index (since 2026-10-16): the rows present ARE the order.
@@ -749,10 +754,19 @@ export default function DashboardPage() {
             />
           </div>
 
+          {/* «Quanto sta guadagnando ogni portafoglio?» (owner, 2026-12-23): absent without separate portfolios. */}
+          {overview.portfolioPulse && (
+            <div
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.portafogli), 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-6')}
+            >
+              <PortafogliOggiTile pulse={overview.portfolioPulse} linked={showAllocazione} collapse={sections.collapse(OVERVIEW_SECTION_IDS.portafogli)} />
+            </div>
+          )}
+
           {/* «Quanto ho messo nei titoli quest'anno?» (owner, 2026-12-23): a low band; absent without a trade in the ledger. */}
           {overview.yearInvestments && (
             <div
-              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.investito), 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-6')}
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.investito), 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-7')}
             >
               <InvestitoTile summary={overview.yearInvestments} wide collapse={sections.collapse(OVERVIEW_SECTION_IDS.investito)} />
             </div>
@@ -762,7 +776,7 @@ export default function DashboardPage() {
               absent when no held asset names a person. */}
           {overview.ownership && (
             <div
-              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.intestatari), 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-7')}
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.intestatari), 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-8')}
             >
               <IntestatariTile
                 summary={overview.ownership}

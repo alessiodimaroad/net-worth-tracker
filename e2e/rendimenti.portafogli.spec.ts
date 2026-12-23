@@ -31,6 +31,26 @@ test('each portfolio says its own return and gain', async ({ page }) => {
   }
 });
 
+test('the Panoramica says value, gain and status of each, and opens it in Allocazione', async ({ page }) => {
+  await page.goto('/dashboard', { waitUntil: 'load' });
+  const list = page.getByRole('list', { name: 'Valore e guadagno di ogni portafoglio' });
+  const row = (name: string) => list.getByRole('listitem').filter({ hasText: name });
+  // Today every price is 100 € on a cost of 90 €: 400 units and 160 units.
+  await expect(row('Medio termine')).toContainText(/40\.000\s€/, { timeout: 60_000 });
+  await expect(row('Medio termine')).toContainText(/\+4\.000\s€/);
+  await expect(row('Medio termine')).toContainText('fuori soglia');
+  await expect(row('Lungo termine')).toContainText(/16\.000\s€/);
+  await expect(row('Lungo termine')).toContainText(/\+1\.600\s€/);
+  await expect(row('Lungo termine')).toContainText('in linea');
+  if (process.env.SHOTS) {
+    await list.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: `${process.env.SHOTS}/pan-1440.png` });
+  }
+  await row('Lungo termine').getByRole('link').click();
+  await expect(page.getByRole('region', { name: 'Verdetto di Lungo termine' })).toBeVisible({ timeout: 60_000 });
+});
+
 test('a failed read of the portfolios says so and leaves the page standing', async ({ page }) => {
   await page.route('**/api/portfolios?**', (route) => route.fulfill({ status: 500, body: '{}' }));
   await page.goto('/dashboard/performance', { waitUntil: 'load' });

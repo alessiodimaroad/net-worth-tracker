@@ -81,6 +81,9 @@ owns into portfolios, each with its own target, rule and orders. How it works an
 - **D-PF28 · Shown in Rendimenti and in the periodic emails.** «Portafogli» is there only with portfolios, on the page's period; the
   page's own figures do not change. A portfolio outside the wealth never enters: its page has its own result. PDF and assistant say
   the targets only.
+- **D-PF29 · A row each on the Panoramica** (2026-12-23). Value today, gain in euro and percent since it is measured, status on its
+  own target; a tap opens it in Allocazione. Rendimenti's measure over the same months as its «Storico», but the running month is
+  priced now: value and gain on one row speak of the same moment, so the two pages can differ by the days since the last snapshot.
 
 ## Phases
 

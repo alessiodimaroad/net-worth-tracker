@@ -31,6 +31,16 @@ Several portfolios in one account, each with its target and orders (fork, 2026-1
 6. **A new reader of the account's target** asks first whether portfolios exist: if so it must not judge the total.
 7. `AssetDialog` lists the portfolios' sub-categories through `withPortfolioSubCategories`, without writing the settings.
 
+## Panoramica (2026-12-23, D-PF29)
+
+- `buildPortfolioPulse` (`lib/utils/portfolioPulse.ts`, pure) runs in the overview recompute: value and status from
+  `summarizePortfolios`, gain from `measurePortfolioReturns` with the running month's snapshot replaced by today's prices. Null
+  without portfolios, or when they or the ledger were not read; the dividends unread leave the rows without a gain.
+- The dividends are read only for an account with portfolios, after the portfolios: the recompute's one read in series.
+- Every write that moves a figure marks the summary stale: portfolios, direct assignments, the division of trades, the dividends' routes.
+- Words in `portfolioPulseNarrative.ts`, kept free of `portfolioNarrative`/`performanceNarrative`: it is in the Panoramica's first bundle.
+- Files: `components/dashboard/overview/PortafogliOggiTile.tsx`; tests `portfolioPulse`, E2E `rendimenti.portafogli{,.mobile}`.
+
 ## Per-page blind spots
 
 - Leveraged instruments count for their market value, not their exposure; the page says so.

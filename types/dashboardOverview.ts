@@ -1,3 +1,4 @@
+import type { PortfolioPulse } from '@/lib/utils/portfolioPulse';
 import type { YearInvestments } from '@/lib/utils/yearInvestments';
 import { PieChartData } from '@/types/assets';
 import type { ExpenseType } from '@/types/expenses';
@@ -216,6 +217,9 @@ export interface DashboardOverviewPayload {
   // The running year's purchases of securities by class and by portfolio (lib/utils/yearInvestments.ts, since
   // source version 29). null when no trade was ever registered or the ledger was not read: no tile then.
   yearInvestments?: YearInvestments | null;
+  // Each separate portfolio's value, gain and status (lib/utils/portfolioPulse.ts, since source version 30).
+  // null without portfolios, or when they or the ledger were not read: no tile then.
+  portfolioPulse?: PortfolioPulse | null;
   // Held instruments with a TER, by annual cost — the Costi tile names the top few.
   // Optional so old cached docs degrade gracefully.
   costDrivers?: DashboardOverviewCostDriver[];

@@ -133,7 +133,7 @@ export async function patchPortfolios(ownerId: string, patch: PortfoliosPatch): 
   const snaps = await Promise.all(named.map(({ assetId }) => adminDb.collection('assets').doc(assetId).get()));
   if (snaps.some((snap) => !snap.exists || snap.data()?.userId !== ownerId)) throw new PortfolioError(404, 'Asset non trovato.');
 
-  return mutate(ownerId, (current) => {
+  const document = await mutate(ownerId, (current) => {
     const ids = new Set(current.portfolios.map((portfolio) => portfolio.id));
     if (named.some(({ slices }) => slices.some((slice) => !ids.has(slice.portfolioId)))) {
       throw new PortfolioError(422, 'Uno dei portafogli scelti non esiste più: ricontrolla la divisione.');
@@ -148,6 +148,8 @@ export async function patchPortfolios(ownerId: string, patch: PortfoliosPatch): 
       ],
     };
   });
+  if (named.length > 0) await invalidateDashboardOverviewSummaryServer(ownerId, 'portfolio_assignments');
+  return document;
 }
 
 /** An asset is being deleted: its direct assignments go with it. */
