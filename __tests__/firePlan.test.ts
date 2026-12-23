@@ -26,6 +26,7 @@ import {
   isFireVista,
   resolveFireTab,
   describePlanHome,
+  describePlanPortfolios,
   isPlanDirty,
   planFormFromSettings,
   planSeedKey,
@@ -52,6 +53,34 @@ const SAVED = {
 } as unknown as Settings;
 
 const YEAR = 2026;
+
+describe('i portafogli che contano per il FIRE (D-PF22)', () => {
+  const saved = { ...SAVED, firePortfolioIds: ['lungo', '__outside__'] } as Settings;
+  const seed = planFormFromSettings(saved);
+  const part = (id: string, name: string, value: number, selected: boolean) => ({ id, name, value, selected });
+
+  it('un altro ordine non è una modifica; un’altra scelta sì, e «Tutto il patrimonio» toglie il campo', () => {
+    expect(isPlanDirty({ ...seed, portfolioIds: ['__outside__', 'lungo'] }, seed)).toBe(false);
+    expect(buildPlanOverlay({ ...seed, portfolioIds: ['lungo'] }, seed)).toEqual({ firePortfolioIds: ['lungo'] });
+    expect(buildPlanOverlay({ ...seed, portfolioIds: null }, seed)).toEqual({ firePortfolioIds: undefined });
+    expect(buildPlanPayload({ ...seed, portfolioIds: null }, { derivedFund: null, currentYear: YEAR }).payload).toMatchObject({ firePortfolioIds: undefined });
+  });
+
+  it('una scelta vuota non si salva e non cambia le cifre', () => {
+    const empty = { ...seed, portfolioIds: [] };
+    expect(buildPlanOverlay(empty, seed)).toEqual({});
+    expect(buildPlanPayload(empty, { derivedFund: null, currentYear: YEAR }).payload).toBeNull();
+  });
+
+  it('la lettura dice quanto conta e quale target segue', () => {
+    const read = (parts: Parameters<typeof describePlanPortfolios>[0]) => narrativeToText(describePlanPortfolios(parts, true)).replace(/\u00a0/g, ' ');
+    expect(read(null)).toBe('Conta tutto il patrimonio, con il target unico di Allocazione.');
+    expect(read([part('medio', 'Medio', 40_000, false), part('lungo', 'Lungo', 60_000, true)])).toBe('Conta Lungo: 60.000 € su 100.000 €. Il rendimento segue il suo target.');
+    expect(read([part('medio', 'Medio', 40_000, true), part('lungo', 'Lungo', 60_000, true), part('__outside__', 'Fuori dai portafogli', 5_000, true)])).toBe(
+      'Contano Medio, Lungo e ciò che è fuori dai portafogli: 105.000 € su 105.000 €. Il rendimento segue i loro target, pesati per il valore; il resto pesa com’è composto oggi.',
+    );
+  });
+});
 
 describe('planFormFromSettings', () => {
   it('turns the saved settings into the form strings', () => {
@@ -169,7 +198,7 @@ describe('buildPlanPayload — the one save (RP4, T8)', () => {
     });
     expect(Object.keys(result.payload!).sort()).toEqual(
       [
-        'coastFireCustomExpenses', 'coastFirePensions', 'coastFireRetirementAge', 'fireCashToInvestPct', 'fireDatedFlows', 'fireEmergencyFund',
+        'coastFireCustomExpenses', 'coastFirePensions', 'coastFireRetirementAge', 'fireCashToInvestPct', 'fireDatedFlows', 'fireEmergencyFund', 'firePortfolioIds',
         'includePrimaryResidenceInFIRE', 'pensionInpsRetirementAge', 'pensionRitaLongUnemployment', 'plannedAnnualExpenses', 'respectPensionLockInFire', 'userAge', 'withdrawalRate',
       ].sort(),
     );

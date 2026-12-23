@@ -17,6 +17,7 @@ import { SegmentedPill, type SegmentedPillOption } from '@/components/ui/segment
 import { TileGridSkeleton } from '@/components/ui/tile-grid-skeleton';
 import { lazyComponent } from '@/components/ui/lazy-component';
 import { COAST_TAB_SKELETON_CELLS, MONTE_CARLO_TAB_SKELETON_CELLS } from './tabSkeletons';
+import { useFireSettings } from '@/lib/hooks/useFirePlan';
 import type { FireVista } from '@/lib/utils/firePlan';
 
 const CoastFireTab = lazyComponent(() => import('@/components/fire-simulations/CoastFireTab').then((m) => m.CoastFireTab));
@@ -39,10 +40,13 @@ interface ApprofondimentiTabProps {
 }
 
 export function ApprofondimentiTab({ vista, onVistaChange }: ApprofondimentiTabProps) {
+  // The two simulations seed their form once from the plan's capital and weights: another choice of portfolios (D-PF22) is another seed.
+  const { data: settings } = useFireSettings();
+  const choice = settings?.firePortfolioIds ? [...settings.firePortfolioIds].sort().join() : 'all';
   let view: ReactNode;
   if (vista === 'coast') view = <CoastFireTab fallback={<TileGridSkeleton cells={COAST_TAB_SKELETON_CELLS} />} />;
-  else if (vista === 'dopo') view = <MonteCarloTab fallback={<TileGridSkeleton cells={MONTE_CARLO_TAB_SKELETON_CELLS} />} />;
-  else view = <ProjectionTab fallback={<TileGridSkeleton cells={MONTE_CARLO_TAB_SKELETON_CELLS} />} />;
+  else if (vista === 'dopo') view = <MonteCarloTab key={choice} fallback={<TileGridSkeleton cells={MONTE_CARLO_TAB_SKELETON_CELLS} />} />;
+  else view = <ProjectionTab key={choice} fallback={<TileGridSkeleton cells={MONTE_CARLO_TAB_SKELETON_CELLS} />} />;
 
   return (
     <div className="relative">

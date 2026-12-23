@@ -537,12 +537,14 @@ export interface WeightsSourceInput {
   leverage: number;
   /** Allocazione has targets on the modelled classes: «Usa i target» has something to load. */
   hasTargets: boolean;
+  /** D-PF22: the targets are the ones of the portfolios chosen in «Il mio piano». */
+  fromPortfolios?: boolean;
 }
 
 /** Where the weights come from, in one line (R6): the targets, the portfolio of today, or typed by hand. */
-export function describeWeightsSource({ origin, leverage, hasTargets }: WeightsSourceInput): Narrative {
+export function describeWeightsSource({ origin, leverage, hasTargets, fromPortfolios }: WeightsSourceInput): Narrative {
   const leverageClause: Narrative = leverage > 1.0005 ? [prose(', leva '), figure(formatLeverage(leverage))] : [];
-  if (origin === 'targets') return [prose('Dai target di Allocazione'), ...leverageClause, prose('.')];
+  if (origin === 'targets') return [prose(fromPortfolios ? 'Dai target dei portafogli che contano per il FIRE' : 'Dai target di Allocazione'), ...leverageClause, prose('.')];
   if (origin === 'holdings') {
     return hasTargets ? [prose('Dal portafoglio di oggi'), ...leverageClause, prose('.')] : [prose('Nessun target configurato in Allocazione: parti dal portafoglio di oggi'), ...leverageClause, prose('.')];
   }

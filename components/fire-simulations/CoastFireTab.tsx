@@ -172,7 +172,7 @@ export function CoastFireTab() {
   // The saved settings with the plan's draft over them (RP3): «Il mio piano» is previewed here.
   const { data: settings, isLoading: isLoadingSettings, isError: settingsError } = useFireSettings();
 
-  const { data: assets, isLoading: isLoadingAssets, isError: assetsError } = useAssets(ownerId);
+  const { data: assets, isLoading: isLoadingAssetList, isError: assetListError } = useAssets(ownerId);
 
   // The Calcolatore's savings — the SAME query key, so the two tabs read one figure — is the
   // pace the verdict names. It rejects on a failed read (never a zeroed payload), so the
@@ -211,7 +211,10 @@ export function CoastFireTab() {
   // The page's hypotheses (doc/fire-ipotesi/README.md): the scenarios are the target portfolio's rates on the
   // per-class assumptions of Impostazioni › Avanzate, read through ONE hook in every tab.
   const assumptionLockedIds = useMemo(() => new Set((pensionLockState?.funds ?? []).filter((info) => info.isLocked).map((info) => info.fund.id)), [pensionLockState]);
-  const { assumptions } = useFireAssumptions(assumptionLockedIds, { withCashflow: true });
+  const { assumptions, isLoading: isLoadingAssumptions, isError: assumptionsError } = useFireAssumptions(assumptionLockedIds, { withCashflow: true });
+  // With a choice of portfolios the capital also waits for the ledger (D-PF22): until then it is loading, never a zero.
+  const isLoadingAssets = isLoadingAssetList || isLoadingAssumptions;
+  const assetsError = assetListError || assumptionsError;
   const scenarios = useMemo(() => assumptions?.scenarios ?? getDefaultScenarios(), [assumptions]);
   // RP5 (D4) and RP6 (D5): the capital `K` and the plan's expenses are the page's, not this tab's.
   const capital = assumptions?.capital ?? null;

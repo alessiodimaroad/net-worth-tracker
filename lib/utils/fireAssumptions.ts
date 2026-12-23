@@ -30,6 +30,8 @@ import type { MonteCarloAnchors } from '@/lib/constants/monteCarloMarketDefaults
 import { MONTE_CARLO_BAND_YEARS, MONTE_CARLO_BAND_Z, marketUncertainty, resolveMonteCarloMarketForPortfolio, type ResolvedMonteCarloMarket } from './monteCarloMarket';
 import { realReturn } from './realReturn';
 import { seedWeightsFromTargets, weightsForFireCapital, weightsFromHoldings, type SeededWeights } from './monteCarloWeights';
+import { OUTSIDE } from './portfolioSlices';
+import { OUTSIDE_FIRE_NAME, resolveFirePortfolioScope, type FirePortfolioPart, type FirePortfolioScopeInput } from './firePortfolios';
 import { portfolioCost, resolveClassCosts, type FireCosts, type PortfolioCost } from './fireCosts';
 
 export type FireScenarioKey = 'bear' | 'base' | 'bull';
@@ -74,6 +76,8 @@ export interface FireAssumptions {
   capital?: FireCapital;
   /** RK6: the share (0–1) of an instrument's leg inside `capital`, present with it; the goals' flows read what lies outside (doc/fire-ipotesi/README.md § 13, RO1). */
   legShare?: FireCapitalDetail['legShare'];
+  /** D-PF22: the portfolios and what is outside them, with which of them count; absent = no choice, everything counts. */
+  portfolioParts?: FirePortfolioPart[];
   /** RP6, present when the Cashflow was read or the plan's expenses are typed. */
   expenses?: FireExpenses;
   /** RC1–RC2: the cost per class, present when `resolveFireAssumptions` was given the value function (like `capital`). */
@@ -231,6 +235,8 @@ export interface ResolveFireAssumptionsInput {
   assetValue?: (asset: Asset) => number;
   /** The Cashflow's yearly figures (`getAnnualCashflowData`); absent = not read (yet), so no `expenses` unless typed. */
   cashflowData?: Pick<AnnualCashflowData, 'annualExpensesFromCashflow' | 'referenceYear' | 'isAnnualized'> | null;
+  /** The portfolios that count for the FIRE (D-PF22, `firePortfolioIds`); absent = everything, on the account's one target. */
+  portfolioScope?: FirePortfolioScopeInput | null;
   /** The ECB anchors in force (Q3, `useMarketAnchors`); absent = the frozen ones. */
   anchors?: MonteCarloAnchors;
 }
@@ -304,8 +310,26 @@ export function buildPortfolioScenarios(weights: Readonly<Record<MonteCarloClass
 }
 
 /** The ONE call every tab of the FIRE page makes. */
-export function resolveFireAssumptions(input: ResolveFireAssumptionsInput): FireAssumptions {
-  const market = resolveMonteCarloMarketForPortfolio(input.settings, input.assets ? [...input.assets] : undefined, input.anchors);
+export function resolveFireAssumptions(whole: ResolveFireAssumptionsInput): FireAssumptions {
+  // The market never follows the choice of the portfolios: it is the account's.
+  const market = resolveMonteCarloMarketForPortfolio(whole.settings, whole.assets ? [...whole.assets] : undefined, whole.anchors);
+  const scope =
+    whole.portfolioScope && whole.assets && whole.assetValue ? resolveFirePortfolioScope(whole.portfolioScope, whole.assets, whole.assetValue, market.goldSubCategory) : null;
+  const savedFund = whole.settings?.fireEmergencyFund;
+  // D-PF24: the liquidity that does not count is still the reader's: it covers the emergency fund before the plan's does.
+  const fundCoveredLeftOut = scope && savedFund !== undefined ? Math.min(savedFund, scope.cashLeftOut) : 0;
+  const input: ResolveFireAssumptionsInput = scope
+    ? {
+        ...whole,
+        assets: scope.assets,
+        settings: {
+          ...whole.settings,
+          targets: scope.targets,
+          goalDrivenAllocationEnabled: false,
+          fireEmergencyFund: savedFund === undefined ? undefined : savedFund - fundCoveredLeftOut,
+        } as ResolveFireAssumptionsInput['settings'],
+      }
+    : whole;
   const hasValues = !!input.assetValue && !!input.assets;
   // K1: the capital reads the effective targets (RK2), so they are resolved once and shared with the weights.
   const targets = hasValues && input.assets!.length > 0 ? resolveEffectiveTargets({ settings: input.settings, goalData: input.goalData, assets: [...input.assets!] }).targets : null;
@@ -319,12 +343,22 @@ export function resolveFireAssumptions(input: ResolveFireAssumptionsInput): Fire
       })
     : undefined;
   const { weights, origin, leverage, seeds } = resolveFireWeights(input, market.goldSubCategory, detail);
-  const capital = detail?.capital;
+  const capital =
+    detail && scope
+      ? {
+          ...detail.capital,
+          netWorth: whole.assets!.reduce((sum, asset) => sum + whole.assetValue!(asset), 0),
+          cashToInvest: { ...detail.capital.cashToInvest, fundCoveredLeftOut },
+          outside: { ...detail.capital.outside, portfolios: scope.parts.filter((part) => !part.selected).map(({ id, name, value }) => ({ name: id === OUTSIDE ? OUTSIDE_FIRE_NAME : name, value })) },
+        }
+      : detail?.capital;
+  // The readers of the shares hold the WHOLE instrument, so its share is the chosen part's.
+  const legShare = detail && scope ? (asset: Asset, legIndex: number) => scope.fractionOf(asset.id) * detail.legShare(asset, legIndex) : detail?.legShare;
   const expenses = resolvePlanExpenses(input.settings, input.cashflowData) ?? undefined;
   // RC1–RC3: the costs need the instruments' values like the capital does (and its shares, RK6); without them the rates stay gross.
   const costs = detail
     ? resolveClassCosts(input.assets!, input.settings, { lockedAssetIds: input.lockedAssetIds, goldSubCategory: market.goldSubCategory, legShare: detail.legShare })
     : undefined;
   const cost = costs ? portfolioCost(weights, costs) : undefined;
-  return { scenarios: buildPortfolioScenarios(weights, market, cost?.total ?? 0), weights, weightsOrigin: origin, weightSeeds: seeds, leverage, market, capital, legShare: detail?.legShare, expenses, costs, cost };
+  return { scenarios: buildPortfolioScenarios(weights, market, cost?.total ?? 0), weights, weightsOrigin: origin, weightSeeds: seeds, leverage, market, capital, legShare, ...(scope ? { portfolioParts: scope.parts } : {}), expenses, costs, cost };
 }

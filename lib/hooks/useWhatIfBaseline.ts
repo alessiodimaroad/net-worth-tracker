@@ -35,7 +35,7 @@ export function useWhatIfBaseline() {
   // The saved settings with the plan's draft over them (RP3): «Il mio piano» is previewed here.
   const { data: settings, isLoading: isLoadingSettings, isError: settingsError } = useFireSettings();
 
-  const { data: assets, isLoading: isLoadingAssets, isError: assetsError } = useAssets(ownerId);
+  const { data: assets, isLoading: isLoadingAssetList, isError: assetListError } = useAssets(ownerId);
 
   const { data: cashflowData, isLoading: isLoadingCashflow, isError: cashflowError } = useAnnualCashflow(ownerId);
 
@@ -63,7 +63,10 @@ export function useWhatIfBaseline() {
   // The page's hypotheses (doc/fire-ipotesi/README.md): the scenarios are the target portfolio's rates on the
   // per-class assumptions of Impostazioni › Avanzate, read through ONE hook in every tab.
   const assumptionLockedIds = useMemo(() => new Set((pensionLockState?.funds ?? []).filter((info) => info.isLocked).map((info) => info.fund.id)), [pensionLockState]);
-  const { assumptions } = useFireAssumptions(assumptionLockedIds, { withCashflow: true });
+  const { assumptions, isLoading: isLoadingAssumptions, isError: assumptionsError } = useFireAssumptions(assumptionLockedIds, { withCashflow: true });
+  // With a choice of portfolios the capital also waits for the ledger (D-PF22): until then it is loading, never a zero.
+  const isLoadingAssets = isLoadingAssetList || isLoadingAssumptions;
+  const assetsError = assetListError || assumptionsError;
   // § 12: the SAVED dated flows are the plan both sides run on («prima» = the Calcolatore's); an event of a later year is laid over them.
   const { resolved: resolvedFlows, excluded: excludedFlows, isLoading: isLoadingFlows } = useFireDatedFlows({ lockedAssetIds: assumptionLockedIds });
   const planExpensesFromCashflow = (assumptions?.expenses?.origin ?? 'cashflow') === 'cashflow';

@@ -128,6 +128,7 @@ describe('getSettings — lettura', () => {
     expect(settings?.fireEmergencyFund).toBe(24_000);
     expect(settings?.fireCashToInvestPct).toBe(35);
     expect(settings?.fireDatedFlows).toEqual(STORED_DATED_FLOWS);
+    expect(settings?.firePortfolioIds).toEqual(['pf-lungo', '__outside__']);
   });
 
   it('AR4: returns the rebalance rule instead of dropping it', async () => {
@@ -233,6 +234,7 @@ describe('setSettings — scrittura, ramo con targets (setDoc senza merge)', () 
     ['plannedAnnualExpenses', 31_000],
     ['fireEmergencyFund', 24_000],
     ['fireCashToInvestPct', 35],
+    ['firePortfolioIds', ['pf-lungo']],
     ['coastFireCustomExpenses', 29_000],
   ])('drops %s from the payload when it is cleared', async (field, stored) => {
     vi.mocked(getDoc).mockResolvedValue({
@@ -262,6 +264,7 @@ describe('setSettings — scrittura, ramo con targets (setDoc senza merge)', () 
     ['plannedAnnualExpenses', 31_000],
     ['fireEmergencyFund', 24_000],
     ['fireCashToInvestPct', 35],
+    ['firePortfolioIds', ['pf-lungo']],
     ['fireDatedFlows', STORED_DATED_FLOWS],
     ['coastFireCustomExpenses', 29_000],
     ['includePrimaryResidenceInFIRE', true],
@@ -311,6 +314,15 @@ describe('fireEmergencyFund — il fondo di emergenza in euro', () => {
 });
 
 // F22 (doc/fire-ipotesi/README.md § 12.9): the dated flows are written by the Calcolatore's save in both branches; an empty list is a value (the user removed them all).
+describe('firePortfolioIds — i portafogli che contano per il FIRE', () => {
+  it('scrive la scelta, e «Tutto il patrimonio» la toglie nel ramo merge', async () => {
+    await setSettings('user-1', { firePortfolioIds: ['pf-lungo'] } as unknown as AssetAllocationSettings);
+    expect(writtenPayload().firePortfolioIds).toEqual(['pf-lungo']);
+    await setSettings('user-1', { firePortfolioIds: undefined } as unknown as AssetAllocationSettings);
+    expect(writtenPayload().firePortfolioIds).toBe(DELETE_SENTINEL);
+  });
+});
+
 describe('fireDatedFlows — i flussi nel tempo', () => {
   it.each([[STORED_DATED_FLOWS], [[]]])('is written as %j in both branches', async (value) => {
     await setSettings('user-1', { targets: TARGETS, fireDatedFlows: value } as AssetAllocationSettings);

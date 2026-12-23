@@ -56,15 +56,27 @@ owns into portfolios, each with its own target, rule and orders. How it works an
   running plan stays and its money counts. An instrument to classify stops the plan, as it stops the orders (phase 1).
 - **D-PF21 · A portfolio in an open plan cannot be deleted** (409): it comes off the plan first.
 
+### Fase 4 (2026-12-23)
+
+- **D-PF22 · One choice in «Il mio piano».** `firePortfolioIds` (portfolio ids plus `OUTSIDE`); absent = the FIRE of before,
+  float for float, and nothing more is fetched. Every tab, the Panoramica tile and the assistant read it through
+  `resolveFireAssumptions`. All ticked is still a choice: it follows the portfolios' targets, not the account's one. A deleted
+  portfolio drops out of the choice; when none is left, everything counts again. A portfolio created later does not count until ticked.
+- **D-PF23 · The targets weigh by value.** Each chosen portfolio brings its target in euro of its instruments (an empty one
+  nothing; all empty, the same each). What is outside every portfolio has no target: it weighs as it is composed today.
+- **D-PF24 · What the choice does not touch.** The pension fund follows its switch and takes no part in the weights; real estate
+  and loans stay out as always. The liquidity left out covers the emergency fund before the plan's does. The yearly saving stays
+  the whole account's: no part of it is taken away for the portfolios left out.
+
 ## Phases
 
 1. Portfolios, target, operations, Allocazione, emails/PDF/assistant (done).
 2. A portfolio outside the wealth (a plan for somebody else), fed by expenses (done).
 3. The accumulation plan divided among portfolios (done).
-4. FIRE: which portfolios count.
+4. FIRE: which portfolios count (done).
 5. Return per portfolio.
 
-A plan that is not divided and, until phase 4, FIRE read the account's one target, still edited in Strategia › Tutto;
+A plan that is not divided, and FIRE without a choice, read the account's one target, still edited in Strategia › Tutto;
 the model portfolio and the optimizer's criteria are hidden there while portfolios exist, so no second target is shown.
 Done right after phase 1 (2026-12-23): «Investito nel {anno}» in Patrimonio and Panoramica (`doc/guide/patrimonio.md`).
 

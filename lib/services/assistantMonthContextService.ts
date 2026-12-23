@@ -50,6 +50,7 @@ import { getPortfoliosAdmin } from '@/lib/server/portfolios';
 import { getAssetTransactionsAdmin } from '@/lib/server/assetAdminRepository';
 import { assetsAtSnapshot } from '@/lib/utils/allocationComparison';
 import { buildPortfolioReport } from '@/lib/utils/portfolioReport';
+import type { FirePortfolioScopeInput } from '@/lib/utils/firePortfolios';
 import { getGoalDataAdmin } from '@/lib/server/goalData';
 import { snapshotFromData } from '@/lib/utils/snapshotDocument';
 import { withNormalizedType } from '@/lib/utils/expenseKind';
@@ -186,6 +187,7 @@ async function fetchSettings(userId: string): Promise<AssetAllocationSettings | 
     targets: data.targets ?? null,
     goalBasedInvestingEnabled: data.goalBasedInvestingEnabled,
     goalDrivenAllocationEnabled: data.goalDrivenAllocationEnabled,
+    firePortfolioIds: data.firePortfolioIds,
   } as AssetAllocationSettings;
 }
 
@@ -355,7 +357,8 @@ function buildGoalFields(
   settings: AssetAllocationSettings | null,
   goalData: GoalBasedInvestingData | null,
   assets: Asset[],
-  now: Date
+  now: Date,
+  portfolioScope: FirePortfolioScopeInput | null = null
 ): Pick<AssistantMonthContextBundle, 'goals' | 'targetAllocation' | 'targetAllocationSource'> {
   const manualTargets = buildManualTargetAllocation(settings);
   const isEnabled = settings?.goalBasedInvestingEnabled === true;
@@ -371,7 +374,7 @@ function buildGoalFields(
 
   // The same pure resolution the Obiettivi tab runs (D8), on the data already read: a goal's assumed
   // return is RP1 on the Base scenario, so the assistant quotes the figure the page shows.
-  const assumptions = resolveFireAssumptions({ settings, assets, goalData: isGoalDriven ? goalData : null, assetValue: calculateAssetValue });
+  const assumptions = resolveFireAssumptions({ settings, assets, goalData: isGoalDriven ? goalData : null, assetValue: calculateAssetValue, portfolioScope });
 
   const items = goalData.goals.map((goal) => {
     const progress = calculateGoalProgress(goal, goalData.assignments, assets);
@@ -440,14 +443,16 @@ async function buildTargetFields(
   snapshot: MonthlySnapshot | null,
   now: Date
 ): Promise<Pick<AssistantMonthContextBundle, 'goals' | 'targetAllocation' | 'targetAllocationSource' | 'portfolios'>> {
-  const fields = buildGoalFields(settings, goalData, assets, now);
   const document = await getPortfoliosAdmin(userId);
-  if (document.portfolios.length === 0) return fields;
+  if (document.portfolios.length === 0) return buildGoalFields(settings, goalData, assets, now);
+  const selection = settings?.firePortfolioIds;
+  const transactions = selection || snapshot?.byAsset?.length ? await getAssetTransactionsAdmin(userId) : [];
+  const fields = buildGoalFields(settings, goalData, assets, now, selection ? { selection, document, transactions } : null);
   const portfolios = snapshot?.byAsset?.length
     ? buildPortfolioReport({
         document,
         assets: assetsAtSnapshot(assets, snapshot.byAsset).assets,
-        transactions: await getAssetTransactionsAdmin(userId),
+        transactions,
         until: getMonthDateRange(snapshot.year, snapshot.month).endDate,
       })
     : null;

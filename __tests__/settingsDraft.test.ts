@@ -69,7 +69,7 @@ const WRITTEN_KEYS = [
   'cashflowHistoryStartYear', 'checkingAccountSubCategory', 'costCentersEnabled',
   'defaultCreditCashAssetId', 'defaultDebitCashAssetId', 'dividendCashAssetId', 'dividendIncomeCategoryId',
   'dividendIncomeSubCategoryId', 'expenseSplitEnabled', 'familyMembers', 'fireCashToInvestPct', 'fireDatedFlows',
-  'fireEmergencyFund', 'goalBasedInvestingEnabled',
+  'fireEmergencyFund', 'firePortfolioIds', 'goalBasedInvestingEnabled',
   'idealAllocation', 'includePrimaryResidenceInFIRE', 'laborIncomeCategoryIds', 'monthlyEmailEnabled',
   'monthlyEmailRecipients', 'pensionReturnStartMonth', 'performanceExcludesCash', 'performanceIncludesExcludedAssets',
   'performanceIncludesPensionFunds', 'plannedAnnualExpenses', 'quarterlyEmailEnabled', 'rebalanceRule', 'riskFreeRate',

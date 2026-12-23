@@ -36,7 +36,7 @@ Several portfolios in one account, each with its target and orders (fork, 2026-1
 - Leveraged instruments count for their market value, not their exposure; the page says so.
 - Rebalancing moves only the lines past their band, so purchases and sales may not match: the tile says what is needed from
   the liquidity or what is left in it.
-- FIRE still reads the account's one target (phase 4), and so does an accumulation plan with no division.
+- FIRE reads the account's one target until a choice is made in «Il mio piano» (phase 4, `doc/guide/fire.md` § PF4), and so does an accumulation plan with no division.
 - The accumulation plan divided among portfolios: `doc/guide/accumulo.md` § Il piano diviso.
 - The panel is plain tiles at every width: no closed rows on a phone, so it is outside the first-screen budget.
 

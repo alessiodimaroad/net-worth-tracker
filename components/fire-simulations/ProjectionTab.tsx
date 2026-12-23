@@ -421,6 +421,7 @@ export function ProjectionTab() {
       weightsOrigin={weightsOrigin}
       leverage={leverage}
       hasTargets={targetSeed !== null}
+      fromPortfolios={!!assumptions?.portfolioParts}
       onUseTargets={targetSeed ? () => applySeed(targetSeed, 'targets') : undefined}
       onImportHoldings={holdingsSeed ? () => applySeed(holdingsSeed, 'holdings') : undefined}
       totalNetWorth={totalNetWorth}

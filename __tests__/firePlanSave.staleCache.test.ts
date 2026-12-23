@@ -89,6 +89,7 @@ const PAYLOAD: FirePlanPayload = {
   includePrimaryResidenceInFIRE: true,
   pensionInpsRetirementAge: 67,
   pensionRitaLongUnemployment: false,
+  firePortfolioIds: undefined,
 };
 
 describe('M1 — buildFirePlanWrite: «Salva il piano» scrive solo i suoi campi', () => {

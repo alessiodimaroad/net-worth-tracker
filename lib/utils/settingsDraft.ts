@@ -417,6 +417,7 @@ export function composeSettingsDocument(
     fireEmergencyFund: current?.fireEmergencyFund,
     fireCashToInvestPct: current?.fireCashToInvestPct,
     fireDatedFlows: current?.fireDatedFlows,
+    firePortfolioIds: current?.firePortfolioIds,
     dividendIncomeCategoryId: cashflow.dividendIncomeCategoryId || undefined,
     dividendIncomeSubCategoryId: cashflow.dividendIncomeSubCategoryId || undefined,
     dividendCashAssetId: cashflow.dividendCashAssetId !== NO_SELECTION ? cashflow.dividendCashAssetId : undefined,

@@ -129,6 +129,7 @@ export async function getSettings(
       fireEmergencyFund: data.fireEmergencyFund,
       fireCashToInvestPct: data.fireCashToInvestPct,
       fireDatedFlows: data.fireDatedFlows,
+      firePortfolioIds: data.firePortfolioIds,
       coastFireRetirementAge: data.coastFireRetirementAge,
       coastFireCustomExpenses: data.coastFireCustomExpenses,
       coastFirePensions: data.coastFirePensions,
@@ -258,6 +259,14 @@ export async function setSettings(
           docData.fireEmergencyFund = settings.fireEmergencyFund;
         } else {
           delete docData.fireEmergencyFund;
+        }
+      }
+      // The portfolios that count (D-PF22): «Tutto il patrimonio» removes the field.
+      if ('firePortfolioIds' in settings) {
+        if (settings.firePortfolioIds !== undefined) {
+          docData.firePortfolioIds = settings.firePortfolioIds;
+        } else {
+          delete docData.firePortfolioIds;
         }
       }
       if ('fireCashToInvestPct' in settings) {
@@ -512,6 +521,9 @@ export async function setSettings(
       if ('fireEmergencyFund' in settings) {
         docData.fireEmergencyFund =
           settings.fireEmergencyFund !== undefined ? settings.fireEmergencyFund : deleteField();
+      }
+      if ('firePortfolioIds' in settings) {
+        docData.firePortfolioIds = settings.firePortfolioIds !== undefined ? settings.firePortfolioIds : deleteField();
       }
       if ('fireCashToInvestPct' in settings) {
         docData.fireCashToInvestPct =
