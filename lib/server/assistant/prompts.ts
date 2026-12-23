@@ -14,6 +14,7 @@
  *   the numeric data bundle, memory, and the user's question.
  */
 
+import { formatPortfolioReport } from '@/lib/utils/portfolioReportText';
 import { AssistantMemoryItem, AssistantMonthContextBundle, AssistantPreferences } from '@/types/assistant';
 import { getAssistantPeriodLabel } from '@/lib/utils/assistantPeriodLabel';
 import { GoalVerdict } from '@/lib/utils/goalTrajectory';
@@ -446,6 +447,8 @@ export function formatBundleForPrompt(
     }
     lines.push('');
   }
+
+  if (!options.omitAllocation && bundle.portfolios) lines.push(...formatPortfolioReport(bundle.portfolios));
 
   // Goal-Based Investing. Always rendered, absence included: a missing section would
   // leave the model unable to tell "the feature is off" from "I was not sent the data",

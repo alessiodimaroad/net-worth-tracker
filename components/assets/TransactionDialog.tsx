@@ -81,12 +81,26 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
+import { lazyComponent } from '@/components/ui/lazy-component';
+import { PortfolioShareField } from '@/components/allocation/portfolios/PortfolioShareField';
+import { usePortfolios } from '@/lib/hooks/usePortfolios';
+import { useSettings } from '@/lib/hooks/useSettings';
+import { convertValues, giveRestTo, resolveShares, valuesFromShares, type ShareMode, type ShareValues } from '@/lib/utils/portfolioShareInput';
+import { findOversold, OUTSIDE, portfolioQuantities, proposeSellShares } from '@/lib/utils/portfolioSlices';
+import { describeOversold } from '@/lib/utils/portfolioShareNarrative';
+import type { Portfolio, PortfolioShare } from '@/types/portfolios';
 import type { Asset } from '@/types/assets';
 import type {
   AssetTransaction,
   AssetTransactionFormData,
   AssetTransactionType,
 } from '@/types/assetTransactions';
+
+// The creation of a portfolio from inside an operation: a chunk of its own, most operations never open it.
+const PortfolioEditorDialog = lazyComponent(() =>
+  import('@/components/allocation/portfolios/PortfolioEditorDialog').then((m) => m.PortfolioEditorDialog)
+);
+const NO_PORTFOLIOS: Portfolio[] = [];
 
 // Sentinel for "no settlement account" — a Radix Select item value can never be the empty string.
 const NO_SETTLEMENT = '__none__';
@@ -123,7 +137,7 @@ interface TransactionDialogProps {
   /** Present = edit mode (same field-visibility logic as create). */
   transaction?: AssetTransaction | null;
   /** Opens a new trade already filled in (the PAC's «Registra»). Ignored in edit mode. */
-  prefill?: { type: 'buy' | 'sell'; quantity: number; linkedCashAssetId?: string; note?: string };
+  prefill?: { type: 'buy' | 'sell'; quantity: number; linkedCashAssetId?: string; note?: string; portfolioShares?: PortfolioShare[] };
   /** Called once a NEW trade is saved: the server's result, the form data and the estimated EUR unit price (the PAC links its line with them). */
   onCreated?: (result: AssetTransactionMutationResult, data: AssetTransactionFormData, priceEur: number) => void;
 }
@@ -188,6 +202,14 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
   const [status, setStatus] = useState<ModalStatus>({ phase: 'idle' });
   // True once the owner has typed in «Tasse trattenute»: from then on the estimate stops driving it.
   const [isTaxTyped, setIsTaxTyped] = useState(false);
+
+  // Separate portfolios (doc/guide/portafogli.md): with none the form is the one it always was.
+  const { data: portfoliosDocument } = usePortfolios(ownerId, { enabled: open });
+  const portfolios = portfoliosDocument?.portfolios ?? NO_PORTFOLIOS;
+  const { data: settings } = useSettings(ownerId, { enabled: open && portfolios.length > 0 });
+  const [creatingPortfolio, setCreatingPortfolio] = useState(false);
+  // `touched` is false until the reader types: a sale then follows the quotas, and an edit sends no split.
+  const [division, setDivision] = useState<{ mode: ShareMode; values: ShareValues; touched: boolean }>({ mode: 'percent', values: {}, touched: false });
 
   // Cash accounts eligible as a settlement target.
   const cashAssets = useMemo(
@@ -283,6 +305,10 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
     if (open) {
       setStatus({ phase: 'idle' });
       setIsTaxTyped(false);
+      setCreatingPortfolio(false);
+      // A division that comes with the prefill counts as typed: it is what the plan bought for whom.
+      const planned = transaction ? undefined : prefill?.portfolioShares;
+      setDivision({ mode: 'percent', values: valuesFromShares(planned ?? transaction?.portfolioShares), touched: !!planned?.length });
     }
   }
 
@@ -394,6 +420,23 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
     setValue('withheldTaxEur', estimatedTax);
   }, [open, isEdit, type, isTaxTyped, estimatedTax, setValue]);
 
+  // What each portfolio holds before this trade, on its own day: what a sale can take, and its first proposal.
+  const dayOfTrade = date || todayIso;
+  const heldByPortfolio = useMemo(
+    () =>
+      portfolioQuantities(
+        existingTransactions.filter((t) => t.id !== transaction?.id && getItalyDateIso(t.date) <= dayOfTrade),
+        new Set(portfolios.map((portfolio) => portfolio.id))
+      ),
+    [existingTransactions, transaction, dayOfTrade, portfolios]
+  );
+  const typedQuantity = quantity !== undefined && !isNaN(quantity) && quantity > 0 ? quantity : 0;
+  // A correction rescales everyone: only the one that opens the position has something to divide.
+  const showsDivision = portfolios.length > 0 && (type !== 'adjustment' || heldByPortfolio.total <= 1e-9);
+  const followsQuotas = type === 'sell' && !division.touched && !transaction?.portfolioShares?.length;
+  const proposed = valuesFromShares(proposeSellShares(heldByPortfolio));
+  const divisionValues = !followsQuotas ? division.values : division.mode === 'percent' ? proposed : convertValues('percent', proposed, typedQuantity);
+
   const taxEur = type === 'sell' && withheldTaxEur !== undefined && !isNaN(withheldTaxEur) && withheldTaxEur > 0 ? withheldTaxEur : 0;
   const hasSettlement = linkedCashAssetId !== NO_SETTLEMENT;
   // An old sale credited its account gross: typing a tax now takes it out of the account TODAY.
@@ -435,6 +478,20 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
       return;
     }
 
+    // The split goes out only when it was typed: untouched, a sale follows the quotas and an edit keeps its own.
+    const typedDivision = showsDivision && division.touched ? resolveShares(division.mode, division.values, qty) : null;
+    if (typedDivision?.problem) {
+      setStatus({ phase: 'error', message: typedDivision.problem });
+      return;
+    }
+    const oversold = typedDivision && data.type === 'sell' ? findOversold(heldByPortfolio, qty, typedDivision.shares) : null;
+    if (oversold) {
+      const name = oversold.portfolioId === OUTSIDE ? null : (portfolios.find((portfolio) => portfolio.id === oversold.portfolioId)?.name ?? null);
+      setStatus({ phase: 'error', message: describeOversold(name, oversold.wanted, oversold.held) });
+      return;
+    }
+    const portfolioShares = typedDivision ? { portfolioShares: typedDivision.shares } : {};
+
     setStatus({ phase: 'submitting' });
     const submitBasis: BondQuoteBasis = {
       nominalValue: bondNominal,
@@ -455,7 +512,7 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
       if (transaction) {
         // Edit. Baseline trades accept only quantity/pricePerUnit/note (server enforces it too).
         const updates: Partial<AssetTransactionFormData> = isBaseline
-          ? { quantity: qty, pricePerUnit: price, indexationCoefficient: coefficientValue, note: noteValue }
+          ? { quantity: qty, pricePerUnit: price, indexationCoefficient: coefficientValue, ...portfolioShares, note: noteValue }
           : {
               date: new Date(data.date),
               quantity: qty,
@@ -463,6 +520,7 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
               indexationCoefficient: coefficientValue,
               ...(data.type === 'adjustment' ? {} : { fees: feeValue, linkedCashAssetId: settlement }),
               ...(taxValue !== undefined ? { withheldTaxEur: taxValue } : {}),
+              ...portfolioShares,
               note: noteValue,
             };
         const result = await updateMutation.mutateAsync({ transactionId: transaction.id, updates });
@@ -481,6 +539,7 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
           indexationCoefficient: coefficientValue,
           ...(data.type === 'adjustment' ? {} : { fees: feeValue, linkedCashAssetId: settlement }),
           ...(taxValue !== undefined ? { withheldTaxEur: taxValue } : {}),
+          ...portfolioShares,
           note: noteValue,
         };
         const result = await createMutation.mutateAsync({ ...formData, ...(needsOpening && withOpening ? { withOpening: true } : {}) });
@@ -544,6 +603,7 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
   );
 
   return (
+    <>
     <ResponsiveModal
       open={open}
       onClose={onClose}
@@ -797,6 +857,27 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
           </p>
         )}
 
+        {showsDivision && (
+          <PortfolioShareField
+            portfolios={portfolios}
+            mode={division.mode}
+            values={divisionValues}
+            onChange={(mode, values) => setDivision({ mode, values, touched: true })}
+            quantity={typedQuantity}
+            held={type === 'sell' ? heldByPortfolio.units : undefined}
+            hint={
+              type === 'sell'
+                ? Object.values(divisionValues).every((text) => !text) || followsQuotas
+                  ? 'Se non cambi nulla, ogni portafoglio vende in proporzione a quanto ha.'
+                  : 'Da quali portafogli escono le quote. Ciò che non assegni esce da quelle fuori dai portafogli.'
+                : 'A quali portafogli va. Ciò che non assegni resta fuori.'
+            }
+            // A portfolio born now has nothing to sell.
+            onCreate={type === 'sell' ? undefined : () => setCreatingPortfolio(true)}
+            disabled={isDemo}
+          />
+        )}
+
         {/* Note */}
         <div className="space-y-2">
           <Label htmlFor="trade-note">Note</Label>
@@ -863,6 +944,27 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
         )}
       </form>
     </ResponsiveModal>
+    {/* Outside the form on purpose: a submit bubbles through the React tree and would register the trade.
+        What was typed stays where it is; the new portfolio takes what was left to assign. */}
+    {open && creatingPortfolio && ownerId && (
+      <PortfolioEditorDialog
+        fallback={null}
+        onClose={() => setCreatingPortfolio(false)}
+        ownerId={ownerId}
+        portfolios={portfolios}
+        assets={allAssets}
+        currentTargets={settings?.targets ?? null}
+        onSaved={(portfolioId) => {
+          setCreatingPortfolio(false);
+          setDivision((current) => ({
+            mode: current.mode,
+            values: giveRestTo(portfolioId, current.mode, current.values, typedQuantity),
+            touched: true,
+          }));
+        }}
+      />
+    )}
+    </>
   );
 }
 

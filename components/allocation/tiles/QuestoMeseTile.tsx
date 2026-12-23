@@ -20,7 +20,7 @@
  */
 import { useMemo, useRef, useState } from 'react';
 import type { Asset, AssetAllocationTarget, IdealAllocationSettings } from '@/types/assets';
-import type { AccumulationPlan } from '@/types/accumulationPlan';
+import type { AccumulationPlan, InstallmentLine } from '@/types/accumulationPlan';
 import type { ModelPortfolio } from '@/types/modelPortfolio';
 import type { RebalanceBand } from '@/lib/utils/allocationUtils';
 import {
@@ -30,6 +30,7 @@ import {
   buildRegisteredLinePatch,
   findFirstIntactInstallment,
   projectPlanOutcome,
+  canRecalibrate,
   recalibrateInstallment,
   recalibrationQuantities,
   resolvePositionStates,
@@ -59,7 +60,7 @@ import { NarrativeText } from '@/components/ui/narrative-text';
 import { AccumulationPlanDialog } from '@/components/allocation/AccumulationPlanDialog';
 import { AccumulationCalendarDialog } from '@/components/allocation/AccumulationCalendarDialog';
 import { TransactionDialog } from '@/components/assets/TransactionDialog';
-import { DEPS, DraftBox, ROW_ACTION_CLASS, ROW_UNDO_CLASS, LineStateChip, TILE_ACTION_CLASS, effectiveLineState } from '@/components/allocation/tiles/accumuloShared';
+import { DraftBox, ROW_ACTION_CLASS, ROW_UNDO_CLASS, LineStateChip, TILE_ACTION_CLASS, effectiveLineState } from '@/components/allocation/tiles/accumuloShared';
 import { cachedFormatCurrencyEUR, formatNumberIt } from '@/lib/utils/formatters';
 import { armedActionLabel, describeWriteError } from '@/lib/utils/dialogNarrative';
 import {
@@ -113,6 +114,10 @@ import {
   describePlanModelDivergence,
   ACCUMULO_ACTION_REVIEW_FROM_MODEL,
 } from '@/lib/utils/accumulationNarrative';
+import { changedTargets, furthestLine, portionShares, readDividedPlan } from '@/lib/utils/accumulationPlanSplit';
+import { CONFIRM_ASSIGNS_NOTE, describeChangedTargets, describePortions, portfolioNamer } from '@/lib/utils/accumulationSplitNarrative';
+import { usePlanDeps } from '@/lib/hooks/usePlanDeps';
+import { useAssignTrades } from '@/lib/hooks/usePortfolios';
 import { comparePlanToModel } from '@/lib/utils/modelPortfolio';
 
 interface QuestoMeseTileProps {
@@ -149,6 +154,9 @@ export function QuestoMeseTile({
   onAssetsChanged,
 }: QuestoMeseTileProps) {
   const isDemo = useDemoMode();
+  const { portfolios, transactions, deps } = usePlanDeps(ownerId, allAssets);
+  const nameOf = portfolioNamer(portfolios);
+  const assignTrades = useAssignTrades(ownerId);
 
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
   const [reviseOpen, setReviseOpen] = useState(false);
@@ -206,8 +214,26 @@ export function QuestoMeseTile({
     setManualLine(null);
   };
 
+  /** The division a line's purchase carries, without portfolios deleted since. */
+  const plannedShares = (line: InstallmentLine | undefined) =>
+    portionShares(line?.portions ?? []).filter((share) => portfolios.some((portfolio) => portfolio.id === share.portfolioId));
+
+  const undividedTrades = (match: LineMatch): string[] =>
+    match.transactionIds.filter((id) => !transactions.find((trade) => trade.id === id)?.portfolioShares?.length);
+
   /** §9's «Conferma»: link the proposed ledger trades and close the line. */
   const confirmMatch = async (installmentIndex: number, positionId: string, match: LineMatch) => {
+    // Divided plan: the purchase found also takes the division, unless the reader already gave it one.
+    const shares = plannedShares(plan.installments.find((i) => i.index === installmentIndex)?.lines.find((l) => l.positionId === positionId));
+    const loose = undividedTrades(match);
+    if (shares.length > 0 && loose.length > 0) {
+      try {
+        await assignTrades.mutateAsync({ transactionIds: loose, shares });
+      } catch (error) {
+        toast.error(describeWriteError(error));
+        return;
+      }
+    }
     await setLineMutation.mutateAsync({
       planId: plan.id,
       index: installmentIndex,
@@ -270,7 +296,7 @@ export function QuestoMeseTile({
       const asset = line ? assetsById.get(line.assetId) : undefined;
       if (!installment || !line || !asset) return null;
       const sources = plan.liquidity.sourceCashAssetIds.map((id) => assetsById.get(id)).filter((a): a is Asset => !!a);
-      const source = sources.find((a) => DEPS.valueOf(a) >= line.plannedAmountEur) ?? sources[0];
+      const source = sources.find((a) => deps.valueOf(a) >= line.plannedAmountEur) ?? sources[0];
       return {
         asset,
         prefill: {
@@ -278,6 +304,7 @@ export function QuestoMeseTile({
           quantity: line.plannedQuantity,
           linkedCashAssetId: source?.id,
           note: describeRegisterNote(plan.name, installment.index, plan.months),
+          portfolioShares: plannedShares(line),
         },
       };
     }
@@ -383,14 +410,14 @@ export function QuestoMeseTile({
 
   // ── draft ────────────────────────────────────────────────────────────────
   if (plan.status === 'draft') {
-    const liquidity = computeUsableLiquidity(plan.liquidity, assetsById, plan.disposals, plan.months, DEPS);
+    const liquidity = computeUsableLiquidity(plan.liquidity, assetsById, plan.disposals, plan.months, deps);
     const draftIssues = validateDraftAgainstAssets(plan, assetsById);
 
     const handleActivate = async () => {
       try {
         await activateMutation.mutateAsync({
           planId: plan.id,
-          input: { allAssets, targets, compare: compareAllocations, deps: DEPS, today: new Date() },
+          input: { allAssets, targets, compare: compareAllocations, deps, today: new Date() },
         });
       } catch (error) {
         toast.error(describeWriteError(error));
@@ -432,8 +459,8 @@ export function QuestoMeseTile({
 
   // ── active / done ────────────────────────────────────────────────────────
   const done = isPlanDone(plan, currentIndex);
-  const states = resolvePositionStates(plan.positions, assetsById, DEPS, plan.disposals);
-  const outcome = projectPlanOutcome(states, plan.installments, plan.residualEur ?? 0, assetsById, plan.positions, DEPS);
+  const states = resolvePositionStates(plan.positions, assetsById, deps, plan.disposals);
+  const outcome = projectPlanOutcome(states, plan.installments, plan.residualEur ?? 0, assetsById, plan.positions, deps);
 
   if (done) {
     const closedCount = plan.installments.filter((installment) => installment.lines.every((line) => line.status !== 'planned')).length;
@@ -474,11 +501,16 @@ export function QuestoMeseTile({
     .flatMap((installment) => installment.lines.filter((line) => line.status === 'planned').map((line) => ({ installment, line })));
   const currentLines = currentInstallment ? currentInstallment.lines.filter((line) => line.plannedQuantity > 0 || line.status !== 'planned') : [];
 
-  const { sourceCashEur: planSourceCashEur, belowReserve } = summarizeReserve(plan.liquidity, assetsById, DEPS);
+  const { sourceCashEur: planSourceCashEur, belowReserve } = summarizeReserve(plan.liquidity, assetsById, deps);
 
-  const maxDrift = outcome.maxDriftPositionId
-    ? { label: outcome.positions.find((p) => p.positionId === outcome.maxDriftPositionId)?.label ?? '', deltaPp: outcome.maxAbsDriftPp }
-    : null;
+  // A divided plan reads the figure its own tile prints, and names whose «Oro» it is.
+  const furthest = plan.split ? furthestLine(readDividedPlan(plan, states)) : null;
+  const movedTargets = plan.split ? changedTargets(plan, portfolios) : [];
+  const maxDrift = plan.split
+    ? furthest && { label: `${furthest.label} in ${nameOf(furthest.portfolioId)}`, deltaPp: furthest.driftPp }
+    : outcome.maxDriftPositionId
+      ? { label: outcome.positions.find((p) => p.positionId === outcome.maxDriftPositionId)?.label ?? '', deltaPp: outcome.maxAbsDriftPp }
+      : null;
 
   const monthsClosed = plan.installments.filter((installment) => installment.lines.every((line) => line.status !== 'planned')).length;
   const monthsCaption = describeMonthsBarCaption({
@@ -489,9 +521,9 @@ export function QuestoMeseTile({
   });
 
   // RP3: the open installment's recalibration, proposed in the tile whenever the figures move.
-  const recalibration = currentInstallment ? recalibrateInstallment(plan, currentIndex, assetsById, DEPS) : null;
+  const recalibration = currentInstallment ? recalibrateInstallment(plan, currentIndex, assetsById, deps) : null;
   const proposal =
-    currentInstallment && recalibration && shouldProposeRecalibration(recalibration, currentInstallment.recalibrationDismissed)
+    currentInstallment && recalibration && canRecalibrate(plan, currentInstallment) && shouldProposeRecalibration(recalibration, currentInstallment.recalibrationDismissed)
       ? {
           result: recalibration,
           reading: describePriceChangeNotice({
@@ -499,7 +531,7 @@ export function QuestoMeseTile({
               // The notice names instruments by ticker, as the render does («9 VWCE invece di 10»).
               label: (() => {
                 const position = plan.positions.find((p) => p.id === line.positionId);
-                const buyAsset = position ? assetsById.get(position.buyAssetId) : undefined;
+                const buyAsset = assetsById.get(position?.buyAssetId ?? line.assetId);
                 return buyAsset ? getAssetDisplayTicker(buyAsset) : (position?.label ?? line.positionId);
               })(),
               plannedQuantity: line.plannedQuantity,
@@ -553,7 +585,8 @@ export function QuestoMeseTile({
     })
     .find((key) => key !== null);
   // AL15: does the plan still say what the model says?
-  const divergence = model ? comparePlanToModel(plan.positions, model) : null;
+  // With portfolios the model is on no page: nothing to compare the plan with.
+  const divergence = model && portfolios.length === 0 ? comparePlanToModel(plan.positions, model) : null;
   const monthReading = describeMonthReading(
     openMonthLines.length,
     openMonthLines.reduce((sum, line) => sum + line.plannedAmountEur, 0),
@@ -587,6 +620,25 @@ export function QuestoMeseTile({
                   {ACCUMULO_ACTION_KEEP_AS_IS}
                 </Button>
               </div>
+            )}
+          </div>
+        )}
+
+        {movedTargets.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-muted/40 p-3" data-plan-target-moved="">
+            <p className="text-[12px] leading-[1.5] text-foreground">{describeChangedTargets(movedTargets.map(nameOf))}</p>
+            {!isDemo && (
+              <Button
+                variant="outline"
+                className={ROW_ACTION_CLASS}
+                disabled={!findFirstIntactInstallment(plan)}
+                onClick={() => {
+                  setReviseFromModel(false);
+                  setReviseOpen(true);
+                }}
+              >
+                {ACCUMULO_ACTION_REVISE}
+              </Button>
             )}
           </div>
         )}
@@ -635,6 +687,7 @@ export function QuestoMeseTile({
                         {asset && `${getAssetDisplayTicker(asset)} · `}
                         {formatNumberIt(line.plannedQuantity, 0)} · {cachedFormatCurrencyEUR(line.plannedAmountEur, true)}
                       </span>
+                      {line.portions && <span className="mt-0.5 block text-[11px] text-muted-foreground">{describePortions(line.portions, nameOf)}</span>}
                     </span>
                     <div className="flex shrink-0 flex-col items-end gap-1 desktop:flex-row desktop:items-center desktop:gap-3">
                     <LineStateChip state={status} label={ACCUMULO_LINE_STATUS_LABEL[status]} />
@@ -703,7 +756,10 @@ export function QuestoMeseTile({
                   </div>
                   </div>
                   {status === 'toConfirm' && match && (
-                    <p className="mt-1 text-[11px] text-muted-foreground">{describeMatchNote(match.quantity, match.amountEur)}</p>
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      {describeMatchNote(match.quantity, match.amountEur)}
+                      {plannedShares(line).length > 0 && undividedTrades(match).length > 0 && `. ${CONFIRM_ASSIGNS_NOTE}`}
+                    </p>
                   )}
                   {isManual && (
                     <div className="mt-1.5 flex items-end gap-2 rounded-lg bg-muted p-2.5">
@@ -749,7 +805,7 @@ export function QuestoMeseTile({
                         <span className="mt-0.5 block font-mono text-[11px] tabular-nums text-muted-foreground">
                           {asset && `${getAssetDisplayTicker(asset)} · `}
                           {disposal.quantity !== undefined && `${formatNumberIt(disposal.quantity, 0)} quote · `}
-                          {cachedFormatCurrencyEUR(displayedProceedsOfDisposal(disposal, asset, DEPS), true)}
+                          {cachedFormatCurrencyEUR(displayedProceedsOfDisposal(disposal, asset, deps), true)}
                         </span>
                       </span>
                       <div className="flex shrink-0 flex-col items-end gap-1 desktop:flex-row desktop:items-center desktop:gap-3">
@@ -781,7 +837,7 @@ export function QuestoMeseTile({
                           <Button
                             variant="outline"
                             className={ROW_ACTION_CLASS}
-                            onClick={() => setManualDisposal({ assetId: disposal.assetId, amount: displayedProceedsOfDisposal(disposal, asset, DEPS).toFixed(2) })}
+                            onClick={() => setManualDisposal({ assetId: disposal.assetId, amount: displayedProceedsOfDisposal(disposal, asset, deps).toFixed(2) })}
                           >
                             {ACCUMULO_ACTION_MARK_EXECUTED}
                           </Button>

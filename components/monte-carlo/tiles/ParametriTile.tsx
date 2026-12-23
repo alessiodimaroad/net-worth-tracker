@@ -57,6 +57,7 @@ interface ParametriTileProps {
   leverage: number;
   /** Allocazione has targets on the modelled classes: «Usa i target» is offered. */
   hasTargets: boolean;
+  fromPortfolios?: boolean;
   onUseTargets?: () => void;
   onImportHoldings?: () => void;
   totalNetWorth: number;
@@ -106,6 +107,7 @@ export function ParametriTile({
   weightsOrigin,
   leverage,
   hasTargets,
+  fromPortfolios,
   onUseTargets,
   onImportHoldings,
   totalNetWorth,
@@ -226,6 +228,7 @@ export function ParametriTile({
             weightsOrigin={weightsOrigin}
             leverage={leverage}
             hasTargets={hasTargets}
+            fromPortfolios={fromPortfolios}
             onUseTargets={onUseTargets}
             onImportHoldings={onImportHoldings}
           />

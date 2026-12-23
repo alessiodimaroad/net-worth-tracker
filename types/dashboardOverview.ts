@@ -1,3 +1,4 @@
+import type { YearInvestments } from '@/lib/utils/yearInvestments';
 import { PieChartData } from '@/types/assets';
 import type { ExpenseType } from '@/types/expenses';
 import type { PeriodSalesSummary } from '@/lib/utils/periodSales';
@@ -212,6 +213,9 @@ export interface DashboardOverviewPayload {
   // no held asset names a person — the Intestatari tile does not exist then; optional so old cached
   // docs degrade the same way.
   ownership?: OwnershipSummary | null;
+  // The running year's purchases of securities by class and by portfolio (lib/utils/yearInvestments.ts, since
+  // source version 29). null when no trade was ever registered or the ledger was not read: no tile then.
+  yearInvestments?: YearInvestments | null;
   // Held instruments with a TER, by annual cost — the Costi tile names the top few.
   // Optional so old cached docs degrade gracefully.
   costDrivers?: DashboardOverviewCostDriver[];

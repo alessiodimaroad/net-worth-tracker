@@ -17,12 +17,14 @@ const {
   assetsGetMock,
   goalDocGetMock,
   expenseWhereCalls,
+  portfoliosDoc,
 } = vi.hoisted(() => ({
   snapshotsGetMock: vi.fn(),
   expensesGetMock: vi.fn(),
   settingsDocGetMock: vi.fn(),
   assetsGetMock: vi.fn(),
   goalDocGetMock: vi.fn(),
+  portfoliosDoc: { current: undefined as unknown },
   // Every .where() the expenses query receives, in call order. The date range is the
   // only proof of which window a period builder actually queried — the get() mock
   // returns the same docs whatever the bounds are.
@@ -32,6 +34,9 @@ const {
 vi.mock('@/lib/firebase/admin', () => ({
   adminDb: {
     collection: vi.fn((name: string) => {
+      if (name === 'portfolios') {
+        return { doc: vi.fn(() => ({ get: vi.fn(async () => ({ exists: portfoliosDoc.current !== undefined, data: () => portfoliosDoc.current })) })) };
+      }
       if (name === 'monthly-snapshots') {
         return {
           where: vi.fn().mockReturnThis(),
@@ -715,6 +720,26 @@ describe('goals block', () => {
     mockGoalData(null);
     mockSnapshots([makeSnapshotDoc(2025, 3, 100_000, { equity: 100_000 })]);
     mockExpenses([]);
+  });
+
+  it('quotes the return of the portfolios that count for the FIRE, as the page does', async () => {
+    const freeGoal = { goals: [{ ...CASA_GOAL, recommendedAllocation: undefined }], assignments: CASA_DOC.assignments };
+    const read = async (extra: Record<string, unknown>) => {
+      mockSettings(undefined, { targets: { bonds: { targetPercentage: 100 } }, goalBasedInvestingEnabled: true, ...extra });
+      mockGoalData(freeGoal);
+      return (await buildAssistantMonthContext('user1', { year: 2025, month: 3 })).goals!.items[0].assumedAnnualReturn;
+    };
+    portfoliosDoc.current = {
+      portfolios: [{ id: 'lungo', name: 'Lungo termine', lines: [{ assetClass: 'equity', percent: 100 }] }],
+      assignments: [{ assetId: 'asset1', portfolioId: 'lungo', slice: { mode: 'percent', percent: 100 } }],
+    };
+    try {
+      // The nominal Base CAGR of one class alone: 3,5192% the account's bonds, 7,8938% the portfolio's equity.
+      expect(await read({})).toBeCloseTo(3.5192, 3);
+      expect(await read({ firePortfolioIds: ['lungo'] })).toBeCloseTo(7.8938, 3);
+    } finally {
+      portfoliosDoc.current = undefined;
+    }
   });
 
   it('reports goals as null when the feature is disabled, even with a goal document', async () => {

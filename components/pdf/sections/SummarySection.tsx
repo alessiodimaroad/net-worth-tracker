@@ -32,7 +32,8 @@ export function SummarySection({ data, reportScope }: SummarySectionProps) {
    * The thresholds are the ones the app applies: at or above 80 the plan is met, between 60
    * and 80 it needs a look, below 60 it needs an intervention.
    */
-  const allocationSign = data.allocationScore >= 80 ? 'positive' : data.allocationScore >= 60 ? 'warning' : 'negative';
+  const score = data.allocationScore;
+  const allocationSign = score === null ? undefined : score >= 80 ? 'positive' : score >= 60 ? 'warning' : 'negative';
 
   /**
    * Income over expenses: at 1,2× a fifth of what comes in is saved, under 0,8× the household
@@ -62,9 +63,9 @@ export function SummarySection({ data, reportScope }: SummarySectionProps) {
     { label: 'TER medio ponderato', value: formatPercentageIt(data.weightedTER, 2), note: 'sui soli strumenti che ne hanno uno' },
     {
       label: 'Distanza dal piano',
-      value: `${Math.round(data.allocationScore)} / 100`,
+      value: score === null ? '—' : `${Math.round(score)} / 100`,
       sign: allocationSign,
-      note: '100 meno la somma degli scarti in punti',
+      note: score === null ? 'ogni portafoglio ha il proprio target' : '100 meno la somma degli scarti in punti',
     },
 
     { label: 'Progresso FIRE', value: formatPercentageIt(data.fireProgress, 1), note: 'su spese ÷ SWR' },

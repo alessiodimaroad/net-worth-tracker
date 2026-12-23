@@ -44,7 +44,7 @@ import {
 } from './tabletLayout';
 
 const LEAD_ID = 'panoramica-patrimonio';
-/** The seven rows of the patched payload (no goal), in DOM order — no Intestatari with one household member (2026-10-20). */
+/** The eight rows of the patched payload (no goal), in DOM order — no Intestatari with one household member (2026-10-20). */
 const ROW_IDS = [
   'panoramica-sintesi',
   'panoramica-cashflow',
@@ -53,6 +53,7 @@ const ROW_IDS = [
   'panoramica-spese',
   'panoramica-entrate',
   'panoramica-asset',
+  'panoramica-investito',
 ] as const;
 
 // Framer's entrance and the panels' spring off: every box is read where it lands.
@@ -88,7 +89,7 @@ test.describe('Panoramica, composed for a tablet', () => {
   test('at 768 no grid row is half empty', async ({ page }) => {
     test.skip(isLandscape(page), 'a 768 rule');
     await open(page);
-    // Eight closed rows, two by two (seven until 2026-10-17: the seventh, alone, took the whole row).
+    // Eight closed rows, two by two.
     await expectNoHalfCells(page, gridOf(page, LEAD_ID), ROW_IDS);
   });
 

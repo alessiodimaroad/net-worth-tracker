@@ -11,6 +11,8 @@ import { MONTE_CARLO_CLASS_LABELS, MONTE_CARLO_EXCLUDED_CLASSES, MONTE_CARLO_EXC
 import { hedgedClassList } from '@/lib/constants/monteCarloMarketDefaults';
 import { getItalyYear } from '@/lib/utils/dateHelpers';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
+import { OUTSIDE } from '@/lib/utils/portfolioSlices';
+import { joinNames } from '@/lib/utils/firePortfolios';
 import type { FireAssumptions, FireCapital } from '@/lib/utils/fireAssumptions';
 
 
@@ -29,11 +31,16 @@ export interface FireChip {
 export type FireChipLink = { text: string; href: string } | { text: string; planField: 'spesa' | 'flussi' };
 
 function describeWeights(assumptions: FireAssumptions): string {
+  const selected = assumptions.portfolioParts?.filter((part) => part.selected);
+  const chosen = selected?.filter((part) => part.id !== OUTSIDE).map((part) => part.name);
+  const withOutside = selected && chosen && chosen.length < selected.length;
+  if (chosen?.length === 0) return 'Composizione di oggi di ciò che è fuori dai portafogli';
   switch (assumptions.weightsOrigin) {
     case 'targets':
+      if (chosen) return `Target di ${joinNames(chosen)}${chosen.length > 1 ? ', pesati per il loro valore' : ''}${withOutside ? '; fuori dai portafogli, la composizione di oggi' : ''}`;
       return 'Portafoglio target';
     case 'holdings':
-      return 'Portafoglio di oggi (nessun target in Allocazione)';
+      return chosen ? `Composizione di oggi di ${joinNames(chosen)}` : 'Portafoglio di oggi (nessun target in Allocazione)';
     default:
       return 'Portafoglio 60/40 predefinito (nessun asset in elenco)';
   }
@@ -46,7 +53,7 @@ const euro = (value: number): string => cachedFormatCurrencyEUR(Math.round(value
  * nothing is left out. The cash not invested and the other excluded instruments come first: they are the owner's to decide.
  */
 export function describeOutsideCapital(outside: FireCapital['outside']): string | null {
-  const parts: string[] = [];
+  const parts: string[] = (outside.portfolios ?? []).filter((part) => Math.round(part.value) > 0).map((part) => `${part.name} ${euro(part.value)}`);
   if (Math.round(outside.cash) > 0) parts.push(`${outside.cashIsFund ? 'fondo di emergenza' : 'Liquidità'} ${euro(outside.cash)}`);
   if (Math.round(outside.otherExcluded) > 0) parts.push(`Altri strumenti esclusi ${euro(outside.otherExcluded)}`);
   for (const cls of MONTE_CARLO_EXCLUDED_CLASSES) if (outside[cls] > 0) parts.push(`${MONTE_CARLO_EXCLUDED_LABELS[cls]} ${euro(outside[cls])}`);
@@ -87,8 +94,11 @@ export function describeFundMonths(fund: number | null, annualExpense: number | 
  */
 export function describeEmergencyFund(cash: FireCapital['cashToInvest'], annualExpense?: number | null): string {
   if (cash.total <= 0 && cash.fund === null) return 'Nessuna liquidità fuori dal portafoglio.';
+  const coveredLeftOut = Math.round(cash.fundCoveredLeftOut ?? 0);
+  const covered = coveredLeftOut > 0 ? ` ${euro(coveredLeftOut)} del fondo sono già nella liquidità che non conti nel FIRE.` : '';
+  if (covered && cash.fundShortfall <= 0 && Math.round(cash.total) <= 0) return covered.trim();
   if (cash.fundShortfall > 0) {
-    return `Il fondo supera di ${euro(cash.fundShortfall)} la liquidità fuori dal portafoglio (${euro(cash.total)}): non entra niente nel capitale e il fondo non è coperto.`;
+    return `Il fondo supera di ${euro(cash.fundShortfall)} la liquidità fuori dal portafoglio (${euro(cash.total)}): non entra niente nel capitale e il fondo non è coperto.${covered}`;
   }
   const parts: string[] = [];
   if (Math.round(cash.excludedAccounts) !== 0) parts.push(`conti esclusi ${euro(cash.excludedAccounts)}`);
@@ -102,7 +112,7 @@ export function describeEmergencyFund(cash: FireCapital['cashToInvest'], annualE
   else if (Math.round(kept) === 0) body = 'entrano tutti nei pesi target.';
   else body = `${euro(kept)} restano come fondo${monthsClause(kept, annualExpense)}, e ${euro(cash.used)} entrano nei pesi target.`;
   const derived = cash.fundFromPct !== null ? ` Calcolato dalla quota del ${formatPercentage(Math.round(cash.fundFromPct * 10) / 10, 0)} salvata prima: salva per fissarlo in euro.` : '';
-  return `${head}: ${body}${derived}`;
+  return `${head}: ${body}${covered}${derived}`;
 }
 
 const monthsClause = (fund: number, annualExpense: number | null | undefined): string => {
@@ -225,6 +235,7 @@ export function listFireOutside(capital: FireCapital, lockedValue: number): Fire
     { name: 'Crypto', value: outside.crypto },
     { name: outside.cashIsFund ? 'Fondo di emergenza' : 'Liquidità', value: outside.cash },
     { name: 'Altri strumenti', value: outside.otherExcluded },
+    ...(outside.portfolios ?? []),
   ];
   return items.filter((item) => item.value > 0).sort((a, b) => b.value - a.value);
 }

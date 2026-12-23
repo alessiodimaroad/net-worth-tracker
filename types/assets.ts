@@ -463,6 +463,7 @@ export interface AssetAllocationSettings {
   fireDatedFlows?: DatedFlow[]; // Dated flows of the FIRE plan (§ 12), at most 20; absent = none
   fireEmergencyFund?: number; // EUR (≥ 0) of the cash outside the portfolio kept out of the FIRE capital (§ 14); absent = not set, all of that cash stays out
   fireCashToInvestPct?: number; // Legacy (K1): read only by the RE5 conversion into `fireEmergencyFund`, cleared at the first Parametri save
+  firePortfolioIds?: string[]; // The portfolios that count for the FIRE (D-PF22), plus `OUTSIDE` for what is in none; absent = everything, as without portfolios
   coastFireRetirementAge?: number; // Target age at which Coast FIRE should mature into the full FIRE number
   coastFireCustomExpenses?: number; // User-defined annual retirement expenses for Coast FIRE; undefined = derive from last complete year
   coastFirePensions?: CoastFirePensionInput[]; // Optional state-pension inputs used only by the Coast FIRE tab

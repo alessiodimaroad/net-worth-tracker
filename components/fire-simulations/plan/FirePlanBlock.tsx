@@ -25,6 +25,7 @@ import { useDeferredValue, useMemo } from 'react';
 import { ChevronDown, HelpCircle, Plus, Trash2 } from 'lucide-react';
 import { useAssets } from '@/lib/hooks/useAssets';
 import { useActiveAccount } from '@/contexts/ActiveAccountContext';
+import { usePortfolios } from '@/lib/hooks/usePortfolios';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { useFirePlan, useFireSettings } from '@/lib/hooks/useFirePlan';
 import { useFireAssumptions } from '@/lib/hooks/useFireAssumptions';
@@ -40,6 +41,7 @@ import { resolvePersonalSwrHorizon, solvePersonalSwr } from '@/lib/utils/sustain
 import { DEFAULT_FIRE_TARGET_AGE, FIRE_PLAN_AFFECTS, describePlanFlows, describePlanHome, describePlanSpending, describePlanYou } from '@/lib/utils/firePlan';
 import { getItalyDateIso, getItalyYear } from '@/lib/utils/dateHelpers';
 import { cn } from '@/lib/utils';
+import { FirePortfoliosTile } from '@/components/fire-simulations/plan/FirePortfoliosTile';
 import { FireDatedFlowsSection } from '@/components/fire-simulations/FireDatedFlowsSection';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -83,6 +85,7 @@ export function FirePlanBlock() {
 
   // The lock state the Pensioni tile describes, and the funds it keeps closed (the capital's `K` reads them).
   const { data: assets } = useAssets(ownerId);
+  const { data: portfolios } = usePortfolios(ownerId);
   const lockActive = settings?.respectPensionLockInFire ?? false;
   const inpsAge = settings?.pensionInpsRetirementAge ?? DEFAULT_INPS_RETIREMENT_AGE;
   const ritaLong = settings?.pensionRitaLongUnemployment ?? false;
@@ -338,6 +341,20 @@ export function FirePlanBlock() {
               </div>
             </Tile>
           </div>
+
+          {/* D-PF22: which portfolios count (12), only for an account that has some */}
+          {ownerId && assets && portfolios && portfolios.portfolios.length > 0 && (
+            <div className={cn(TILE_CELL_CLASS, 'tablet:col-span-2 desktop:col-span-12')}>
+              <FirePortfoliosTile
+                ownerId={ownerId}
+                document={portfolios}
+                assets={assets}
+                value={form.portfolioIds}
+                problem={problems.portfolios}
+                onChange={(portfolioIds) => onFormChange({ portfolioIds })}
+              />
+            </div>
+          )}
 
           {/* Flussi nel tempo (12) */}
           <div className={cn(TILE_CELL_CLASS, 'tablet:col-span-2 desktop:col-span-12')}>

@@ -427,3 +427,26 @@ stessa console, ora con anche `match /modelPortfolios/{ownerId}`).
 - **Il grafico Classi del piano non cambia**: è un SVG a viewBox 600, a 390 è già ~125 px; lo spec prevedeva un `min-h`, qui superfluo.
 - **Il fixture del censimento** (`scripts/seedCensusE2E.mts`, `seedAccumulo`) ha un portafoglio modello (3 strumenti) e un piano attivo di 12 rate, la terza aperta (rata 606 €); cambia la clausola «pac» del verdetto di Bilanciamento e quindi le voci di Allocazione. Le voci `allocazione-accumulo` e `fire-proiezione` di `perf/mobile-budget.json` (D-CU19) si scrivono dopo la prima misura sul Mac, con `raisedBy` «prima misura»; `__tests__/mobileSurfaces.test.ts` le pretende ai tre viewport.
 - **E2E**: `e2e/accumulo.mobile.spec.ts`, `e2e/accumulo.tablet.spec.ts` (fixture `e2e/accumuloFixture.ts`, scritto via REST sull'emulatore), più il test 1440 in `e2e/allocation.spec.ts`.
+
+## Il piano diviso tra i portafogli (2026-12-23)
+
+Decisioni D-PF16–D-PF21 in `doc/portafogli/README.md`. Senza `AccumulationPlan.split` non cambia nulla.
+
+- **Calcolo**: `lib/utils/accumulationPlanSplit.ts` (voci, candidati, unione degli acquisti, lettura del piano);
+  `schedulePlan` e `computeTotalPurchases(…, split)` in `accumulationPlanUtils.ts` girano una volta per portafoglio, poi
+  `mergePurchases` fa UNA riga per strumento. Le righe di un piano diviso non hanno una posizione: `positionId` è
+  `buy:{assetId}` e le posizioni stanno in `portions`. Chi legge le righe per posizione passa da lì.
+- **Quote**: `usePlanDeps` dà al motore `fractionOf` (`buildPortfolioSplit`); finché il Registro non è letto la scheda resta
+  in caricamento, perché con le frazioni a zero ogni cifra sarebbe falsa.
+- **Editor**: `PlanSplitSteps.tsx`. Con la divisione `draft` è derivato: lo stato ricorda solo percentuali e strumenti scelti,
+  quindi «Rivedi il piano» prende sempre i target di adesso.
+- **Scheda**: `PortafogliDelPianoTile` al posto di Classi del piano; niente grafico delle classi nel Calendario, niente
+  confronto col modello, niente scostamento finale in Piani conclusi: il target unico non giudica un piano diviso.
+- **Ricalcolo**: `canRecalibrate` lo propone solo finché della rata non è registrato nulla: il calcolo non sa cosa ha già
+  comprato quella rata e «Applica» ripeterebbe l'acquisto. In un piano non diviso il difetto resta (da correggere a parte).
+- **Tornare a un piano solo**: `split` assente nella revisione toglie il campo salvato (`deleteField`), mai lo conserva.
+- **Prove**: `accumulationPlanSplit.test.ts`, `e2e/accumulo.portafogli(.mobile).spec.ts`
+  (`npm run e2e:seed:portafogli -- assigned`).
+
+Limiti: uno strumento composto (con più classi) conta per le sue parti ma non si propone come acquisto; la divisione è a quote
+intere, quindi con strumenti cari i mesi si scostano dalle percentuali e il resto si recupera nelle rate dopo.

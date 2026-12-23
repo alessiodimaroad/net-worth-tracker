@@ -536,3 +536,15 @@ the same hook for a viewer with FIRE off. Moved whole: the same query keys, the 
 «Dettaglio» (the older expenses window, `buildFIREData`, the runway) and everything from `flowsEffect` down stay in the tab. A change
 to the Calculator's capital or requirement is a change to the hook, and the tile follows (`__tests__/fireProgress.test.ts` pins 24.000 € at
 4% = 600.000 € = 25% of 150.000 €). `PROJECTION_HORIZON_YEARS` is exported from the hook.
+
+## PF4 — the portfolios that count (2026-12-23, doc/portafogli/README.md § Fase 4, D-PF22–D-PF24)
+
+- `lib/utils/firePortfolios.ts` turns `firePortfolioIds` into a scope — the assets cut to the chosen parts, the targets mixed by
+  value, what is left out — and `resolveFireAssumptions` applies it BEFORE the capital and the weights. No other module knows the choice.
+- The market (and the name of its Oro) is resolved on the whole account: the choice never moves the assumptions.
+- `capital.netWorth` stays the whole wealth, `capital.outside.portfolios` names the parts left out (header, hypotheses).
+- `legShare` is scaled to the WHOLE instrument (`fractionOf`): the goals' flows hold the asset, not its slice.
+- `useFireAssumptions` reads the portfolios and the ledger only with a choice; the tabs count that wait as loading, never as a zero.
+- Dopo il FIRE and Proiezione seed their form once, so `ApprofondimentiTab` remounts them (`key`) when the choice changes: what was typed there goes.
+- UI: `components/fire-simulations/plan/FirePortfoliosTile.tsx`, only with portfolios; focus link `?piano=portafogli`.
+- Tests: `__tests__/firePortfolios.test.ts`, `e2e/fire.portafogli{,.mobile}.spec.ts`.

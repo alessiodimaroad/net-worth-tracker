@@ -68,6 +68,7 @@ export const STORED_SETTINGS = {
   fireEmergencyFund: 24_000,
   fireCashToInvestPct: 35,
   fireDatedFlows: STORED_DATED_FLOWS,
+  firePortfolioIds: ['pf-lungo', '__outside__'],
   coastFireCustomExpenses: 29_000,
 };
 
@@ -91,6 +92,7 @@ export const FULL_PAGE_SETTINGS: AssetAllocationSettings = {
   fireEmergencyFund: 24000,
   fireCashToInvestPct: 35,
   fireDatedFlows: STORED_DATED_FLOWS,
+  firePortfolioIds: ['pf-lungo', '__outside__'],
   idealAllocation: STORED_IDEAL_ALLOCATION,
   rebalanceRule: STORED_REBALANCE_RULE,
   targets: {

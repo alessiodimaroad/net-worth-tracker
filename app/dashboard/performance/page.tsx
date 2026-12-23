@@ -137,6 +137,10 @@ import {
   resolveBenchmarkGap,
   shortBenchmarkName,
 } from '@/lib/utils/performanceNarrative';
+import { usePortfolios } from '@/lib/hooks/usePortfolios';
+import { useSnapshots } from '@/lib/hooks/useSnapshots';
+import { measurePortfolioReturns } from '@/lib/utils/portfolioReturns';
+import { answerPortfolioReturns, namePortfolioReturns } from '@/lib/utils/portfolioReturnsNarrative';
 import { useAssetLedgerMeta } from '@/lib/hooks/useAssetTransactions';
 import { computeInvestedCapital, aggregateRealizedByYear } from '@/lib/utils/assetTransactionUtils';
 import { getItalyMonthYear } from '@/lib/utils/dateHelpers';
@@ -151,6 +155,7 @@ import { ConsistenzaTile } from '@/components/performance/tiles/ConsistenzaTile'
 import { ContributiTile } from '@/components/performance/tiles/ContributiTile';
 import { BenchmarkTile } from '@/components/performance/tiles/BenchmarkTile';
 import { PlusvalenzeTile } from '@/components/performance/tiles/PlusvalenzeTile';
+import { PortafogliTile } from '@/components/performance/tiles/PortafogliTile';
 import { AttribuzioneTile } from '@/components/performance/tiles/AttribuzioneTile';
 import { CapitaleMercatoTile } from '@/components/performance/tiles/CapitaleMercatoTile';
 import { PerformanceDettaglio } from '@/components/performance/PerformanceDettaglio';
@@ -203,6 +208,7 @@ const NO_TRADES: AssetTransaction[] = [];
 const PERFORMANCE_SECTIONS: readonly SectionSpec[] = [
   { id: PERFORMANCE_SECTION_IDS.benchmark, eyebrow: 'Benchmark' },
   { id: PERFORMANCE_SECTION_IDS.contributi, eyebrow: 'Contributi' },
+  { id: PERFORMANCE_SECTION_IDS.portafogli, eyebrow: 'Portafogli' },
   { id: PERFORMANCE_SECTION_IDS.attribuzione, eyebrow: 'Da dove viene il rendimento' },
   { id: PERFORMANCE_SECTION_IDS.capitale, eyebrow: 'Capitale e mercato' },
   { id: PERFORMANCE_SECTION_IDS.rischio, eyebrow: 'Rischio' },
@@ -210,10 +216,16 @@ const PERFORMANCE_SECTIONS: readonly SectionSpec[] = [
   { id: PERFORMANCE_SECTION_IDS.plusvalenze, eyebrow: 'Plusvalenze realizzate' },
 ];
 
+/** No portfolio (the page as it was), a failed read, or the tile. */
+type PortfoliosState = 'absent' | 'failed' | 'ready';
+
 /** The subset of `PERFORMANCE_SECTIONS` on the page, each failed read flagged. */
-function resolvePerformanceSections(input: { hasAttribution: boolean; realized: RealizedGainsState; benchmarkFailed: boolean }): readonly SectionSpec[] {
+function resolvePerformanceSections(input: { hasAttribution: boolean; portfolios: PortfoliosState; realized: RealizedGainsState; benchmarkFailed: boolean }): readonly SectionSpec[] {
   return PERFORMANCE_SECTIONS.flatMap((section) => {
     if (section.id === PERFORMANCE_SECTION_IDS.attribuzione && !input.hasAttribution) return [];
+    if (section.id === PERFORMANCE_SECTION_IDS.portafogli) {
+      return input.portfolios === 'absent' ? [] : [{ ...section, failed: input.portfolios === 'failed' }];
+    }
     if (section.id === PERFORMANCE_SECTION_IDS.plusvalenze) {
       return input.realized === 'absent' ? [] : [{ ...section, failed: input.realized === 'failed' }];
     }
@@ -586,12 +598,35 @@ export default function PerformancePage() {
     [ledgerMetaFailed, ledgerMeta, trades],
   );
 
+  // The separate portfolios over the same period (doc/portafogli/README.md § Fase 5), on the snapshots
+  // as saved: the base's projection drops the instruments left out of Rendimenti. Without portfolios
+  // the tile is not there and nothing is computed.
+  const portfoliosQuery = usePortfolios(ownerId);
+  const { data: savedSnapshots } = useSnapshots(ownerId);
+  const portfolios = portfoliosQuery.data?.portfolios;
+  const periodStart = metrics?.startDate;
+  const periodEnd = metrics?.endDate;
+  const portfolioReturns = useMemo(() => {
+    if (!portfolios?.length || !savedSnapshots || !periodStart || !periodEnd) return null;
+    const rows = measurePortfolioReturns({
+      portfolioIds: portfolios.map((portfolio) => portfolio.id),
+      assetIds: new Set(assets.map((asset) => asset.id)),
+      snapshots: savedSnapshots,
+      transactions: trades,
+      dividends,
+      from: { year: periodStart.getFullYear(), month: periodStart.getMonth() + 1 },
+      to: { year: periodEnd.getFullYear(), month: periodEnd.getMonth() + 1 },
+    });
+    return namePortfolioReturns(rows, portfolios);
+  }, [portfolios, savedSnapshots, periodStart, periodEnd, assets, trades, dividends]);
+  const portfoliosState: PortfoliosState = portfolioReturns ? 'ready' : portfoliosQuery.isError ? 'failed' : 'absent';
+
   // What each closed row answers in the landscape index (2026-10-16): figures the page already has.
   // Memoized before the early returns: a new map on every render would re-render every row.
   const volatility = metrics?.volatility ?? null;
   const rowAnswers = useMemo(
-    () =>
-      describePerformanceClosedAnswers({
+    () => ({
+      ...describePerformanceClosedAnswers({
         ranking,
         capitalEntered,
         attribution,
@@ -601,7 +636,9 @@ export default function PerformancePage() {
         realizedState,
         realizedSummary,
       }),
-    [ranking, capitalEntered, attribution, chartData, volatility, consistency, realizedState, realizedSummary],
+      [PERFORMANCE_SECTION_IDS.portafogli]: portfolioReturns ? answerPortfolioReturns(portfolioReturns) : null,
+    }),
+    [portfolioReturns, ranking, capitalEntered, attribution, chartData, volatility, consistency, realizedState, realizedSummary],
   );
 
   // ─── The phone composition (2026-10-14) ──────────────────────────────────────
@@ -614,8 +651,8 @@ export default function PerformancePage() {
   // over `sections` would be a new function on every tap and re-render the verdict and the strip).
   const hasAttribution = attribution !== null;
   const sectionSpecs = useMemo(
-    () => resolvePerformanceSections({ hasAttribution, realized: realizedState, benchmarkFailed }),
-    [hasAttribution, realizedState, benchmarkFailed],
+    () => resolvePerformanceSections({ hasAttribution, portfolios: portfoliosState, realized: realizedState, benchmarkFailed }),
+    [hasAttribution, portfoliosState, realizedState, benchmarkFailed],
   );
   const sections = useMobileSections({ route: 'performance', sections: sectionSpecs });
   // At 768 the same rows on two columns; on a tablet in landscape the index beside the verdict and
@@ -997,6 +1034,34 @@ export default function PerformancePage() {
             `contents`: the tiles are items of the grid again, in the DOM's order; on a tablet in
             landscape each is a column of the index, with the index's hairlines (INDEX_GROUP_CLASS). */}
         <div className={cn('contents desktop:flex desktop:flex-col desktop:gap-3 desktop:col-span-7', INDEX_GROUP_CLASS)}>
+          {portfoliosState === 'failed' && (
+            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PERFORMANCE_SECTION_IDS.portafogli))}>
+              <ErrorNotice
+                compact
+                collapse={sections.collapse(PERFORMANCE_SECTION_IDS.portafogli)}
+                live={!sections.compact}
+                onRetry={() => void portfoliosQuery.refetch()}
+                notice={describeReadFailure({
+                  subject: 'Portafogli',
+                  consequence: 'I portafogli non sono stati letti: il rendimento di ognuno manca, il resto della pagina è completo.',
+                  untouched: 'Portafogli e operazioni non sono stati toccati.',
+                  canRetry: true,
+                })}
+              />
+            </div>
+          )}
+          {portfolioReturns && (
+            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PERFORMANCE_SECTION_IDS.portafogli))}>
+              <PortafogliTile
+                collapse={sections.collapse(PERFORMANCE_SECTION_IDS.portafogli)}
+                asideWhenClosed={PERFORMANCE_CLOSED_ASIDES[PERFORMANCE_SECTION_IDS.portafogli]}
+                aside={periodAside}
+                rows={portfolioReturns}
+                periodStart={{ year: metrics.startDate.getFullYear(), month: metrics.startDate.getMonth() + 1 }}
+              />
+            </div>
+          )}
+
           {attribution && (
             <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PERFORMANCE_SECTION_IDS.attribuzione))}>
               <AttribuzioneTile

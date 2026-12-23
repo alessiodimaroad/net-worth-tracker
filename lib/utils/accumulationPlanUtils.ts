@@ -13,12 +13,15 @@ import type {
   ClassMeasurement,
   Installment,
   InstallmentLine,
+  LinePortion,
   MonthKey,
   PlanDisposal,
   PlanLiquidity,
   PlanPosition,
 } from '@/types/accumulationPlan';
 import type { ModelPortfolio } from '@/types/modelPortfolio';
+import type { PortfolioShare } from '@/types/portfolios';
+import { mergePurchases, shareInLine } from '@/lib/utils/accumulationPlanSplit';
 import { modelGroups } from '@/lib/utils/modelPortfolio';
 import { splitTowardTarget, bandForTarget, resolveAllocationRole, type RebalanceBand } from './allocationUtils';
 import { unitPriceEur } from './costBasisEur';
@@ -85,6 +88,14 @@ export function exposurePerEuro(asset: Asset): Partial<Record<AssetClass, number
 export interface PlanDeps {
   valueOf: (asset: Asset) => number;    // calculateAssetValue
   priceOf: (asset: Asset) => number;    // unitPriceEur
+  /** Divided plan: the fraction (0-1) of an asset a portfolio holds (`buildPortfolioSplit`). */
+  fractionOf?: (assetId: string, portfolioId: string) => number;
+}
+
+/** The part of a member a position counts: all of it, or — in a divided plan — its portfolio's fraction of the legs in its line. */
+export function memberShare(position: PlanPosition, member: Asset, deps: PlanDeps): number {
+  if (!position.portfolioId) return 1;
+  return (deps.fractionOf?.(member.id, position.portfolioId) ?? 0) * shareInLine(member, position);
 }
 
 export interface PositionState {
@@ -95,6 +106,7 @@ export interface PositionState {
   buyAssetId: string;
   buyPriceEur: number;       // priceOf(buy asset)
   unpriced: boolean;         // buyPriceEur <= 0 or buy asset missing
+  portfolioId?: string;      // divided plan only
 }
 
 /**
@@ -137,7 +149,7 @@ export function resolvePositionStates(
       const member = assetsById.get(memberId);
       if (!member) continue;
       const sold = Math.min(pendingSale.get(memberId) ?? 0, member.quantity);
-      currentValueEur += deps.valueOf(member) - sold * deps.priceOf(member);
+      currentValueEur += (deps.valueOf(member) - sold * deps.priceOf(member)) * memberShare(position, member, deps);
     }
     const buyAsset = assetsById.get(position.buyAssetId);
     const buyPriceEur = buyAsset ? deps.priceOf(buyAsset) : 0;
@@ -149,6 +161,7 @@ export function resolvePositionStates(
       buyAssetId: position.buyAssetId,
       buyPriceEur,
       unpriced: !buyAsset || buyPriceEur <= 0,
+      ...(position.portfolioId ? { portfolioId: position.portfolioId } : {}),
     };
   });
 }
@@ -221,10 +234,19 @@ export function summarizeReserve(
 // 5.5 computeTotalPurchases (Passo 1)
 // ---------------------------------------------------------------------------
 
+/** With a `split`, each portfolio gets its percent of `L` and spends it toward its OWN target. */
 export function computeTotalPurchases(
   states: PositionState[],
-  L: number
+  L: number,
+  split?: readonly PortfolioShare[]
 ): Record<string, number> {
+  if (split) {
+    const totals: Record<string, number> = Object.fromEntries(states.map((state) => [state.positionId, 0]));
+    for (const { portfolioId, percent } of split) {
+      Object.assign(totals, computeTotalPurchases(states.filter((state) => state.portfolioId === portfolioId), (L * percent) / 100));
+    }
+    return totals;
+  }
   const priced = states.filter((s) => !s.unpriced);
   const items = priced.map((s) => ({
     key: s.positionId,
@@ -232,9 +254,9 @@ export function computeTotalPurchases(
     targetPercentage: s.targetPercentage,
   }));
   const B = states.reduce((sum, s) => sum + s.currentValueEur, 0) + L;
-  const split = splitTowardTarget(items, L, B);
+  const amounts = splitTowardTarget(items, L, B);
   const result: Record<string, number> = {};
-  for (const s of states) result[s.positionId] = split[s.positionId] ?? 0;
+  for (const s of states) result[s.positionId] = amounts[s.positionId] ?? 0;
   return result;
 }
 
@@ -245,6 +267,34 @@ export function computeTotalPurchases(
 export interface ScheduleResult {
   installments: Installment[];
   residualEur: number;
+}
+
+/**
+ * The calendar of a plan: `scheduleInstallments`, or — with a `split` — once per portfolio, so the money
+ * of one never tops up the other, and then ONE line per instrument that says who takes what.
+ */
+export function schedulePlan(
+  totals: Record<string, number>,
+  states: PositionState[],
+  months: number,
+  startMonth: MonthKey,
+  firstIndex = 1,
+  split?: readonly PortfolioShare[]
+): ScheduleResult {
+  if (!split) return scheduleInstallments(totals, states, months, startMonth, firstIndex);
+  const schedules = split.map(({ portfolioId }) => ({
+    portfolioId,
+    ...scheduleInstallments(totals, states.filter((state) => state.portfolioId === portfolioId), months, startMonth, firstIndex),
+  }));
+  return {
+    installments: Array.from({ length: months }, (_, m) => ({
+      index: firstIndex + m,
+      month: addMonths(startMonth, m),
+      lines: mergePurchases(schedules.flatMap(({ portfolioId, installments }) => installments[m].lines.map((line) => ({ portfolioId, line })))),
+      carryInEur: Object.assign({}, ...schedules.map(({ installments }) => installments[m].carryInEur)),
+    })),
+    residualEur: schedules.reduce((sum, schedule) => sum + schedule.residualEur, 0),
+  };
 }
 
 export function scheduleInstallments(
@@ -353,6 +403,7 @@ export interface RecalibrationLine {
   suggestedQuantity: number;
   priceEur: number;            // current priceOf(buy asset)
   suggestedAmountEur: number;
+  portions?: LinePortion[];    // divided plan: who takes what of the suggested quantity
 }
 
 export interface RecalibrationResult {
@@ -378,7 +429,7 @@ export function recalibrateInstallment(
     deps
   );
   const states = resolvePositionStates(plan.positions, assetsById, deps, plan.disposals);
-  const totals = computeTotalPurchases(states, liquidity.L);
+  const totals = computeTotalPurchases(states, liquidity.L, plan.split);
   const pricedStates = states.filter((s) => !s.unpriced);
   const cashCeiling = liquidity.availableNowEur + liquidity.disposalProceedsEur;
 
@@ -409,7 +460,7 @@ export function recalibrateInstallment(
     plannedByPosition[line.positionId] = (plannedByPosition[line.positionId] ?? 0) + line.plannedQuantity;
   }
 
-  const lines: RecalibrationLine[] = pricedStates.map((s) => {
+  const lines: RecalibrationLine[] = plan.split ? recalibrateMerged() : pricedStates.map((s) => {
     const suggestedQuantity = quantities[s.positionId];
     return {
       positionId: s.positionId,
@@ -428,6 +479,34 @@ export function recalibrateInstallment(
     suggestedTotalEur: lines.reduce((sum, l) => sum + l.suggestedAmountEur, 0),
     liquidity,
   };
+
+  /** Divided plan: one line per instrument, the ones the calendar has and the ones it would add. */
+  function recalibrateMerged(): RecalibrationLine[] {
+    const merged = mergePurchases(
+      pricedStates.map((s) => ({
+        portfolioId: s.portfolioId ?? '',
+        line: {
+          positionId: s.positionId,
+          assetId: s.buyAssetId,
+          plannedQuantity: quantities[s.positionId],
+          priceEurAtPlan: s.buyPriceEur,
+          plannedAmountEur: quantities[s.positionId] * s.buyPriceEur,
+          status: 'planned' as const,
+        },
+      }))
+    );
+    // An instrument the month no longer buys is said too: «0 invece di 5».
+    const dropped = (installment?.lines ?? []).filter((line) => line.status === 'planned' && !merged.some((entry) => entry.positionId === line.positionId));
+    return [...merged, ...dropped.map((line) => ({ ...line, plannedQuantity: 0, plannedAmountEur: 0, portions: [] }))].map((line) => ({
+      positionId: line.positionId,
+      assetId: line.assetId,
+      plannedQuantity: plannedByPosition[line.positionId] ?? 0,
+      suggestedQuantity: line.plannedQuantity,
+      priceEur: line.priceEurAtPlan,
+      suggestedAmountEur: line.plannedAmountEur,
+      portions: line.portions,
+    }));
+  }
 }
 
 /** RP5: the patch a saved «Registra» trade puts on its line (fees excluded, as the matching does — D10). */
@@ -444,6 +523,14 @@ export function recalibrationQuantities(result: RecalibrationResult): Record<str
   const quantities: Record<string, number> = {};
   for (const line of result.lines) quantities[line.positionId] = line.suggestedQuantity;
   return quantities;
+}
+
+/**
+ * A divided plan's installment is recalculated only while none of it is registered: the calculation reads
+ * what is left to buy, not what this installment already bought, and would propose the same purchase again.
+ */
+export function canRecalibrate(plan: Pick<AccumulationPlan, 'split'>, installment: Pick<Installment, 'lines'>): boolean {
+  return !plan.split || installment.lines.every((line) => line.status === 'planned');
 }
 
 /**
@@ -475,6 +562,8 @@ export interface PlanRevisionInput {
   reserveEur: number;
   remainingMonths: number;
   positions: PlanPosition[];
+  /** The division among the portfolios; absent = one plan again. Its positions carry a `portfolioId`. */
+  split?: PortfolioShare[];
   /** The NEW disposals only (they fall in the first revised month); the plan's existing ones stay. */
   disposals: PlanDisposal[];
   /** AL11: the source accounts, editable in a revision; absent = the plan's own. */
@@ -592,8 +681,9 @@ export function buildRevisedPlan(
   };
   const liquidity = computeUsableLiquidity(liquiditySettings, assetsById, disposals, revision.remainingMonths, deps);
   const states = resolvePositionStates(revision.positions, assetsById, deps, disposals);
-  const totals = computeTotalPurchases(states, liquidity.L);
-  const schedule = scheduleInstallments(totals, states, revision.remainingMonths, first.month, k);
+  const split = revision.split;
+  const totals = computeTotalPurchases(states, liquidity.L, split);
+  const schedule = schedulePlan(totals, states, revision.remainingMonths, first.month, k, split);
 
   return {
     ok: true,
@@ -604,6 +694,7 @@ export function buildRevisedPlan(
       months,
       liquidity: liquiditySettings,
       positions: revision.positions,
+      split,
       disposals,
       installments: [...plan.installments.filter((installment) => installment.index < k), ...schedule.installments],
       residualEur: schedule.residualEur,
@@ -657,8 +748,9 @@ export function projectPlanOutcome(
   const purchasedByPosition: Record<string, number> = {};
   for (const installment of installments) {
     for (const line of installment.lines) {
-      purchasedByPosition[line.positionId] =
-        (purchasedByPosition[line.positionId] ?? 0) + line.plannedAmountEur;
+      for (const part of line.portions ?? [{ positionId: line.positionId, amountEur: line.plannedAmountEur }]) {
+        purchasedByPosition[part.positionId] = (purchasedByPosition[part.positionId] ?? 0) + part.amountEur;
+      }
     }
   }
 
@@ -672,8 +764,16 @@ export function projectPlanOutcome(
   }));
 
   const totalFinal = outcomePositions.reduce((sum, p) => sum + p.finalValueEur, 0);
+  // Divided plan: a weight is of its own portfolio, never of the whole.
+  const portfolioOf = new Map(states.map((s) => [s.positionId, s.portfolioId]));
+  const finalByPortfolio = new Map<string | undefined, number>();
   for (const p of outcomePositions) {
-    p.finalWeightPct = totalFinal > 0 ? (p.finalValueEur / totalFinal) * 100 : 0;
+    const key = portfolioOf.get(p.positionId);
+    finalByPortfolio.set(key, (finalByPortfolio.get(key) ?? 0) + p.finalValueEur);
+  }
+  for (const p of outcomePositions) {
+    const base = finalByPortfolio.get(portfolioOf.get(p.positionId)) ?? 0;
+    p.finalWeightPct = base > 0 ? (p.finalValueEur / base) * 100 : 0;
     p.driftPp = p.finalWeightPct - p.targetPercentage;
   }
 
@@ -695,7 +795,7 @@ export function projectPlanOutcome(
     for (const memberId of position.memberAssetIds) {
       const member = assetsById.get(memberId);
       if (!member) continue;
-      const baseValue = deps.valueOf(member);
+      const baseValue = deps.valueOf(member) * memberShare(position, member, deps);
       const memberMarketValue = memberId === position.buyAssetId ? baseValue + purchases : baseValue;
       totalMarket += memberMarketValue;
       const exposure = exposurePerEuro(member);
@@ -1022,8 +1122,8 @@ export function buildDraftPreview(input: {
 
   const states = resolvePositionStates(draft.positions, assetsById, deps, liveDisposals);
   const liquidity = computeUsableLiquidity(draft.liquidity, assetsById, liveDisposals, draft.months, deps);
-  const totals = computeTotalPurchases(states, liquidity.L);
-  const schedule = scheduleInstallments(totals, states, draft.months, draft.startMonth);
+  const totals = computeTotalPurchases(states, liquidity.L, draft.split);
+  const schedule = schedulePlan(totals, states, draft.months, draft.startMonth, 1, draft.split);
   const outcome = projectPlanOutcome(
     states,
     schedule.installments,

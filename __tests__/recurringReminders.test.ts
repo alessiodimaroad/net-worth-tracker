@@ -247,9 +247,10 @@ describe('buildRenewal (§ 10.3)', () => {
     const last = rec('2027-01-10', 'pal', {
       amount: -45, recurringDay: 10, debitCheck: 'arrived', debitCheckOn: '2027-01-10', seriesEndConfirmedOn: '2027-01-10',
       debitCheckOff: true, excludeFromBudget: true, balancePending: true, costCenterId: 'cc', personalMemberId: 'm1',
+      externalPortfolioId: 'gift', externalInstrumentId: 'fund',
     });
     const { rows } = buildRenewal(last, 1);
-    expect(rows[0].fields).toMatchObject({ amount: -45, debitCheckOff: true, excludeFromBudget: true, costCenterId: 'cc', personalMemberId: 'm1' });
+    expect(rows[0].fields).toMatchObject({ amount: -45, debitCheckOff: true, excludeFromBudget: true, costCenterId: 'cc', personalMemberId: 'm1', externalPortfolioId: 'gift', externalInstrumentId: 'fund' });
     expect(Object.keys(rows[0].fields)).not.toContain('debitCheck');
     expect(Object.keys(rows[0].fields)).not.toContain('balancePending');
     expect(Object.keys(rows[0].fields)).not.toContain('seriesEndConfirmedOn');

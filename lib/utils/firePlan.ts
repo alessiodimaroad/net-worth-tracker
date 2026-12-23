@@ -20,9 +20,11 @@ import {
 } from '@/lib/utils/coastFireView';
 import { normalizeCoastFirePensions } from '@/lib/services/fireService';
 import { DEFAULT_INPS_RETIREMENT_AGE } from '@/lib/utils/pensionUnlock';
-import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import type { Narrative, NarrativeSegment } from '@/lib/utils/narrative';
 import { getItalyYear } from '@/lib/utils/dateHelpers';
+import { joinNames, type FirePortfolioPart } from '@/lib/utils/firePortfolios';
+import { OUTSIDE } from '@/lib/utils/portfolioSlices';
+import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { validateDatedFlows } from '@/lib/utils/datedFlowValidation';
 
 /** The age the page assumes for stopping when none is saved (Coast FIRE's default). */
@@ -39,6 +41,7 @@ export const FIRE_PLAN_FIELD_IDS = {
   pensioni: 'plan-add-pension',
   vincolo: 'respectPensionLockInFire',
   casa: 'includePrimaryResidenceInFIRE',
+  portafogli: 'fire-portfolios',
 } as const;
 
 export type FirePlanField = keyof typeof FIRE_PLAN_FIELD_IDS;
@@ -116,6 +119,7 @@ export const FIRE_PLAN_AFFECTS = {
   swr: 'Agisce su: tutte le schede',
   fund: 'Agisce su: tutte le schede',
   home: 'Agisce su: Quando',
+  portfolios: 'Agisce su: tutte le schede',
   flows: 'Agisce su: tutte le schede (nei Traguardi solo l\'Effetto sul FIRE)',
   pensions: 'Agisce su: Quando, E se…, Coast FIRE, Dopo il FIRE (nei Traguardi solo l\'Effetto sul FIRE)',
   lock: 'Agisce su: tutte le schede',
@@ -139,6 +143,8 @@ export interface FirePlanForm {
   includePrimaryResidence: boolean;
   inpsRetirementAge: string;
   ritaLongUnemployment: boolean;
+  /** D-PF22: the portfolios that count (and `OUTSIDE`); null = everything. */
+  portfolioIds: string[] | null;
 }
 
 /** The saved settings as the form's strings: ONE function, so the seed, «Annulla» and the dirty check cannot drift. */
@@ -157,6 +163,7 @@ export function planFormFromSettings(settings: Settings | null | undefined): Fir
     includePrimaryResidence: settings?.includePrimaryResidenceInFIRE ?? false,
     inpsRetirementAge: (settings?.pensionInpsRetirementAge ?? DEFAULT_INPS_RETIREMENT_AGE).toString(),
     ritaLongUnemployment: settings?.pensionRitaLongUnemployment ?? false,
+    portfolioIds: settings?.firePortfolioIds ?? null,
   };
 }
 
@@ -176,9 +183,12 @@ export function planSeedKey(settings: Settings | null | undefined): string {
     settings?.includePrimaryResidenceInFIRE ?? null,
     settings?.pensionInpsRetirementAge ?? null,
     settings?.pensionRitaLongUnemployment ?? null,
+    settings?.firePortfolioIds ?? null,
   ]);
 }
 
+/** The order of the ticks does not make a different choice. */
+const choiceKey = (ids: readonly string[] | null): string => (ids === null ? 'all' : JSON.stringify([...ids].sort()));
 const pensionsKey = (drafts: CoastFirePensionDraft[]) => buildPensionSnapshotKey(parsePensionDrafts(drafts));
 
 /** True when the form differs from the saved one, field by field (pensions by their persisted shape). */
@@ -195,7 +205,8 @@ export function isPlanDirty(form: FirePlanForm, seed: FirePlanForm): boolean {
     form.respectPensionLock !== seed.respectPensionLock ||
     form.includePrimaryResidence !== seed.includePrimaryResidence ||
     form.inpsRetirementAge !== seed.inpsRetirementAge ||
-    form.ritaLongUnemployment !== seed.ritaLongUnemployment
+    form.ritaLongUnemployment !== seed.ritaLongUnemployment ||
+    choiceKey(form.portfolioIds) !== choiceKey(seed.portfolioIds)
   );
 }
 
@@ -207,6 +218,7 @@ export interface FirePlanProblems {
   withdrawalRate?: string;
   emergencyFund?: string;
   inpsRetirementAge?: string;
+  portfolios?: string;
   /** The first problem of the dated flows, for the save toast. */
   flows?: string;
 }
@@ -241,6 +253,8 @@ export function validateFirePlan(form: FirePlanForm, currentYear: number): FireP
 
   const inps = Number.parseInt(form.inpsRetirementAge, 10);
   if (!(Number.isFinite(inps) && inps >= 60 && inps <= 75)) problems.inpsRetirementAge = "Serve un'età tra 60 e 75 anni.";
+
+  if (form.portfolioIds?.length === 0) problems.portfolios = 'Scegli almeno una voce.';
 
   const flowsProblem = validateDatedFlows(form.datedFlows, currentYear);
   if (flowsProblem) problems.flows = flowsProblem;
@@ -283,6 +297,7 @@ export function buildPlanOverlay(form: FirePlanForm, seed: FirePlanForm): Partia
   if (changed('includePrimaryResidence')) overlay.includePrimaryResidenceInFIRE = form.includePrimaryResidence;
   if (changed('inpsRetirementAge') && !problems.inpsRetirementAge) overlay.pensionInpsRetirementAge = Number.parseInt(form.inpsRetirementAge, 10);
   if (changed('ritaLongUnemployment')) overlay.pensionRitaLongUnemployment = form.ritaLongUnemployment;
+  if (choiceKey(form.portfolioIds) !== choiceKey(seed.portfolioIds) && !problems.portfolios) overlay.firePortfolioIds = form.portfolioIds ?? undefined;
   return overlay;
 }
 
@@ -306,6 +321,7 @@ export interface FirePlanPayload {
   includePrimaryResidenceInFIRE: boolean;
   pensionInpsRetirementAge: number;
   pensionRitaLongUnemployment: boolean;
+  firePortfolioIds: string[] | undefined;
 }
 
 /**
@@ -327,6 +343,7 @@ export function buildPlanPayload(
   if (problems.targetAge) {
     return { payload: null, problem: isValidAge(age) ? `Inserisci un'età obiettivo sopra la tua (${age}) e fino a 100` : "Inserisci un'età obiettivo tra 18 e 100" };
   }
+  if (problems.portfolios) return { payload: null, problem: 'Scegli almeno un portafoglio per il FIRE, o torna a «Tutto il patrimonio»' };
   if (problems.flows) return { payload: null, problem: problems.flows };
 
   const typedFund = form.emergencyFund.trim();
@@ -354,6 +371,7 @@ export function buildPlanPayload(
       includePrimaryResidenceInFIRE: form.includePrimaryResidence,
       pensionInpsRetirementAge: Number.parseInt(form.inpsRetirementAge, 10),
       pensionRitaLongUnemployment: form.ritaLongUnemployment,
+      firePortfolioIds: form.portfolioIds ?? undefined,
     },
   };
 }
@@ -409,4 +427,23 @@ export function describePlanFlows(count: number, excluded: number): Narrative {
   if (count === 0 && excluded === 0) return [prose('Nessun flusso: la spesa e il risparmio restano costanti negli anni.')];
   const head: Narrative = [figure(String(count)), prose(count === 1 ? ' flusso in uso' : ' flussi in uso')];
   return excluded > 0 ? [...head, prose(excluded === 1 ? ', uno escluso: il motivo è sulla riga.' : `, ${excluded} esclusi: il motivo è sulle righe.`)] : [...head, prose('.')];
+}
+
+/** The portfolios that count (D-PF22): the value of what is chosen, and whose target it follows. `parts` null = no choice. */
+export function describePlanPortfolios(parts: readonly FirePortfolioPart[] | null, valuesKnown: boolean): Narrative {
+  if (parts === null) return [prose('Conta tutto il patrimonio, con il target unico di Allocazione.')];
+  const chosen = parts.filter((part) => part.selected);
+  if (chosen.length === 0) return [prose('Nessuna voce scelta: per ora resta valido il piano salvato.')];
+  const names = joinNames(chosen.map((part) => (part.id === OUTSIDE ? 'ciò che è fuori dai portafogli' : part.name)));
+  const value = (list: readonly FirePortfolioPart[]) => cachedFormatCurrencyEUR(list.reduce((sum, part) => sum + part.value, 0), true);
+  const withTarget = chosen.filter((part) => part.id !== OUTSIDE).length;
+  const follows =
+    withTarget === 0
+      ? 'Senza un target, pesa com’è composto oggi.'
+      : `${withTarget === 1 ? 'Il rendimento segue il suo target' : 'Il rendimento segue i loro target, pesati per il valore'}${withTarget < chosen.length ? '; il resto pesa com’è composto oggi' : ''}.`;
+  return [
+    prose(`${chosen.length === 1 ? 'Conta' : 'Contano'} ${names}`),
+    ...(valuesKnown ? [prose(': '), figure(value(chosen)), prose(' su '), figure(value(parts))] : []),
+    prose(`. ${follows}`),
+  ];
 }

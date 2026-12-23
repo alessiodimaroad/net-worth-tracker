@@ -8,6 +8,8 @@
  * service dependency, and it is the single definition of an asset's EUR value.
  */
 
+import type { YearInvestments } from '@/lib/utils/yearInvestments';
+import { describeYearInvestmentsAnswer } from '@/lib/utils/yearInvestmentsNarrative';
 import type { Asset } from '@/types/assets';
 import type { AssetTransaction } from '@/types/assetTransactions';
 import type { DashboardOverviewTopAsset } from '@/types/dashboardOverview';
@@ -320,6 +322,8 @@ export const PATRIMONIO_SECTION_IDS = {
   // «Intestatari» (2026-10-17): present only when a held asset names a person.
   intestatari: 'patrimonio-intestatari',
   strumenti: 'patrimonio-strumenti',
+  // «Investito nel {anno}» (2026-12-23): present only when the ledger holds a trade.
+  investito: 'patrimonio-investito',
 } as const;
 
 /** The row of one loan's «Mutuo» tile: a row opened before the first-visit migration closes after it (its id changes). */
@@ -394,6 +398,8 @@ export interface PatrimonioClosedAnswersInput {
   totalValue: number;
   /** The net worth by Intestatario; null when the tile is absent (no held asset names a person). */
   ownership?: OwnershipSummary | null;
+  /** The year's purchases; null when the tile is absent. */
+  investments?: YearInvestments | null;
 }
 
 /**
@@ -450,6 +456,7 @@ export function describePatrimonioClosedAnswers(input: PatrimonioClosedAnswersIn
 
   // The largest owner and its share (2026-10-17) — printed by no cell, no hero and no other row.
   answers[PATRIMONIO_SECTION_IDS.intestatari] = input.ownership ? describeOwnershipAnswer(input.ownership) : null;
+  answers[PATRIMONIO_SECTION_IDS.investito] = input.investments ? describeYearInvestmentsAnswer(input.investments) : null;
 
   return answers;
 }

@@ -31,6 +31,9 @@ import {
   type AssetTransactionType,
 } from '@/types/assetTransactions';
 import type { Asset, AssetType } from '@/types/assets';
+import { getPortfoliosAdmin } from '@/lib/server/portfolios';
+import { portfolioQuantities } from '@/lib/utils/portfolioSlices';
+import type { PortfolioShare } from '@/types/portfolios';
 import { withNormalizedType } from '@/lib/utils/expenseKind';
 
 /**
@@ -103,6 +106,7 @@ function docToAssetTransaction(id: string, data: DocumentData): AssetTransaction
     withheldTaxEur: data.withheldTaxEur,
     isBaseline: data.isBaseline,
     indexationCoefficient: data.indexationCoefficient,
+    portfolioShares: data.portfolioShares,
     note: data.note,
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
@@ -125,6 +129,7 @@ function buildTradeSetDocData(t: AssetTransaction): Record<string, unknown> {
     withheldTaxEur: t.withheldTaxEur,
     isBaseline: t.isBaseline,
     indexationCoefficient: t.indexationCoefficient,
+    portfolioShares: t.portfolioShares,
     note: t.note,
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,
@@ -148,6 +153,7 @@ function buildTradeUpdateDocData(t: AssetTransaction): Record<string, unknown> {
     feeExpenseId: t.feeExpenseId ?? FieldValue.delete(),
     withheldTaxEur: t.withheldTaxEur ?? FieldValue.delete(),
     indexationCoefficient: t.indexationCoefficient ?? FieldValue.delete(),
+    portfolioShares: t.portfolioShares ?? FieldValue.delete(),
     note: t.note ?? FieldValue.delete(),
     updatedAt: t.updatedAt,
   };
@@ -291,9 +297,25 @@ interface PreparedMutation {
    * transaction (network); its quantity is read inside it, from the asset doc the guard reads.
    */
   opening?: { ref: DocumentReference; pricePerUnit: number; priceEur: number };
+  /** The account's portfolios, when the trade was sent with a split: a sale is then checked against what each one holds. */
+  portfolioIds?: ReadonlySet<string>;
   /** Trade type whose result drives the response (new type for create/edit, old type for delete). */
   affectedType: AssetTransactionType;
   invalidationReason: string;
+}
+
+function normalizeShares(shares: PortfolioShare[] | undefined): PortfolioShare[] | undefined {
+  return shares && shares.length > 0 ? shares.map(({ portfolioId, percent }) => ({ portfolioId, percent })) : undefined;
+}
+
+/** The account's portfolio ids, or undefined when the trade names none; a name that is not there is refused. */
+async function resolvePortfolioIds(ownerId: string, shares: PortfolioShare[] | undefined): Promise<ReadonlySet<string> | undefined> {
+  if (!shares) return undefined;
+  const ids = new Set((await getPortfoliosAdmin(ownerId)).portfolios.map((portfolio) => portfolio.id));
+  if (shares.some((share) => !ids.has(share.portfolioId))) {
+    throw new TradeUseCaseError(422, 'Uno dei portafogli scelti non esiste più: ricontrolla la divisione.');
+  }
+  return ids;
 }
 
 /** Add sign·computeCashDelta(t) to the per-docId map (sign −1 reverses an old version, +1 applies). */
@@ -354,11 +376,13 @@ async function prepareCreate(
     linkedCashAssetId: data.linkedCashAssetId,
     withheldTaxEur: data.type === 'sell' ? data.withheldTaxEur : undefined,
     indexationCoefficient: data.indexationCoefficient,
+    portfolioShares: normalizeShares(data.portfolioShares),
     note: data.note,
     createdAt: now,
     updatedAt: now,
   };
 
+  const portfolioIds = await resolvePortfolioIds(ownerId, newTransaction.portfolioShares);
   const feeWrite = await prepareFeeWrite(ownerId, newTransaction.fees, undefined);
   if (feeWrite) newTransaction.feeExpenseId = feeWrite.ref.id;
 
@@ -371,6 +395,7 @@ async function prepareCreate(
     ownerId,
     assetId: data.assetId,
     feeWrite,
+    portfolioIds,
     opening,
     op: 'set',
     tradeRef,
@@ -441,10 +466,13 @@ async function prepareEdit(
     linkedCashAssetId: mergedLinkedCash,
     withheldTaxEur: mergedWithheldTax,
     indexationCoefficient: mergedIndexationCoefficient,
+    portfolioShares: updates.portfolioShares !== undefined ? normalizeShares(updates.portfolioShares) : oldTrade.portfolioShares,
     note: mergedNote,
     updatedAt: new Date(),
   };
 
+  // Only a split sent now is checked: one saved before its portfolio was deleted must not block a new note.
+  const portfolioIds = updates.portfolioShares !== undefined ? await resolvePortfolioIds(ownerId, newTransaction.portfolioShares) : undefined;
   const feeWrite = await prepareFeeWrite(ownerId, mergedFees, oldTrade.feeExpenseId);
   newTransaction.feeExpenseId = feeWrite && feeWrite.plan.kind !== 'delete' ? feeWrite.ref.id : undefined;
 
@@ -456,6 +484,7 @@ async function prepareEdit(
     ownerId,
     assetId: oldTrade.assetId,
     feeWrite,
+    portfolioIds,
     op: 'update',
     tradeRef: adminDb.collection(ASSET_TRANSACTIONS_COLLECTION).doc(transactionId),
     newTransaction,
@@ -577,6 +606,10 @@ async function commitTradeMutation(
     // replayTransactions throws LedgerValidationError (→ 422) on any invalid history.
     const newState = replayTransactions(newSequence);
     const derived = buildDerivedAssetFields(newState);
+    const written = plan.newTransaction;
+    if (plan.portfolioIds && written?.type === 'sell' && portfolioQuantities(newSequence, plan.portfolioIds).oversoldTransactionIds.includes(written.id)) {
+      throw new TradeUseCaseError(422, 'Un portafoglio venderebbe più quote di quelle che ha: cambia la divisione della vendita.');
+    }
 
     // Realized P&L of THIS operation = cumulative(new) − cumulative(old). Best-effort: if the
     // pre-existing history is somehow invalid, skip the figure rather than fail the mutation.
@@ -751,6 +784,28 @@ export async function deleteAssetTransaction(
   const commit = await commitTradeMutation(plan);
   await syncDividendsAfterTrade(plan.ownerId, plan.assetId);
   return buildResult(plan, commit);
+}
+
+/**
+ * Give ONE split to many purchases already in the ledger. Position, prices and accounts do not move:
+ * only `portfolioShares` is written, so there is nothing to replay. An empty split takes it away.
+ * All or nothing: one trade that is not the owner's, or not a purchase, refuses the whole request.
+ */
+export async function assignPortfolioShares(ownerId: string, transactionIds: string[], shares: PortfolioShare[]): Promise<{ assigned: number }> {
+  const portfolioShares = normalizeShares(shares);
+  await resolvePortfolioIds(ownerId, portfolioShares);
+  const refs = [...new Set(transactionIds)].map((id) => adminDb.collection(ASSET_TRANSACTIONS_COLLECTION).doc(id));
+  await adminDb.runTransaction(async (tx: Transaction) => {
+    const snaps = await Promise.all(refs.map((ref) => tx.get(ref)));
+    for (const snap of snaps) {
+      if (!snap.exists || snap.data()?.userId !== ownerId) throw new TradeUseCaseError(404, 'Operazione non trovata.');
+      if (snap.data()?.type === 'sell') throw new TradeUseCaseError(422, 'Una vendita non si assegna insieme agli acquisti: si divide dalla sua scheda.');
+    }
+    const updatedAt = new Date();
+    for (const ref of refs) tx.update(ref, { portfolioShares: portfolioShares ?? FieldValue.delete(), updatedAt });
+  });
+  await invalidateDashboardOverviewSummaryServer(ownerId, 'portfolio_shares_assigned');
+  return { assigned: refs.length };
 }
 
 /**

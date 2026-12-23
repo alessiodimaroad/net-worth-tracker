@@ -257,6 +257,8 @@ export function attributePeriodReturn(input: AttributionInput): ReturnAttributio
 export type DividendReceipt = {
   assetId: string;
   paymentDate: Date;
+  /** Who was entitled is read the day before it (portfolioReturns.ts); absent on a cache of before 2026-12-23 = the payment date. */
+  exDate?: Date;
   netAmount: number;
   /** Set when the record was converted; a EUR record has none. */
   netAmountEur?: number;

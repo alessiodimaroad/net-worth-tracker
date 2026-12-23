@@ -1060,6 +1060,20 @@ describe('aggregateExpenses', () => {
 // ─── generateEmailHtml ────────────────────────────────────────────────────────
 
 describe('generateEmailHtml', () => {
+  it('says each portfolio\'s return over the period beside its value, and nothing where it was not measured', () => {
+    const row = (name: string, over: object) => ({ name, value: 1000, cashValue: 0, status: 'in linea', unclassifiedValue: 0, lines: [], ...over });
+    const html = generateEmailHtml(
+      makeMonthlyData({ allocation: null, portfolios: { outsideValue: 0, rows: [row('Lungo termine', { returnPct: 1.84, gain: 320 }), row('Medio termine', { returnPct: -0.52, gain: -40.4 }), row('Nuovo', { returnPct: null, gain: 0 })] } })
+    ).replaceAll('\u00a0', ' ');
+    expect(html).toContain('+1,8%');
+    expect(html).toContain('in linea · guadagno 320 €');
+    expect(html).toContain('−0,5%');
+    expect(html).toContain('in linea · perdita 40 €');
+    expect(html).toContain('A destra, il rendimento dei suoi strumenti nel periodo.');
+    const before = generateEmailHtml(makeMonthlyData({ allocation: null, portfolios: { outsideValue: 0, rows: [row('Lungo termine', {})] } }));
+    expect(before).not.toContain('A destra, il rendimento');
+  });
+
   it('opens on the verdict, not on a number', () => {
     // The fixture grew by 5.000 € while saving 1.500 €, so the residual is +3.500 €: the
     // market moved it, and the headline is allowed to say so.

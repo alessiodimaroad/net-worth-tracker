@@ -110,7 +110,13 @@ import {
   type EmailInstrumentTrades,
   type EmailPeriodReturn,
 } from '@/lib/utils/emailPortfolio';
-import { resolveEffectiveTargets } from '@/lib/utils/allocationComparison';
+import { getPortfoliosAdmin } from '@/lib/server/portfolios';
+import { OUTSIDE_LABEL } from '@/lib/constants/portfolioModels';
+import { measurePortfolioReturns } from '@/lib/utils/portfolioReturns';
+import { buildPortfolioReport } from '@/lib/utils/portfolioReport';
+import { formatPortfolioReport } from '@/lib/utils/portfolioReportText';
+import type { PortfolioReport } from '@/types/portfolios';
+import { assetsAtSnapshot, resolveEffectiveTargets } from '@/lib/utils/allocationComparison';
 import { resolvePensionReturnStart } from '@/lib/utils/pensionReturn';
 import { resolvePerformanceBase } from '@/lib/utils/performanceBase';
 import { describeMeasurementBase } from '@/lib/utils/performanceNarrative';
@@ -195,6 +201,8 @@ export interface MonthlyEmailData {
   classMoves?: EmailDrivers['classMoves'];
   /** Allocazione on the period-end snapshot, today's roles, the 5/25 band. */
   allocation?: EmailAllocationSummary | null;
+  /** The separate portfolios at the period's end; when present `allocation` is null, the total is not judged (D-PF2). */
+  portfolios?: PortfolioReport | null;
   /** The window's BUY/SELL, per instrument. */
   trades?: EmailInstrumentTrades[];
   /** Rendimenti's TWR on its base, as the hero states it. */
@@ -584,13 +592,16 @@ function formatCompositionForPrompt(emailData: MonthlyEmailData): string[] {
   return [
     '--- COMPOSIZIONE DEL PATRIMONIO A FINE PERIODO (patrimonio intero, tutte le classi) ---',
     ...entries.map(([assetClass, value]) => `${ASSET_CLASS_LABELS[assetClass] ?? assetClass}: ${formatEur(value)} (${formatPercentageIt((value / total) * 100, 1)} del patrimonio)`),
-    'Queste percentuali NON si confrontano con i target: i target valgono sul portafoglio allocato, nel blocco successivo.',
+    emailData.portfolios
+      ? 'Queste percentuali NON si confrontano con un target: i target sono dei singoli portafogli, nel blocco successivo.'
+      : 'Queste percentuali NON si confrontano con i target: i target valgono sul portafoglio allocato, nel blocco successivo.',
     '',
   ];
 }
 
 /** Allocazione at the period's end, as the page measures it: base, targets, 5/25, sleeves. */
 function formatAllocationForPrompt(emailData: MonthlyEmailData): string[] {
+  if (emailData.portfolios) return formatPortfolioReport(emailData.portfolios);
   const allocation = emailData.allocation;
   const header = '--- ALLOCAZIONE vs TARGET (come la pagina Allocazione) ---';
   if (!allocation) {
@@ -1540,7 +1551,30 @@ export async function buildPeriodEmailData(
   };
 }
 
-type EmailPortfolioSection = Pick<MonthlyEmailData, 'periodSales' | 'drivers' | 'classMoves' | 'allocation' | 'trades' | 'periodReturn'>;
+type EmailPortfolioSection = Pick<MonthlyEmailData, 'periodSales' | 'drivers' | 'classMoves' | 'allocation' | 'portfolios' | 'trades' | 'periodReturn'>;
+
+/** One portfolio's row: its status and gain under the name, its value, and its return over the period. */
+function portfolioEmailRow(row: PortfolioReport['rows'][number], fill: number): EmailRankedRow {
+  const base = { label: row.name, caption: row.status, amount: formatEur(row.value), fill };
+  if (row.returnPct == null) return base;
+  const shown = Math.round(row.returnPct * 10) / 10;
+  const gain = Math.round(row.gain ?? 0);
+  return {
+    ...base,
+    caption: gain === 0 ? row.status : `${row.status} · ${gain > 0 ? 'guadagno' : 'perdita'} ${formatEur(Math.abs(gain))}`,
+    trailing: `${shown > 0 ? '+' : shown < 0 ? '−' : ''}${formatPercentageIt(Math.abs(shown), 1)}`,
+    ...(shown !== 0 ? { trailingSign: shown > 0 ? ('positive' as const) : ('negative' as const) } : {}),
+  };
+}
+
+/** The window's dividend records as receipts: the page's own reading of the registry (`dividendReceiptsService.ts`). */
+function readWindowDividends(docs: FirebaseFirestore.QueryDocumentSnapshot[]): DividendReceipt[] {
+  return docs.flatMap((doc) => {
+    const data = doc.data();
+    const paymentDate = data.paymentDate?.toDate?.();
+    return paymentDate instanceof Date ? [{ ...data, paymentDate, exDate: data.exDate?.toDate?.() } as DividendReceipt] : [];
+  });
+}
 
 /**
  * The portfolio half of the email, measured with the pages' own functions (F1b,
@@ -1580,11 +1614,12 @@ async function buildEmailPortfolio(input: {
     sales: periodSales,
   });
 
-  const [snapshotsRead, contributionsRead, settingsRead, goalsRead] = await Promise.allSettled([
+  const [snapshotsRead, contributionsRead, settingsRead, goalsRead, portfoliosRead] = await Promise.allSettled([
     getUserSnapshotsAdmin(userId),
     getPensionContributionsAdmin(userId),
     getSettingsAdmin(userId),
     getGoalDataAdmin(userId),
+    getPortfoliosAdmin(userId),
   ]);
   const settings = settingsRead.status === 'fulfilled' ? settingsRead.value : null;
   if (snapshotsRead.status === 'rejected' || contributionsRead.status === 'rejected') {
@@ -1617,7 +1652,28 @@ async function buildEmailPortfolio(input: {
   // Allocazione on the period-end snapshot, with the page's effective targets.
   let allocation: EmailAllocationSummary | null = null;
   const current = chain.find((s) => s.year === year && s.month === month);
-  if (current) {
+  // With separate portfolios each is measured on its own; an unknown answer (a failed read) says
+  // nothing rather than judging a total that may not have a target.
+  let portfolios: PortfolioReport | null = null;
+  const portfoliosDocument = portfoliosRead.status === 'fulfilled' ? portfoliosRead.value : null;
+  if (!portfoliosDocument) console.error(`[emailPortfolio] Portfolios read failed for user ${userId}`);
+  if (current?.byAsset?.length && portfoliosDocument) {
+    try {
+      const returns = measurePortfolioReturns({
+        portfolioIds: portfoliosDocument.portfolios.map((portfolio) => portfolio.id),
+        assetIds: new Set(assets.map((asset) => asset.id)),
+        snapshots,
+        transactions,
+        dividends: readWindowDividends(input.dividendDocs),
+        from: { year, month: input.windowStartMonth },
+        to: { year, month },
+      });
+      portfolios = buildPortfolioReport({ document: portfoliosDocument, assets: assetsAtSnapshot(assets, current.byAsset).assets, transactions, until: windowEnd, returns });
+    } catch (error) {
+      console.error(`[emailPortfolio] Portfolios failed for user ${userId}:`, error);
+    }
+  }
+  if (current && portfoliosDocument?.portfolios.length === 0) {
     try {
       const { targets, fromGoals } = resolveEffectiveTargets({
         settings,
@@ -1648,11 +1704,7 @@ async function buildEmailPortfolio(input: {
       base.pensionFlows,
       base.portfolioFlows,
       {
-        dividends: input.dividendDocs.flatMap((doc) => {
-          const data = doc.data();
-          const paymentDate = data.paymentDate?.toDate?.();
-          return paymentDate instanceof Date ? [{ ...data, paymentDate } as DividendReceipt] : [];
-        }),
+        dividends: readWindowDividends(input.dividendDocs),
         trades: transactions,
         excludedAssetIds: base.excludedAssetIds,
       },
@@ -1667,6 +1719,7 @@ async function buildEmailPortfolio(input: {
     drivers: measured?.drivers ?? null,
     classMoves: measured?.classMoves ?? null,
     allocation,
+    portfolios,
     trades,
     periodReturn,
   };
@@ -2126,6 +2179,22 @@ export function generateEmailHtml(data: MonthlyEmailData, comparisonData?: Perio
 
   // ── Allocazione ── the allocated base (tradable + frozen) at the period's end, today's roles,
   // the page's effective targets, the 5/25 band. Composizione above stays on the whole net worth.
+  if (data.portfolios) {
+    const { rows, outsideValue } = data.portfolios;
+    const largest = Math.max(outsideValue, ...rows.map((row) => row.value));
+    const share = (value: number) => (largest > 0 ? Math.max(0, value / largest) : 0);
+    tiles.push(
+      emailTile({
+        eyebrow: 'Portafogli',
+        scope: rows.length === 1 ? '1 portafoglio' : `${rows.length} portafogli`,
+        reading: [{ text: `Ognuno misurato sul proprio target. Il totale non ha un target.${rows.some((row) => row.returnPct != null) ? ' A destra, il rendimento dei suoi strumenti nel periodo.' : ''}` }],
+        body: emailRankedRows([
+          ...rows.map((row) => portfolioEmailRow(row, share(row.value))),
+          ...(outsideValue > 0.5 ? [{ label: OUTSIDE_LABEL, amount: formatEur(outsideValue), fill: share(outsideValue) }] : []),
+        ]),
+      }),
+    );
+  }
   const allocation = data.allocation;
   if (allocation && allocation.classes.length > 0) {
     // The leverage rides in the footer: in the scope it pushed a 390px phone 1px sideways (the head

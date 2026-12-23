@@ -10,8 +10,10 @@ import { z } from 'zod';
 import type { Asset } from '@/types/assets';
 import type { AccumulationPlanDraft } from '@/types/accumulationPlan';
 import { resolveAllocationRole } from './allocationUtils';
+import { shareInLine, splitTotal } from './accumulationPlanSplit';
 import { unitPriceEur } from './costBasisEur';
-import { describeDraftIssue, type DraftIssueCode } from './accumulationNarrative';
+import { describeDraftIssue, type DraftIssueCode, type DraftIssueContext } from './accumulationNarrative';
+import type { PortfolioShare } from '@/types/portfolios';
 
 /**
  * The SAME value predicate `AccumulationPlanDialog.tsx`'s seeder and step 2 candidates use
@@ -42,6 +44,9 @@ const planPositionSchema = z.object({
   targetPercentage: z.number(),
   memberAssetIds: z.array(z.string().min(1)).min(1),
   buyAssetId: z.string().min(1),
+  portfolioId: z.string().min(1).optional(),
+  assetClass: z.string().min(1).optional(),
+  subCategory: z.string().optional(),
 });
 
 const planDisposalSchema = z.object({
@@ -66,6 +71,7 @@ export const accumulationPlanDraftSchema = z.object({
   months: z.number().int(),
   liquidity: planLiquiditySchema,
   positions: z.array(planPositionSchema),
+  split: z.array(z.object({ portfolioId: z.string().min(1), percent: z.number().positive().max(100) })).min(1).optional(),
   disposals: z.array(planDisposalSchema),
 });
 
@@ -85,6 +91,7 @@ export function validateDraftAgainstAssets(
   draft: AccumulationPlanDraft,
   assetsById: Map<string, Asset>
 ): DraftIssue[] {
+  if (draft.split) return validateDividedDraft(draft, draft.split, assetsById);
   const issues: DraftIssue[] = [];
 
   if (!Number.isInteger(draft.months) || draft.months < 1 || draft.months > 60) {
@@ -213,5 +220,43 @@ export function validateDraftAgainstAssets(
     });
   }
 
+  return issues;
+}
+
+/**
+ * A plan divided among the portfolios: the weights are the portfolios' own targets, so what can be
+ * wrong is the division and the instrument chosen for each line. An instrument may serve two
+ * portfolios, and one that no portfolio holds is simply not in the plan.
+ */
+function validateDividedDraft(draft: AccumulationPlanDraft, split: PortfolioShare[], assetsById: Map<string, Asset>): DraftIssue[] {
+  const issues: DraftIssue[] = [];
+  const push = (context: DraftIssueContext, ids: Pick<DraftIssue, 'assetId' | 'positionId'> = {}) =>
+    issues.push({ code: context.code, message: describeDraftIssue(context), ...ids });
+
+  if (!Number.isInteger(draft.months) || draft.months < 1 || draft.months > 60) push({ code: 'months_range' });
+  if (draft.liquidity.reserveEur < 0 || draft.liquidity.monthlyInflowEur < 0) push({ code: 'negative_amount' });
+  if (split.some((share) => share.percent <= 0) || new Set(split.map((share) => share.portfolioId)).size !== split.length || Math.abs(splitTotal(split) - 100) > 0.01) {
+    push({ code: 'split_sum', sum: splitTotal(split) });
+  }
+  if (draft.positions.length === 0) push({ code: 'no_positions' });
+
+  for (const { portfolioId } of split) {
+    const own = draft.positions.filter((position) => position.portfolioId === portfolioId);
+    const sum = own.reduce((total, position) => total + position.targetPercentage, 0);
+    if (Math.abs(sum - 100) > 0.01) push({ code: 'weights_sum', sum });
+  }
+  const sold = new Set(draft.disposals.filter((disposal) => disposal.quantity === undefined).map((disposal) => disposal.assetId));
+  for (const position of draft.positions) {
+    const buyer = assetsById.get(position.buyAssetId);
+    const ids = { positionId: position.id, assetId: position.buyAssetId };
+    if (!position.buyAssetId || !position.memberAssetIds.includes(position.buyAssetId)) push({ code: 'line_without_buyer', label: position.label }, ids);
+    else if (buyer && resolveAllocationRole(buyer) !== 'tradable') push({ code: 'position_not_tradable', label: buyer.name }, ids);
+    else if (buyer && shareInLine(buyer, position) < 1) push({ code: 'buyer_of_another_line', label: position.label }, ids);
+    else if (buyer && sold.has(buyer.id)) push({ code: 'disposal_full_on_position', label: buyer.name }, ids);
+  }
+  for (const sourceId of draft.liquidity.sourceCashAssetIds) {
+    const asset = assetsById.get(sourceId);
+    if (asset && asset.assetClass !== 'cash') push({ code: 'source_not_cash', label: asset.name }, { assetId: sourceId });
+  }
   return issues;
 }

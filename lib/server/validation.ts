@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { ASSET_CLASS_SEQUENCE } from '@/lib/utils/allocationUtils';
 import type { AssetClass } from '@/types/assets';
+import { MAX_PORTFOLIO_LINES, MAX_PORTFOLIOS } from '@/types/portfolios';
+import { findLinesProblem } from '@/lib/utils/portfolioTargets';
 import { ASSISTANT_PROMPT_MAX_LENGTH } from '@/lib/constants/assistantPrompts';
 
 /**
@@ -304,6 +306,13 @@ const assetTransactionTypeSchema = z.enum(['buy', 'sell', 'adjustment']);
  * it with `.partial()`/`.omit()`: those methods live on ZodObject, and adding a `.superRefine()`
  * turns the schema into a ZodEffects that no longer exposes them.
  */
+/** Where a trade goes among the separate portfolios: percents up to 100, each portfolio once. */
+const portfolioSharesSchema = z
+  .array(z.object({ portfolioId: z.string().min(1).max(64), percent: z.number().finite().gt(0).max(100) }).strict())
+  .max(MAX_PORTFOLIOS)
+  .refine((shares) => shares.reduce((sum, share) => sum + share.percent, 0) <= 100.01, 'La divisione tra i portafogli supera il 100%.')
+  .refine((shares) => new Set(shares.map((share) => share.portfolioId)).size === shares.length, 'Lo stesso portafoglio compare due volte.');
+
 const assetTransactionBaseSchema = z.object({
   assetId: z.string().min(1),
   type: assetTransactionTypeSchema,
@@ -317,6 +326,8 @@ const assetTransactionBaseSchema = z.object({
   withheldTaxEur: z.number().finite().min(0).optional(),
   // BTP€i: the indexation coefficient behind pricePerUnit (metadata for the edit form; > 0).
   indexationCoefficient: z.number().finite().positive().optional(),
+  // Separate portfolios: an empty list clears the split.
+  portfolioShares: portfolioSharesSchema.optional(),
   note: z.string().max(500).optional(),
 });
 
@@ -372,6 +383,120 @@ export const assetTransactionUpdateSchema = assetTransactionBaseSchema
   .omit({ assetId: true })
   .partial()
   .superRefine(refineAssetTransaction);
+
+/** POST /api/asset-transactions/assign: ONE split for many purchases already in the ledger. */
+export const assignPortfolioSharesSchema = z
+  .object({ transactionIds: z.array(z.string().min(1).max(128)).min(1).max(400), portfolioShares: portfolioSharesSchema })
+  .strict();
+
+const portfolioLineSchema = z
+  .object({
+    assetClass: z.enum(ASSET_CLASS_SEQUENCE as [AssetClass, ...AssetClass[]]),
+    subCategory: z.string().trim().min(1).max(60).optional(),
+    percent: z.number().finite().min(0).max(100),
+  })
+  .strict();
+
+/** A portfolio as the form sends it. What the target must add up to is `findLinesProblem`, the form's own rule. */
+export const portfolioInputSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Serve un nome.').max(40, 'Il nome può avere al massimo 40 caratteri.'),
+    horizon: z.enum(['short', 'medium', 'long']).optional(),
+    modelId: z.enum(['golden-butterfly', 'equity-gold-90-10', 'sixty-forty', 'permanent']).optional(),
+    lines: z.array(portfolioLineSchema).min(1).max(MAX_PORTFOLIO_LINES),
+    rebalanceRule: z
+      .object({
+        band: z.union([z.object({ type: z.literal('rule525') }).strict(), z.object({ type: z.literal('fixed'), pp: z.number().finite().min(0.5).max(50) }).strict()]),
+        method: z.enum(['trade', 'contributionsOnly']),
+      })
+      .strict()
+      .optional(),
+    cashTargetPct: z.number().finite().gt(0).lt(100).optional(),
+  })
+  .strict()
+  .superRefine((portfolio, ctx) => {
+    const problem = findLinesProblem(portfolio.lines);
+    if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['lines'], message: problem });
+  });
+
+const cashViewSchema = z.enum(['separate', 'included']);
+
+/** PATCH /api/portfolios: the liquidity view of «Tutto», and the assets without trades. */
+export const portfoliosPatchSchema = z
+  .object({
+    totalCashView: cashViewSchema.optional(),
+    /** The WHOLE split of each asset named; the others keep theirs. */
+    assignments: z
+      .array(
+        z
+          .object({
+            assetId: z.string().min(1).max(128),
+            slices: z
+              .array(
+                z
+                  .object({
+                    portfolioId: z.string().min(1).max(64),
+                    slice: z.union([z.object({ units: z.number().finite().gt(0) }).strict(), z.object({ percent: z.number().finite().gt(0).max(100) }).strict()]),
+                  })
+                  .strict()
+              )
+              .max(MAX_PORTFOLIOS),
+          })
+          .strict()
+      )
+      .min(1)
+      .max(200)
+      .optional(),
+  })
+  .strict();
+
+/** PATCH /api/portfolios/[portfolioId]: the form's whole portfolio, or the liquidity view alone. */
+export const portfolioPatchSchema = z.union([
+  z.object({ cashView: cashViewSchema }).strict(),
+  z.object({ portfolio: portfolioInputSchema }).strict(),
+]);
+
+// ─── Portfolios outside the wealth (app/api/external-portfolios/*) ──
+const isoDaySchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data non valida.');
+const documentIdSchema = z.string().min(1).max(128).regex(/^[^/]+$/);
+const positiveAmount = z.number().finite().gt(0).max(1e9);
+
+const externalInstrumentSchema = z
+  .object({
+    id: documentIdSchema.optional(),
+    name: z.string().trim().min(1).max(80),
+    ticker: tickerSchema.optional(),
+    assetClass: z.enum(ASSET_CLASS_SEQUENCE as [AssetClass, ...AssetClass[]]).refine((value) => value !== 'cash'),
+    subCategory: z.string().trim().min(1).max(60).optional(),
+    manualPriceEur: positiveAmount.optional(),
+  })
+  .strict();
+
+export const externalPortfolioPatchSchema = z.union([
+  z.object({ cashView: cashViewSchema }).strict(),
+  z.object({ portfolio: portfolioInputSchema }).strict(),
+  z.object({ instrument: externalInstrumentSchema }).strict(),
+  z.object({ removeInstrumentId: documentIdSchema }).strict(),
+]);
+
+/** Which past expenses feed a portfolio; `category` is where the next ones will propose themselves. */
+export const externalLinkSchema = z
+  .object({
+    instrumentId: documentIdSchema.nullable(),
+    linkIds: z.array(documentIdSchema).max(400),
+    unlinkIds: z.array(documentIdSchema).max(400),
+    category: z.object({ categoryId: documentIdSchema, subCategoryId: documentIdSchema.optional() }).strict(),
+  })
+  .strict();
+
+const tradeFigures = { quantity: positiveAmount, priceEur: positiveAmount, fees: z.number().finite().min(0).max(1e9) };
+
+export const externalTradeInputSchema = z
+  .object({ instrumentId: documentIdSchema, type: z.enum(['buy', 'sell']), day: isoDaySchema, ...tradeFigures })
+  .strict();
+
+/** An operation born from an expense changes its figures alone: day and amount are the expense's. */
+export const externalTradePatchSchema = z.union([externalTradeInputSchema, z.object(tradeFigures).strict()]);
 
 /**
  * GET /api/ai/assistant/threads?after= — the cursor of the next page is a thread id: never empty

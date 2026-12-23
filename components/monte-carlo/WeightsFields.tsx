@@ -27,6 +27,7 @@ interface WeightsFieldsProps {
   leverage: number;
   /** Allocazione has targets on the modelled classes: «Usa i target» is offered. */
   hasTargets: boolean;
+  fromPortfolios?: boolean;
   onUseTargets?: () => void;
   onImportHoldings?: () => void;
   /** Prefix of the fields' ids («mc-weight» keeps the Monte Carlo's). */
@@ -42,7 +43,7 @@ const SEED_CLASS = 'h-11 rounded-md border px-3 text-[11px] font-medium transiti
 
 const CONTROL_CLASS = 'mt-1 h-9 font-mono tabular-nums transition-[border-color,background-color,box-shadow] duration-200 focus-visible:ring-2 focus-visible:ring-primary/25 motion-reduce:transition-none';
 
-export function WeightsFields({ weights, onWeightsChange, allocationSum, weightsOrigin, leverage, hasTargets, onUseTargets, onImportHoldings, idPrefix = 'mc-weight' }: WeightsFieldsProps) {
+export function WeightsFields({ weights, onWeightsChange, allocationSum, weightsOrigin, leverage, hasTargets, fromPortfolios, onUseTargets, onImportHoldings, idPrefix = 'mc-weight' }: WeightsFieldsProps) {
   const totalState = resolveAllocationTotalState(allocationSum);
   const allocationOff = totalState === 'below' || totalState === 'above';
 
@@ -56,7 +57,7 @@ export function WeightsFields({ weights, onWeightsChange, allocationSum, weights
           figureClassName="font-medium"
         />
       </div>
-      <NarrativeText segments={describeWeightsSource({ origin: weightsOrigin, leverage, hasTargets })} className="mt-1 text-[11px] leading-[1.4] text-muted-foreground" figureClassName="font-medium" />
+      <NarrativeText segments={describeWeightsSource({ origin: weightsOrigin, leverage, hasTargets, fromPortfolios })} className="mt-1 text-[11px] leading-[1.4] text-muted-foreground" figureClassName="font-medium" />
       <div className="mt-2 flex flex-wrap gap-2">
         {onUseTargets && (
           <button type="button" className={cn(SEED_CLASS, weightsOrigin === 'targets' ? SEED_ON_CLASS : SEED_OFF_CLASS)} onClick={onUseTargets} aria-pressed={weightsOrigin === 'targets'}>

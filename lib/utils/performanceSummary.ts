@@ -44,6 +44,7 @@ export const PERFORMANCE_SECTION_IDS = {
   twr: 'rend-twr',
   benchmark: 'rend-benchmark',
   contributi: 'rend-contributi',
+  portafogli: 'rend-portafogli',
   attribuzione: 'rend-attribuzione',
   capitale: 'rend-capitale',
   rischio: 'rend-rischio',

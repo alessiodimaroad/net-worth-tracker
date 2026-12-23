@@ -19,6 +19,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { StepSlide } from '@/components/ui/step-slide';
 import type { Asset, AssetAllocationTarget, IdealAllocationSettings } from '@/types/assets';
 import type { ModelPortfolio } from '@/types/modelPortfolio';
+import type { PortfolioShare } from '@/types/portfolios';
 import type {
   AccumulationPlan,
   AccumulationPlanDraft,
@@ -51,6 +52,9 @@ import {
   unitPriceEur,
   type PlanDeps,
 } from '@/lib/utils/accumulationPlanUtils';
+import { buildDividedPositions, chooseBuyer, equalSplit, purchaseId, readDividedPlan } from '@/lib/utils/accumulationPlanSplit';
+import { DIVIDED_STEP2_READING, DIVIDED_STEP2_TITLE, describeUnclassified, portfolioNamer } from '@/lib/utils/accumulationSplitNarrative';
+import { buildPortfolioBalance } from '@/lib/utils/portfolioBalance';
 import { validateDraftAgainstAssets, type DraftIssue } from '@/lib/utils/accumulationPlanSchema';
 import { compareAllocations } from '@/lib/services/assetAllocationService';
 import { calculateAssetValue } from '@/lib/services/assetService';
@@ -59,6 +63,7 @@ import { comparePlanToModel, MODEL_NO_TRADABLE_INSTRUMENTS, planPositionsToModel
 import { useCreateDraftPlan, useUpdateDraftPlan, useActivatePlan, useRevisePlan } from '@/lib/hooks/useAccumulationPlan';
 import { useAssetLedgerMeta, useAssetTransactions } from '@/lib/hooks/useAssetTransactions';
 import { useAnnualCashflow } from '@/lib/hooks/useAnnualCashflow';
+import { usePlanDeps } from '@/lib/hooks/usePlanDeps';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { useChartColors } from '@/lib/hooks/useChartColors';
 import { CHART_COLORS } from '@/lib/constants/colors';
@@ -69,6 +74,8 @@ import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AssetDialog } from '@/components/assets/AssetDialog';
+import { DraftNumberInput } from '@/components/allocation/DraftNumberInput';
+import { DividedOutcome, DividedTargets, PlanSplitField } from '@/components/allocation/PlanSplitSteps';
 import { PlanDraftSidePanel } from '@/components/allocation/PlanDraftSidePanel';
 import { getAssetDisplayTicker } from '@/lib/utils/assetDisplay';
 import { OptimizerPanel } from '@/components/allocation/OptimizerPanel';
@@ -128,6 +135,7 @@ import {
   ACCUMULO_STEP1_L_HEADLINE,
   ACCUMULO_STEP1_L_MONTHLY,
   ACCUMULO_STEP1_L_MONTHLY_NOTE,
+  ACCUMULO_STEP1_L_MONTHLY_NOTE_DIVIDED,
   ACCUMULO_STEP1_L_RESERVE,
   ACCUMULO_STEP1_L_SOURCE,
   ACCUMULO_STEP1_MONTHS,
@@ -208,7 +216,8 @@ function emptyDraft(
   startMonth: string,
   positions: PlanPosition[] = [],
   optimizerSnapshot?: OptimizerSnapshot,
-  disposals: PlanDisposal[] = []
+  disposals: PlanDisposal[] = [],
+  split?: PortfolioShare[]
 ): AccumulationPlanDraft {
   return {
     name: 'Piano di accumulo',
@@ -216,6 +225,7 @@ function emptyDraft(
     months: 12,
     liquidity: { sourceCashAssetIds: [], reserveEur: 0, monthlyInflowEur: 0 },
     positions,
+    split,
     disposals,
     optimizerSnapshot,
   };
@@ -228,6 +238,7 @@ function draftFromPlan(plan: AccumulationPlan): AccumulationPlanDraft {
     months: plan.months,
     liquidity: plan.liquidity,
     positions: plan.positions,
+    split: plan.split,
     disposals: plan.disposals,
     optimizerSnapshot: plan.optimizerSnapshot,
   };
@@ -246,6 +257,7 @@ function draftForRevision(plan: AccumulationPlan): AccumulationPlanDraft {
     months: Math.max(1, remaining),
     liquidity: plan.liquidity,
     positions: plan.positions,
+    split: plan.split,
     disposals: plan.disposals.filter((disposal) => disposal.status !== 'executed'),
     optimizerSnapshot: plan.optimizerSnapshot,
   };
@@ -293,12 +305,17 @@ export function AccumulationPlanDialog({
   reviseFromModel = false,
 }: AccumulationPlanDialogProps) {
   const isDemo = useDemoMode();
+  const { portfolios, deps, ready: depsReady } = usePlanDeps(ownerId, allAssets);
   const chartColors = useChartColors();
   const [rowOrder, setRowOrder] = useState<string[]>([]);
   // The position a Vendi took away, so Tieni gives it back with its weight.
   const [keptPositions, setKeptPositions] = useState<Record<string, PlanPosition>>({});
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [draft, setDraft] = useState<AccumulationPlanDraft>(() => emptyDraft(addMonths(toMonthKey(new Date()), 1)));
+  // What the reader typed. `draft`, below, is what everything reads: with a division its positions are
+  // derived from the portfolios' targets, and the state only remembers the instruments chosen.
+  const [typedDraft, setDraft] = useState<AccumulationPlanDraft>(() => emptyDraft(addMonths(toMonthKey(new Date()), 1)));
+  // The positions of the one target, given back when the reader leaves the division.
+  const [singlePositions, setSinglePositions] = useState<PlanPosition[] | null>(null);
   const [status, setStatus] = useState<ModalStatus>({ phase: 'idle' });
   const [selectedForGroup, setSelectedForGroup] = useState<Set<string>>(new Set());
   const [groupingBuyAssetId, setGroupingBuyAssetId] = useState<string | null>(null);
@@ -347,9 +364,12 @@ export function AccumulationPlanDialog({
                       (id) => allAssets.find((a) => a.id === id)?.name ?? id
                     )),
               seedDraft?.optimizerSnapshot ?? (fromModel ? model?.optimizerSnapshot : undefined),
-              seedDraft?.disposals
+              seedDraft?.disposals,
+              // With portfolios the targets are theirs: a new plan starts divided, in equal parts.
+              portfolios.length > 0 && !seedDraft ? equalSplit(portfolios.map((portfolio) => portfolio.id)) : undefined
             )
       );
+      setSinglePositions(null);
       // AL15: «Rivedi dal modello» opens the revision with the model's weights (and groups) already applied.
       const fromModelRevision = !!plan && revise && reviseFromModel && !!model;
       if (fromModelRevision && model)
@@ -374,6 +394,73 @@ export function AccumulationPlanDialog({
   }
 
   const assetsById = useMemo(() => new Map(allAssets.map((asset) => [asset.id, asset])), [allAssets]);
+  const draft = useMemo((): AccumulationPlanDraft => {
+    if (!typedDraft.split) return typedDraft;
+    const known = typedDraft.split.filter((share) => portfolios.some((portfolio) => portfolio.id === share.portfolioId));
+    return {
+      ...typedDraft,
+      split: known,
+      optimizerSnapshot: undefined,
+      positions: buildDividedPositions({
+        portfolios,
+        split: known,
+        assets: allAssets,
+        valueOf: deps.valueOf,
+        fractionOf: deps.fractionOf ?? (() => 0),
+        previous: typedDraft.positions,
+        soldAssetIds: new Set(typedDraft.disposals.filter((disposal) => disposal.quantity === undefined).map((disposal) => disposal.assetId)),
+      }),
+    };
+  }, [typedDraft, portfolios, allAssets, deps]);
+  const divided = !!draft.split;
+  const nameOfPortfolio = portfolioNamer(portfolios);
+  // As in Bilanciamento: with something to classify the shares of a portfolio would be wrong.
+  const unclassifiedMessage = useMemo(() => {
+    if (!open || !draft.split || !depsReady) return null;
+    for (const { portfolioId } of draft.split) {
+      const portfolio = portfolios.find((candidate) => candidate.id === portfolioId);
+      if (!portfolio) continue;
+      const { unclassified } = buildPortfolioBalance({
+        assets: allAssets,
+        portfolio,
+        cashView: 'separate',
+        valueOf: (asset) => deps.valueOf(asset) * (deps.fractionOf?.(asset.id, portfolioId) ?? 0),
+      });
+      if (unclassified.holdings.length > 0) return describeUnclassified(portfolio.name, [...new Set(unclassified.holdings.map((holding) => holding.label))]);
+    }
+    return null;
+  }, [open, draft.split, depsReady, portfolios, allAssets, deps]);
+
+  /** Step 1's choice: one plan for the whole, or divided. Each side finds what it had. */
+  const chooseDivision = (on: boolean) => {
+    if (on === divided) return;
+    if (on) setSinglePositions(draft.positions);
+    setDraft((prev) => ({
+      ...prev,
+      split: on ? equalSplit(portfolios.map((portfolio) => portfolio.id)) : undefined,
+      positions: on
+        ? []
+        : singlePositions ??
+          applyWeightsToPositions(
+            seedPositionsFromAssets(allAssets),
+            marketWeights(seedPositionsFromAssets(allAssets).map((position) => assetsById.get(position.buyAssetId)).filter((a): a is Asset => !!a), DEPS),
+            new Set(),
+            (id) => assetsById.get(id)?.name ?? id
+          ),
+      // A sale chosen on the one target does not follow into the division; one already in a running plan stays.
+      disposals: revise ? planBase?.disposals ?? [] : [],
+    }));
+  };
+  const setPortfolioPercent = (portfolioId: string, percent: number) =>
+    setDraft((prev) => ({
+      ...prev,
+      split: portfolios
+        .map((portfolio) => ({
+          portfolioId: portfolio.id,
+          percent: portfolio.id === portfolioId ? percent : prev.split?.find((share) => share.portfolioId === portfolio.id)?.percent ?? 0,
+        }))
+        .filter((share) => share.percent > 0),
+    }));
   const cashAccounts = useMemo(() => allAssets.filter((asset) => asset.assetClass === 'cash'), [allAssets]);
 
   // Every tradable holding with a value, plus any asset created empty in THIS session — the
@@ -408,8 +495,8 @@ export function AccumulationPlanDialog({
   }, []);
 
   const liquidity = useMemo(
-    () => (open ? computeUsableLiquidity(draft.liquidity, assetsById, draft.disposals, draft.months, DEPS) : null),
-    [open, draft, assetsById],
+    () => (open ? computeUsableLiquidity(draft.liquidity, assetsById, draft.disposals, draft.months, deps) : null),
+    [open, draft, assetsById, deps],
   );
 
   const issues: DraftIssue[] = useMemo(
@@ -417,8 +504,10 @@ export function AccumulationPlanDialog({
     [open, draft, assetsById],
   );
   const weightsSum = draft.positions.reduce((sum, position) => sum + position.targetPercentage, 0);
-  const weightsMessage = describeWeightsTotal(weightsSum);
-  const firstIssue = issues[0]?.message ?? null;
+  const weightsMessage = divided ? null : describeWeightsTotal(weightsSum);
+  const splitIssue = issues.find((issue) => issue.code === 'split_sum')?.message ?? null;
+  // Step 1 asks only for the division: what to buy is the next step's question.
+  const firstIssue = divided && step === 1 ? splitIssue : issues[0]?.message ?? unclassifiedMessage;
 
   // RP7: the Cashflow's saving as a monthly figure, read only while step 1 is on screen.
   const cashflowQuery = useAnnualCashflow(ownerId, { enabled: open && step === 1 });
@@ -428,14 +517,15 @@ export function AccumulationPlanDialog({
   // buy (euro, whole shares under it) and the monthly part — the same split the calendar uses.
   const stepTwoFigures = useMemo(() => {
     if (!open || !liquidity) return new Map<string, { todayPct: number; buyEur: number; buyShares: number; monthlyEur: number }>();
-    const states = resolvePositionStates(draft.positions, assetsById, DEPS, draft.disposals);
-    const totals = computeTotalPurchases(states, liquidity.L);
+    const states = resolvePositionStates(draft.positions, assetsById, deps, draft.disposals);
+    const totals = computeTotalPurchases(states, liquidity.L, draft.split);
     // «Oggi» on the same footing as the target and «Pesi di oggi»: the share among the plan's own
     // instruments (they sum to 100%), without the cash still to invest — so «Pesi di oggi» reads
     // as target = oggi, and every other source as the shift it asks for.
-    const base = states.reduce((sum, state) => sum + state.currentValueEur, 0);
+    const baseOf = (portfolioId?: string) => states.filter((state) => state.portfolioId === portfolioId).reduce((sum, state) => sum + state.currentValueEur, 0);
     const figures = new Map<string, { todayPct: number; buyEur: number; buyShares: number; monthlyEur: number }>();
     for (const state of states) {
+      const base = baseOf(state.portfolioId);
       const buyEur = totals[state.positionId] ?? 0;
       figures.set(state.positionId, {
         todayPct: base > 0 ? (state.currentValueEur / base) * 100 : 0,
@@ -445,7 +535,7 @@ export function AccumulationPlanDialog({
       });
     }
     return figures;
-  }, [open, liquidity, draft.positions, draft.disposals, draft.months, assetsById]);
+  }, [open, liquidity, draft.positions, draft.split, draft.disposals, draft.months, assetsById, deps]);
 
   const labelOfAsset = (assetId: string) => assetsById.get(assetId)?.name ?? DELETED_INSTRUMENT_LABEL;
   // AL11: only a sale already executed (or linked to a ledger sale) is closed; a saved one still to do can come off or move.
@@ -606,7 +696,9 @@ export function AccumulationPlanDialog({
 
   // AL14: «Aggiorna anche il portafoglio modello» — on when the plan's weights differ from the model (or none exists).
   const modelDiffers = useMemo(() => !model || comparePlanToModel(draft.positions, model).count > 0, [draft.positions, model]);
-  const updateModel = !isDemo && (updateModelChoice ?? modelDiffers);
+  // With portfolios the model of the one target is not on any page: nothing to update.
+  const offersModel = !isDemo && !divided && portfolios.length === 0;
+  const updateModel = offersModel && (updateModelChoice ?? modelDiffers);
 
   /** AL14: the draft's weights into the model, with the plan's own snapshot. Throws like any write. */
   const writeModelFromDraft = async () => {
@@ -664,7 +756,7 @@ export function AccumulationPlanDialog({
     try {
       await activateMutation.mutateAsync({
         planId,
-        input: { allAssets, targets, compare: compareAllocations, deps: DEPS, today: new Date() },
+        input: { allAssets, targets, compare: compareAllocations, deps, today: new Date() },
       });
     } catch (error) {
       setStatus({ phase: 'error', message: describeWriteError(error) });
@@ -688,12 +780,13 @@ export function AccumulationPlanDialog({
           reserveEur: draft.liquidity.reserveEur,
           remainingMonths: draft.months,
           positions: draft.positions,
+          split: draft.split,
           disposals: revisionChanges.newDisposals,
           sourceCashAssetIds: draft.liquidity.sourceCashAssetIds,
           removedDisposalAssetIds: revisionChanges.removedDisposalAssetIds,
           movedDisposalMonthIndexes: revisionChanges.movedDisposalMonthIndexes,
         },
-        input: { allAssets, deps: DEPS, today: new Date() },
+        input: { allAssets, deps, today: new Date() },
       });
     } catch (error) {
       setStatus({ phase: 'error', message: describeWriteError(error) });
@@ -705,23 +798,27 @@ export function AccumulationPlanDialog({
     }
   };
 
-  const canProceedFromStep2 = Math.abs(weightsSum - 100) <= 0.01 && draft.positions.length > 0;
+  const canProceedFromStep2 = divided
+    ? depsReady && issues.length === 0 && !unclassifiedMessage
+    : Math.abs(weightsSum - 100) <= 0.01 && draft.positions.length > 0;
+  const canProceedFromStep1 = !divided || !splitIssue;
   const preview = useMemo(
-    () => (step === 3 ? buildDraftPreview({ draft, allAssets, targets, band, compare: compareAllocations, deps: DEPS }) : null),
-    [step, draft, allAssets, targets, band],
+    () => (step === 3 ? buildDraftPreview({ draft, allAssets, targets, band, compare: compareAllocations, deps }) : null),
+    [step, draft, allAssets, targets, band, deps],
   );
   // Coverage (D9/§5.5): `preview.totals` always SUMS to L (splitTowardTarget redistributes whatever
   // is available), so a shortfall shows only by comparing L against the IDEAL deficit —
   // Σ max(0, target%×B − currentValue) — computed the same way `computeTotalPurchases` does.
   const coveragePct = useMemo(() => {
-    if (!preview) return null;
-    const states = resolvePositionStates(draft.positions, assetsById, DEPS, draft.disposals);
+    // Divided: each portfolio falls short on its own, and the table says by how much.
+    if (!preview || draft.split) return null;
+    const states = resolvePositionStates(draft.positions, assetsById, deps, draft.disposals);
     const B = states.reduce((sum, s) => sum + s.currentValueEur, 0) + preview.liquidity.L;
     const totalDeficit = states.filter((s) => !s.unpriced).reduce((sum, s) => sum + Math.max(0, (s.targetPercentage / 100) * B - s.currentValueEur), 0);
     if (totalDeficit <= 0.5) return null;
     const pct = Math.min(100, (preview.liquidity.L / totalDeficit) * 100);
     return pct >= 99.5 ? null : pct;
-  }, [preview, draft.positions, draft.disposals, assetsById]);
+  }, [preview, draft.positions, draft.split, draft.disposals, assetsById, deps]);
   const step3Summary = preview
     ? describeStep3Summary({
         months: preview.schedule.installments.length,
@@ -731,7 +828,7 @@ export function AccumulationPlanDialog({
           preview.schedule.installments.reduce((sum, i) => sum + i.lines.reduce((acc, line) => acc + line.plannedAmountEur, 0), 0) /
           Math.max(1, preview.schedule.installments.length),
         coveragePct,
-        leverageRatio: preview.outcome.leverageRatio,
+        leverageRatio: divided ? 1 : preview.outcome.leverageRatio,
       })
     : null;
   // Step 3: today's weight on the Target step's footing (the plan's instruments, Σ 100%), and the
@@ -739,11 +836,28 @@ export function AccumulationPlanDialog({
   const stepThreeTodayPct = useMemo(() => {
     const map = new Map<string, number>();
     if (!preview) return map;
-    const states = resolvePositionStates(draft.positions, assetsById, DEPS, draft.disposals);
+    const states = resolvePositionStates(draft.positions, assetsById, deps, draft.disposals);
     const base = states.reduce((sum, state) => sum + state.currentValueEur, 0);
     for (const state of states) map.set(state.positionId, base > 0 ? (state.currentValueEur / base) * 100 : 0);
     return map;
-  }, [preview, draft.positions, draft.disposals, assetsById]);
+  }, [preview, draft.positions, draft.disposals, assetsById, deps]);
+  const dividedOutcome = useMemo(
+    () =>
+      preview && draft.split
+        ? readDividedPlan({ ...draft, installments: preview.schedule.installments }, resolvePositionStates(draft.positions, assetsById, deps, draft.disposals))
+        : [],
+    [preview, draft, assetsById, deps],
+  );
+  // The calendar's columns: a position each, or — divided — the instruments bought, each one purchase.
+  const calendarColumns = useMemo(() => {
+    const tickerOf = (assetId: string, fallback: string) => {
+      const asset = assetsById.get(assetId);
+      return asset ? getAssetDisplayTicker(asset) : fallback;
+    };
+    if (!draft.split) return draft.positions.map((position) => ({ id: position.id, title: position.label, label: tickerOf(position.buyAssetId, position.label) }));
+    const bought = [...new Set(preview?.schedule.installments.flatMap((installment) => installment.lines.map((line) => line.assetId)) ?? [])];
+    return bought.map((assetId) => ({ id: purchaseId(assetId), title: assetsById.get(assetId)?.name ?? assetId, label: tickerOf(assetId, assetId) }));
+  }, [preview, draft.split, draft.positions, assetsById]);
   const stepThreeClasses = useMemo(() => {
     if (!preview) return [];
     const live = new Set<string>();
@@ -759,7 +873,7 @@ export function AccumulationPlanDialog({
         ? [{ text: weightsMessage }]
         : step === 3
           ? (step3Summary ?? [{ text: ACCUMULO_STEP_TITLES[3] }])
-          : [{ text: ACCUMULO_STEP_READINGS[step as 1 | 2] }],
+          : [{ text: divided && step === 2 ? DIVIDED_STEP2_READING : ACCUMULO_STEP_READINGS[step as 1 | 2] }],
     submitting: 'Salvataggio in corso…',
   });
 
@@ -772,10 +886,10 @@ export function AccumulationPlanDialog({
   }, [step, draft]);
   const settledPreview = useMemo(
     () =>
-      step === 2 && settledDraft.positions.length > 0
-        ? buildDraftPreview({ draft: settledDraft, allAssets, targets, band, compare: compareAllocations, deps: DEPS })
+      step === 2 && !settledDraft.split && settledDraft.positions.length > 0
+        ? buildDraftPreview({ draft: settledDraft, allAssets, targets, band, compare: compareAllocations, deps })
         : null,
-    [step, settledDraft, allAssets, targets, band],
+    [step, settledDraft, allAssets, targets, band, deps],
   );
   return (
     <>
@@ -784,7 +898,7 @@ export function AccumulationPlanDialog({
         onClose={onClose}
         width="xl"
         eyebrow={describeAccumuloDialogEyebrow(step, revise)}
-        title={ACCUMULO_STEP_TITLES[step]}
+        title={divided && step === 2 ? DIVIDED_STEP2_TITLE : ACCUMULO_STEP_TITLES[step]}
         reading={modalStatus}
         footer={
           <>
@@ -794,7 +908,7 @@ export function AccumulationPlanDialog({
               </Button>
             )}
             {step < 3 ? (
-              <Button onClick={() => setStep((step + 1) as 2 | 3)} disabled={step === 2 && !canProceedFromStep2}>
+              <Button onClick={() => setStep((step + 1) as 2 | 3)} disabled={step === 2 ? !canProceedFromStep2 : !canProceedFromStep1}>
                 {ACCUMULO_ACTION_NEXT}
               </Button>
             ) : modelWriteFailed ? (
@@ -820,6 +934,15 @@ export function AccumulationPlanDialog({
         {step === 1 && (
           <div className="grid gap-5 sm:grid-cols-2">
             <div className="space-y-4">
+              {portfolios.length > 0 && (
+                <PlanSplitField
+                  portfolios={portfolios}
+                  split={draft.split}
+                  monthlyEur={liquidity && draft.months > 0 ? liquidity.L / draft.months : 0}
+                  onDivide={chooseDivision}
+                  onPercent={setPortfolioPercent}
+                />
+              )}
               {/* The name the plan carries in Piani conclusi; a revision keeps the plan's own. */}
               <label className="block text-[13px] text-foreground">
                 {ACCUMULO_STEP1_NAME}
@@ -981,14 +1104,14 @@ export function AccumulationPlanDialog({
                     <dt className="text-muted-foreground">{ACCUMULO_STEP1_L_MONTHLY}</dt>
                     <dd className="font-mono tabular-nums text-foreground">{cachedFormatCurrencyEUR(draft.months > 0 ? liquidity.L / draft.months : 0)}</dd>
                   </div>
-                  <p className="text-[11px] text-muted-foreground">{ACCUMULO_STEP1_L_MONTHLY_NOTE}</p>
+                  <p className="text-[11px] text-muted-foreground">{divided ? ACCUMULO_STEP1_L_MONTHLY_NOTE_DIVIDED : ACCUMULO_STEP1_L_MONTHLY_NOTE}</p>
                 </dl>
               </div>
             )}
           </div>
         )}
 
-        {step === 2 && (
+        {step === 2 && !divided && (
           <div className="grid gap-4 desktop:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0 space-y-4">
             <div>
@@ -1374,6 +1497,29 @@ export function AccumulationPlanDialog({
           </div>
         )}
 
+        {step === 2 && divided && (
+          <div className="space-y-3">
+            <DividedTargets
+              ready={depsReady}
+              draft={draft}
+              nameOf={nameOfPortfolio}
+              assets={allAssets}
+              figures={stepTwoFigures}
+              onBuyer={(positionId, assetId) => setDraft((prev) => ({ ...prev, positions: chooseBuyer(draft.positions, positionId, assetId) }))}
+            />
+            <Button
+              variant="outline"
+              className="h-11 text-[12px] desktop:h-8"
+              onClick={() => {
+                setNewAssetFor('add');
+                setNewAssetDialogOpen(true);
+              }}
+            >
+              {ACCUMULO_ACTION_NEW_ASSET}
+            </Button>
+          </div>
+        )}
+
         {step === 3 && preview && (
           <div className="space-y-6">
             {/* The plan in one line is the dialog's reading (describeStep3Summary); here the
@@ -1390,7 +1536,7 @@ export function AccumulationPlanDialog({
               </p>
             )}
 
-            {!isDemo && (
+            {offersModel && (
               <label className="flex items-center gap-2 text-[13px] text-foreground">
                 <Checkbox
                   checked={updateModel}
@@ -1407,6 +1553,9 @@ export function AccumulationPlanDialog({
               </p>
             )}
 
+            {divided && <DividedOutcome portfolios={dividedOutcome} nameOf={nameOfPortfolio} />}
+
+            {!divided && (
             <div>
               <p className="mb-2 text-xs font-medium text-muted-foreground">{ACCUMULO_STEP3_SECTION_WEIGHTS}</p>
               <div className="overflow-x-auto">
@@ -1464,21 +1613,23 @@ export function AccumulationPlanDialog({
               </div>
             </div>
 
+            )}
+
             <div>
               <p className="mb-2 text-xs font-medium text-muted-foreground">Calendario</p>
+              {divided && draft.split && draft.split.length > 1 && (
+                <p className="mb-2 text-[11px] text-muted-foreground">Quote da comprare; sotto, quante a {draft.split.map((share) => nameOfPortfolio(share.portfolioId)).join(' + ')}.</p>
+              )}
               <div className="overflow-x-auto">
                 <table className="w-full text-[13px]">
                   <thead>
                     <tr className="border-b border-border text-left">
                       <th scope="col" className="py-1.5 pr-2 text-xs font-medium text-muted-foreground">{ACCUMULO_STEP3_COL_MONTH}</th>
-                      {draft.positions.map((position) => {
-                        const asset = assetsById.get(position.buyAssetId);
-                        return (
-                          <th key={position.id} scope="col" title={position.label} className="px-2 py-1.5 text-right text-[11px] font-semibold tracking-[0.04em] text-muted-foreground">
-                            {asset ? getAssetDisplayTicker(asset) : position.label}
-                          </th>
-                        );
-                      })}
+                      {calendarColumns.map((column) => (
+                        <th key={column.id} scope="col" title={column.title} className="px-2 py-1.5 text-right text-[11px] font-semibold tracking-[0.04em] text-muted-foreground">
+                          {column.label}
+                        </th>
+                      ))}
                       <th scope="col" className="py-1.5 pl-2 text-right text-xs font-medium text-muted-foreground">{ACCUMULO_STEP3_COL_TOTAL}</th>
                     </tr>
                   </thead>
@@ -1491,7 +1642,7 @@ export function AccumulationPlanDialog({
                         if (installment === null) {
                           return (
                             <tr key="ellipsis">
-                              <td colSpan={draft.positions.length + 2} className="py-1 text-center text-muted-foreground">
+                              <td colSpan={calendarColumns.length + 2} className="py-1 text-center text-muted-foreground">
                                 {ACCUMULO_ELLIPSIS}
                               </td>
                             </tr>
@@ -1501,11 +1652,18 @@ export function AccumulationPlanDialog({
                         return (
                           <tr key={installment.index} className="border-b border-border last:border-0">
                             <th scope="row" className="whitespace-nowrap py-2 pr-2 text-left font-normal text-foreground">{monthLabelShort(installment.month)}</th>
-                            {draft.positions.map((position) => {
-                              const line = installment.lines.find((l) => l.positionId === position.id);
+                            {calendarColumns.map((column) => {
+                              const line = installment.lines.find((l) => l.positionId === column.id);
                               return (
-                                <td key={position.id} className="px-2 py-2 text-right font-mono tabular-nums text-muted-foreground">
+                                <td key={column.id} className="px-2 py-2 text-right font-mono tabular-nums text-muted-foreground">
                                   {line ? formatNumberIt(line.plannedQuantity, 0) : '—'}
+                                  {line?.portions && draft.split && draft.split.length > 1 && (
+                                    <span className="block text-[11px]">
+                                      {draft.split
+                                        .map((share) => formatNumberIt(line.portions?.filter((part) => part.portfolioId === share.portfolioId).reduce((sum, part) => sum + part.quantity, 0) ?? 0, 0))
+                                        .join(' + ')}
+                                    </span>
+                                  )}
                                 </td>
                               );
                             })}
@@ -1522,6 +1680,7 @@ export function AccumulationPlanDialog({
             {/* The classes as a table: the chart lives in the Target step's panel and, once the plan
                 is active, in «Classi del piano» — here it would only scale badly. Weight on top,
                 drift in pp under it, amber out of band; classes with no weight nor target left out. */}
+            {!divided && (
             <div>
               <p className="mb-2 text-xs font-medium text-muted-foreground">{ACCUMULO_STEP3_SECTION_CLASSES}</p>
               <div className="overflow-x-auto">
@@ -1572,6 +1731,7 @@ export function AccumulationPlanDialog({
                 </table>
               </div>
             </div>
+            )}
           </div>
         )}
         </StepSlide>
@@ -1588,7 +1748,7 @@ export function AccumulationPlanDialog({
               const replaced = replaceBuyAsset(draft.positions, replacingPositionId, assetId, () => ACCUMULO_STEP2_PENDING_ASSET_LABEL);
               if (replaced) updatePositions(replaced);
               setReplacingPositionId(null);
-            } else {
+            } else if (!divided) {
               updatePositions([
                 ...draft.positions,
                 { id: crypto.randomUUID(), label: ACCUMULO_STEP2_PENDING_ASSET_LABEL, targetPercentage: 0, memberAssetIds: [assetId], buyAssetId: assetId },
@@ -1660,47 +1820,6 @@ function KeepSellToggle({ sell, disabled, onKeep, onSell }: { sell: boolean; dis
         { value: 'keep', label: ACCUMULO_STEP2_TOGGLE_IN_PLAN },
         { value: 'sell', label: ACCUMULO_STEP2_TOGGLE_SELL },
       ]}
-    />
-  );
-}
-
-/**
- * A number field that can be emptied while typing: the text is the field's own, the draft gets
- * the number (`fallback` while the field is blank), and leaving a blank field shows the draft's
- * value again; focusing selects the figure, so typing replaces it. A `value` changed from outside (a «Parti da», «Distribuisci il resto») replaces
- * the text.
- */
-function DraftNumberInput({
-  value,
-  fallback,
-  onValue,
-  ...props
-}: Omit<React.ComponentProps<typeof Input>, 'value' | 'onChange' | 'type'> & { value: number; fallback: number; onValue: (value: number) => void }) {
-  const [text, setText] = useState(String(value));
-  const [seen, setSeen] = useState(value);
-  if (value !== seen) {
-    setSeen(value);
-    if (text === '' ? value !== fallback : Number(text) !== value) setText(String(value));
-  }
-  return (
-    <Input
-      {...props}
-      type="number"
-      value={text}
-      onChange={(event) => {
-        const raw = event.target.value;
-        setText(raw);
-        const parsed = Number(raw);
-        onValue(raw === '' || !Number.isFinite(parsed) ? fallback : parsed);
-      }}
-      onFocus={(event) => {
-        event.target.select();
-        props.onFocus?.(event);
-      }}
-      onBlur={(event) => {
-        if (text === '') setText(String(value));
-        props.onBlur?.(event);
-      }}
     />
   );
 }

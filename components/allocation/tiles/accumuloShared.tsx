@@ -2,12 +2,10 @@
  * What the Accumulo tab's tiles share: the injected plan dependencies, the 44px-on-touch button
  * classes (AGENTS.md → Accessibility) and the small box the draft and done states print figures in.
  */
-import { calculateAssetValue } from '@/lib/services/assetService';
-import { unitPriceEur, type PlanDeps } from '@/lib/utils/accumulationPlanUtils';
 import type { LineUiState } from '@/lib/utils/accumulationPlanMatching';
 import { TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 
-export const DEPS: PlanDeps = { valueOf: calculateAssetValue, priceOf: unitPriceEur };
+export { PLAN_DEPS as DEPS } from '@/lib/hooks/usePlanDeps';
 
 /** Every button of a tile: 44px on touch, the dense 32px from `desktop:`. */
 export const TILE_ACTION_CLASS = 'h-11 text-[12px] desktop:h-8';

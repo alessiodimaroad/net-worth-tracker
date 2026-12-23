@@ -226,6 +226,17 @@ describe('per-account documents keyed by uid', () => {
       await assertFails(getDoc(doc(db(B), col, A)))
     },
   )
+  it('portfolios: closed to every client, the owner included (the Admin SDK is the only door)', async () => {
+    await assertFails(getDoc(doc(db(A), 'portfolios', A)))
+    await assertFails(setDoc(doc(db(A), 'portfolios', A), { userId: A }))
+    await assertFails(getDoc(doc(db(M), 'portfolios', A)))
+  })
+  it('externalPortfolios, externalTrades, market-closes: closed to every client, the owner included', async () => {
+    for (const [collection, id] of [['externalPortfolios', A], ['externalTrades', 'expense_e1'], ['market-closes', 'VWCE.DE']]) {
+      await assertFails(getDoc(doc(db(A), collection, id)))
+      await assertFails(setDoc(doc(db(A), collection, id), { userId: A }))
+    }
+  })
   it('users and userPreferences are the viewer\'s own', async () => {
     await assertSucceeds(setDoc(doc(db(A), 'users', A), { email: 'a@example.com' }))
     await assertFails(getDoc(doc(db(B), 'users', A)))

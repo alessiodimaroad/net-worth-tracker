@@ -165,6 +165,7 @@ export function shortBenchmarkName(name: string): string {
 export const PERFORMANCE_CLOSED_ASIDES = {
   [PERFORMANCE_SECTION_IDS.benchmark]: 'contro i portafogli modello',
   [PERFORMANCE_SECTION_IDS.contributi]: 'capitale entrato nel periodo',
+  [PERFORMANCE_SECTION_IDS.portafogli]: 'rendimento di ognuno',
   [PERFORMANCE_SECTION_IDS.attribuzione]: 'per strumento',
   [PERFORMANCE_SECTION_IDS.capitale]: 'versato e mercato',
   [PERFORMANCE_SECTION_IDS.rischio]: 'volatilità, Sharpe e drawdown',
@@ -910,7 +911,7 @@ export function describeReportAuthor(servedModel: string | null, requestedModel:
  * The longest answer the landscape index holds whole (2026-10-16): past it the words would be
  * cut beside a figure that is never cut, and a name cut to «Vanguard FTSE…» answers nothing.
  */
-const ANSWER_MAX_CHARS = 22;
+export const ANSWER_MAX_CHARS = 22;
 
 /** The answer as the index lays it out: each segment trimmed, one gap between them. */
 function answerLength(answer: Narrative): number {

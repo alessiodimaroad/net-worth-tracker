@@ -16,6 +16,23 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 - **Light rows and dialogs** (2026-10-07): `StrumentiTile` (`!useCompactLayout()` since 2026-10-14, one list), `AssetRow` (`ASSET_ROW_LAZY_CHARTS`, the sparkline a `lazyComponent`), `AssetSparkline` (colours as a prop), the `{ open, mounted }` state and the openers in `app/dashboard/assets/page.tsx`, `onExitComplete` in `components/ui/responsive-modal.tsx`, the six watching leaves at the top of `AssetDialog.tsx`; specs `e2e/assets.rows.spec.ts` (1440) and `e2e/assets.rows.mobile.spec.ts` (390), the census scenario `asset` (`scripts/perfRenderCensus.mjs`)
 - **Suites to run after a change here — Asset / bond** (moved from `AGENTS.md` § Commands on 2026-09-30): `assetDialogHelpers`, `couponUtils` · **Composizione mobile** `patrimonioSummary` (with `describePatrimonioClosedAnswers`, the landscape index), `tabletComposition` · **Browser (tablet)** `e2e/patrimonio.tablet.spec.ts`
 
+## Investito nell'anno (2026-12-23, fork)
+
+«Quanto ho messo nei titoli quest'anno?»: the running year's purchases, how many operations, the classes; with separate
+portfolios a pill «Totale · Portafogli» (Totale at every visit). ONE builder `summarizeYearInvestments`
+(`lib/utils/yearInvestments.ts`, words in `yearInvestmentsNarrative.ts`), ONE tile
+`components/dashboard/overview/InvestitoTile.tsx`; tests `__tests__/yearInvestments.test.ts`, the portfolios' E2E.
+
+- **The figure is the PURCHASES**, commissions included, as in Operazioni del mese; sales are never taken from it (a
+  reinvested sale is a purchase too): the footer says them and the net.
+- Opening positions and corrections are no operation; a composite instrument is split by its `composition`; the purchase of
+  an instrument deleted since reads «Strumenti eliminati»; accounts, properties and pension funds have no trades.
+- Patrimonio builds it from the live trades; the Panoramica reads the payload's `yearInvestments` (source version 29), so
+  whatever changes a portfolio's name or a trade's division invalidates the summary.
+- `null` (no tile) only when no trade was ever registered or the ledger was not read; a year without purchases is a measured zero.
+- In «Portafogli» the bars share one scale, and a divided purchase counts among the operations of each portfolio it reached.
+- At 1440 the tiles under Strumenti share the row (`TAIL_SPAN`: 6·6, 4·4·4, 3·3·3·3); on the Panoramica it is a low full-width band.
+
 ## Asset Pricing, FX and Assets
 
 - **"Does this asset have a market price?" is ONE rule in ONE place** (`lib/utils/assetPricing.ts`): `hasMarketPrice` is

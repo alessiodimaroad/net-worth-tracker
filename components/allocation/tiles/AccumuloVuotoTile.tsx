@@ -38,6 +38,8 @@ import {
   ACCUMULO_EMPTY_ASIDE,
   ACCUMULO_TILE_EYEBROW,
   describeAccumuloIntro,
+  ACCUMULO_EMPTY_DOES_PORTFOLIOS,
+  ACCUMULO_INTRO_PORTFOLIOS,
   describeAccumuloPreviewLead,
   suggestMonthlyInflow,
 } from '@/lib/utils/accumulationNarrative';
@@ -51,11 +53,13 @@ interface AccumuloVuotoTileProps {
   idealAllocation: IdealAllocationSettings | null;
   /** The saved model portfolio, when there is one: the preview starts from its weights (RV4). */
   model: ModelPortfolio | null;
+  /** The account has separate portfolios: the plan goes toward theirs, and the one target previews nothing. */
+  hasPortfolios?: boolean;
   today: Date;
   onAssetsChanged: () => void;
 }
 
-export function AccumuloVuotoTile({ ownerId, allAssets, targets, band, targetLeverageRatio, idealAllocation, model, today, onAssetsChanged }: AccumuloVuotoTileProps) {
+export function AccumuloVuotoTile({ ownerId, allAssets, targets, band, targetLeverageRatio, idealAllocation, model, hasPortfolios = false, today, onAssetsChanged }: AccumuloVuotoTileProps) {
   const isDemo = useDemoMode();
   const [dialogOpen, setDialogOpen] = useState(false);
 
@@ -65,15 +69,15 @@ export function AccumuloVuotoTile({ ownerId, allAssets, targets, band, targetLev
 
   const preview = useMemo(
     () =>
-      targets
+      targets && !hasPortfolios
         ? buildAccumuloPreview({ allAssets, targets, band, compare: compareAllocations, deps: DEPS, today, model: model?.weights, monthlyInflowEur: suggestedInflow })
         : null,
-    [allAssets, targets, band, today, model, suggestedInflow],
+    [allAssets, targets, hasPortfolios, band, today, model, suggestedInflow],
   );
 
   return (
     <>
-      <Tile eyebrow={ACCUMULO_TILE_EYEBROW} aside={ACCUMULO_EMPTY_ASIDE} reading={describeAccumuloIntro(preview)}>
+      <Tile eyebrow={ACCUMULO_TILE_EYEBROW} aside={ACCUMULO_EMPTY_ASIDE} reading={hasPortfolios ? ACCUMULO_INTRO_PORTFOLIOS : describeAccumuloIntro(preview)}>
         {preview && preview.classes.length > 0 && (
           <div className="mt-3 rounded-lg bg-muted p-4">
             <NarrativeText className="text-[13px] leading-[1.5] text-foreground" figureClassName="font-normal" segments={describeAccumuloPreviewLead(preview)} />
@@ -105,7 +109,7 @@ export function AccumuloVuotoTile({ ownerId, allAssets, targets, band, targetLev
           <div>
             <p className={TILE_SUB_EYEBROW_CLASS}>{ACCUMULO_EMPTY_DOES_TITLE}</p>
             <ul className="mt-2 list-disc space-y-1 pl-4 text-[13px] leading-[1.5] text-foreground marker:text-muted-foreground">
-              {ACCUMULO_EMPTY_DOES.map((line) => (
+              {(hasPortfolios ? ACCUMULO_EMPTY_DOES_PORTFOLIOS : ACCUMULO_EMPTY_DOES).map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
@@ -124,9 +128,11 @@ export function AccumuloVuotoTile({ ownerId, allAssets, targets, band, targetLev
           <Button className={TILE_ACTION_CLASS} disabled={isDemo || !targets} onClick={() => setDialogOpen(true)}>
             {ACCUMULO_ACTION_CREATE_PLAN}
           </Button>
-          <Button asChild variant="outline" className={TILE_ACTION_CLASS}>
-            <Link href={STRATEGIA_MODEL_HREF}>{ACCUMULO_ACTION_OPEN_MODEL}</Link>
-          </Button>
+          {!hasPortfolios && (
+            <Button asChild variant="outline" className={TILE_ACTION_CLASS}>
+              <Link href={STRATEGIA_MODEL_HREF}>{ACCUMULO_ACTION_OPEN_MODEL}</Link>
+            </Button>
+          )}
         </div>
       </Tile>
       {dialogOpen && targets && (

@@ -18,6 +18,8 @@ import { ASSET_CLASS_LABELS, type RebalanceBand } from '@/lib/utils/allocationUt
 import { compareAllocations } from '@/lib/services/assetAllocationService';
 import { installmentLineLabel, liveClassEntries, monthIndexOf, projectClassTrajectory, toMonthKey } from '@/lib/utils/accumulationPlanUtils';
 import { useSetInstallmentLine } from '@/lib/hooks/useAccumulationPlan';
+import { usePortfolios } from '@/lib/hooks/usePortfolios';
+import { describePortions, portfolioNamer } from '@/lib/utils/accumulationSplitNarrative';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
@@ -69,6 +71,7 @@ function installmentTotalEur(installment: Installment): number {
 
 export function AccumulationCalendarDialog({ open, onClose, plan, ownerId, allAssets, targets, band, initialExpandedIndex }: AccumulationCalendarDialogProps) {
   const isDemo = useDemoMode();
+  const nameOf = portfolioNamer(usePortfolios(ownerId).data?.portfolios ?? []);
   const [expandedIndex, setExpandedIndex] = useState<number | null>(initialExpandedIndex ?? null);
   const [manualLine, setManualLine] = useState<{ index: number; positionId: string; qty: string; amount: string } | null>(null);
   const [writeError, setWriteError] = useState<string | null>(null);
@@ -78,7 +81,7 @@ export function AccumulationCalendarDialog({ open, onClose, plan, ownerId, allAs
 
   const trajectory = useMemo(
     () =>
-      open
+      open && !plan.split
         ? projectClassTrajectory({
             plan,
             allAssets,
@@ -137,7 +140,8 @@ export function AccumulationCalendarDialog({ open, onClose, plan, ownerId, allAs
             {writeError}
           </p>
         )}
-        <ClassDriftChart points={trajectory} band={band} startMonth={plan.startMonth} height={180} />
+        {/* A divided plan follows each portfolio's target: the classes against the one target would judge what nobody asked. */}
+        {!plan.split && <ClassDriftChart points={trajectory} band={band} startMonth={plan.startMonth} height={180} />}
 
         <ul className="divide-y divide-border" aria-label={ACCUMULO_CALENDAR_TITLE}>
           {plan.installments.map((installment) => {
@@ -192,6 +196,7 @@ export function AccumulationCalendarDialog({ open, onClose, plan, ownerId, allAs
                               <span className="ml-2 font-mono text-[11px] tabular-nums text-muted-foreground">
                                 {formatNumberIt(line.plannedQuantity, 0)} · {cachedFormatCurrencyEUR(line.plannedAmountEur)}
                               </span>
+                              {line.portions && <span className="block text-[11px] text-muted-foreground">{describePortions(line.portions, nameOf)}</span>}
                             </span>
                             <span className="shrink-0 text-[11px] text-muted-foreground">{ACCUMULO_LINE_STATUS_LABEL[status]}</span>
                             {!isDemo && (status === 'todo' || status === 'late') && (

@@ -55,7 +55,7 @@ export function useFireProgress() {
   const { data: settings, saved: savedSettings, isLoading: isLoadingSettings, isError: settingsError } = useFireSettings();
 
   // Assets from the key every page shares (2026-09-29).
-  const { data: assets, isLoading: isLoadingAssets, isError: assetsError } = useAssets(ownerId);
+  const { data: assets, isLoading: isLoadingAssetList, isError: assetListError } = useAssets(ownerId);
 
   // The cashflow figures — the last full year, else the running year annualised — computed in
   // memory from the page's RECENT expenses window (January of last year → this December: the key
@@ -107,7 +107,10 @@ export function useFireProgress() {
   // rates on the per-class assumptions of Impostazioni › Avanzate — never typed here. While the
   // data loads the skeleton is shown, so the neutral defaults below are never read as numbers.
   const assumptionLockedIds = useMemo(() => new Set((pensionLockState?.funds ?? []).filter((info) => info.isLocked).map((info) => info.fund.id)), [pensionLockState]);
-  const { assumptions: savedAssumptions } = useFireAssumptions(assumptionLockedIds, { withCashflow: true });
+  const { assumptions: savedAssumptions, isLoading: isLoadingAssumptions, isError: assumptionsError } = useFireAssumptions(assumptionLockedIds, { withCashflow: true });
+  // With a choice of portfolios the capital also waits for the ledger (D-PF22): until then it is loading, never a zero.
+  const isLoadingAssets = isLoadingAssetList || isLoadingAssumptions;
+  const assetsError = assetListError || assumptionsError;
   const scenarios = useMemo<FIREProjectionScenarios>(() => savedAssumptions?.scenarios ?? getDefaultScenarios(), [savedAssumptions]);
 
   // RP6: the plan's expenses (the typed one is already over `settings`, RP3; empty = from the Cashflow).

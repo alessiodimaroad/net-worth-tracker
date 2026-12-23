@@ -24,6 +24,7 @@ import { authenticatedFetch } from '@/lib/utils/authFetch';
 import { toDate } from '@/lib/utils/dateHelpers';
 import { sortTransactionsForReplay } from '@/lib/utils/assetTransactionUtils';
 import { userFacingError } from '@/lib/utils/dialogNarrative';
+import type { PortfolioShare } from '@/types/portfolios';
 import {
   ASSET_TRANSACTIONS_COLLECTION,
   ASSET_TRANSACTIONS_META_COLLECTION,
@@ -64,6 +65,7 @@ function docToAssetTransaction(id: string, data: Record<string, unknown>): Asset
     withheldTaxEur: data.withheldTaxEur as number | undefined,
     isBaseline: data.isBaseline as boolean | undefined,
     indexationCoefficient: data.indexationCoefficient as number | undefined,
+    portfolioShares: data.portfolioShares as AssetTransaction['portfolioShares'],
     note: data.note as string | undefined,
     createdAt: toDate(data.createdAt as never),
     updatedAt: toDate(data.updatedAt as never),
@@ -162,6 +164,16 @@ export async function updateAssetTransaction(
     body: JSON.stringify({ userId: ownerId, updates }),
   });
   return parseWriteResponse(response, "Errore durante la modifica dell'operazione.");
+}
+
+/** Give ONE split among the portfolios to many purchases; an empty split takes it away. */
+export async function assignPortfolioShares(ownerId: string, transactionIds: string[], portfolioShares: PortfolioShare[]): Promise<{ assigned: number }> {
+  const response = await authenticatedFetch('/api/asset-transactions/assign', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId: ownerId, assignment: { transactionIds, portfolioShares } }),
+  });
+  return parseWriteResponse(response, "Errore durante l'assegnazione delle operazioni.");
 }
 
 export async function deleteAssetTransaction(

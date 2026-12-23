@@ -40,9 +40,13 @@ import {
   ExpenseCategory,
   RecurrenceFrequency,
 } from '@/types/expenses';
+import type { ExternalPortfolio } from '@/types/externalPortfolios';
+import { PaymentField } from '@/components/external-portfolios/PaymentField';
+import { fromPaymentChoice, NO_PAYMENT, suggestPaymentChoice, toPaymentChoice } from '@/lib/utils/externalPaymentChoice';
 import { CostCenter } from '@/types/costCenters';
 import { resolveCostCenterColor } from '@/lib/utils/costCenterColors';
 import { useChartColors } from '@/lib/hooks/useChartColors';
+import { useExternalPortfolios } from '@/lib/hooks/useExternalPortfolios';
 import { useCostCenters } from '@/lib/hooks/useCostCenters';
 import { useAssets } from '@/lib/hooks/useAssets';
 import { useSettings } from '@/lib/hooks/useSettings';
@@ -181,6 +185,8 @@ const expenseSchema = z
     isDebtPayoff: z.boolean().optional(),
     // «Fuori dal budget»: Budget skips the row, every other total keeps it (types/expenses.ts).
     excludeFromBudget: z.boolean().optional(),
+    // «Versamento per» (lib/utils/externalPaymentChoice.ts); absent = never touched, so it follows the category.
+    externalPayment: z.string().optional(),
     // «Chiedimi se è arrivato» (doc/promemoria-ricorrenze § 5.7): on unless switched off.
     askDebitCheck: z.boolean().optional(),
   })
@@ -503,6 +509,9 @@ interface FormBodyProps {
   setSelectedCostCenterId: (id: string) => void;
   /** Cashflow › Divisione is on AND the household has someone to attribute a row to. */
   splitEnabled: boolean;
+  /** The portfolios outside the wealth this row could feed; empty = the field is not drawn. */
+  paymentPortfolios: readonly ExternalPortfolio[];
+  paymentChoice: string;
   familyMembers: FamilyMember[];
   /** '' means «in comune» — the default, and what every row written before this feature is. */
   personalMemberId: string;
@@ -583,6 +592,8 @@ function ExpenseFormBody({
   selectedCostCenterId,
   setSelectedCostCenterId,
   splitEnabled,
+  paymentPortfolios,
+  paymentChoice,
   familyMembers,
   personalMemberId,
   setPersonalMemberId,
@@ -1038,6 +1049,16 @@ function ExpenseFormBody({
             {(selectedIsRecurring || watchedIsInstallment) && ` ${EXPENSE_BUDGET_EXCLUSION_SERIES_HINT}`}
           </p>
         </div>
+      )}
+
+      {/* ---- Versamento per: a portfolio outside the wealth (doc/portafogli § Fase 2) ---- */}
+      {paymentPortfolios.length > 0 && (
+        <PaymentField
+          portfolios={paymentPortfolios}
+          value={paymentChoice}
+          onChange={(value) => setValue('externalPayment', value)}
+          isSeries={!!selectedIsRecurring || !!watchedIsInstallment}
+        />
       )}
 
       {/* ---- Divisione: di chi è questa voce (feature-gated) ----
@@ -1548,6 +1569,9 @@ function ExpenseFormBody({
 const EMPTY_CATEGORIES: ExpenseCategory[] = [];
 const EMPTY_ASSETS: Asset[] = [];
 const EMPTY_COST_CENTERS: CostCenter[] = [];
+const NO_EXTERNAL_PORTFOLIOS: readonly ExternalPortfolio[] = [];
+/** The form only needs their names and categories: the list read minutes ago will do. */
+const EXTERNAL_PORTFOLIOS_STALE_MS = 5 * 60 * 1000;
 const EMPTY_FAMILY_MEMBERS: FamilyMember[] = [];
 
 /** «Rendi risparmio» or, with a target, «Sposta» on each leftover; false when a write failed. */
@@ -1676,10 +1700,17 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
   const watchedDebtAssetId = useWatch({ control, name: 'debtAssetId' });
   const watchedIsDebtPayoff = useWatch({ control, name: 'isDebtPayoff' });
   const watchedExcludeFromBudget = useWatch({ control, name: 'excludeFromBudget' });
+  const watchedExternalPayment = useWatch({ control, name: 'externalPayment' });
   const watchedAskDebitCheck = useWatch({ control, name: 'askDebitCheck' });
   const watchedAmount = useWatch({ control, name: 'amount' });
 
   const isEdit = !!expense;
+
+  // «Versamento per»: only a spending row whose money leaves, and a new one follows its category until touched.
+  const { data: externalPortfolios } = useExternalPortfolios(ownerId, { enabled: readsEnabled, staleTime: EXTERNAL_PORTFOLIOS_STALE_MS });
+  const canFeed = selectedType === 'variable' && !isAccrual && !isFeeRowEdit;
+  const paymentPortfolios = canFeed ? (externalPortfolios?.portfolios ?? NO_EXTERNAL_PORTFOLIOS) : NO_EXTERNAL_PORTFOLIOS;
+  const paymentChoice = !canFeed ? NO_PAYMENT : (watchedExternalPayment ?? suggestPaymentChoice(paymentPortfolios, selectedCategoryId, watchedSubCategoryId));
 
   // Only a single spending row can use an accantonamento: not a series, an instalment plan, a fee or a renewal.
   const canUseProvision =
@@ -1854,6 +1885,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         debtAssetId: expense.debtAssetId || '__none__',
         isDebtPayoff: expense.isDebtPayoff === true,
         excludeFromBudget: expense.excludeFromBudget === true,
+        externalPayment: toPaymentChoice(expense),
         askDebitCheck: expense.debitCheckOff !== true,
       });
     } else if (renewalOf) {
@@ -1879,6 +1911,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         debtAssetId: template.debtAssetId || '__none__',
         isDebtPayoff: false,
         excludeFromBudget: template.excludeFromBudget === true,
+        externalPayment: toPaymentChoice(template),
         askDebitCheck: template.debitCheckOff !== true,
       });
     } else {
@@ -1901,6 +1934,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         debtAssetId: '__none__',
         isDebtPayoff: false,
         excludeFromBudget: false,
+        externalPayment: undefined,
         askDebitCheck: true,
       });
     }
@@ -2222,6 +2256,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     const resolvedIsDebtPayoff = !!resolvedDebtAssetId && data.isDebtPayoff === true;
     // «Fuori dal budget» is a spending row's flag: re-typed to income or transfer, it goes.
     const resolvedExcludeFromBudget = data.type !== 'income' && data.type !== 'transfer' && data.excludeFromBudget === true;
+    const payment = fromPaymentChoice(paymentChoice);
     // A fee row takes no fee of its own; any other row may carry one (lib/utils/expenseFee.ts).
     const requestedFee = isFeeRowEdit || isAccrual ? null : normalizeExpenseFee(data.fee);
     const feeNote = describeExpenseFeeNote({
@@ -2278,6 +2313,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         costCenterName: resolvedCostCenterName,
         personalMemberId: resolvedPersonalMemberId,
         excludeFromBudget: resolvedExcludeFromBudget || undefined,
+        externalPortfolioId: payment.externalPortfolioId,
+        externalInstrumentId: payment.externalInstrumentId,
         // A NEW series asked not to ask: every row is born with it (§ 5.7). An edit goes through
         // `setSeriesDebitCheck` instead (below), never through the row's own update.
         recurringParentId: isRenewal && data.isRecurring ? renewalOf?.seriesId : undefined,
@@ -2350,6 +2387,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
           isDebtPayoff: resolvedIsDebtPayoff ? true : deleteField(),
           // Absent means counted (types/expenses.ts), so unticking has to DELETE the field.
           excludeFromBudget: resolvedExcludeFromBudget ? true : deleteField(),
+          externalPortfolioId: payment.externalPortfolioId ?? deleteField(),
+          externalInstrumentId: payment.externalInstrumentId ?? deleteField(),
           provision: expenseData.provision ?? deleteField(),
           provisionDue: expenseData.provisionDue ?? deleteField(),
           provisionUses: expenseData.provisionUses ?? deleteField(),
@@ -2502,6 +2541,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       // must invalidate the shared ['cost-centers', userId] cache. Always fired —
       // an edit may move a transaction out of a center just as easily as into one.
       queryClient.invalidateQueries({ queryKey: queryKeys.costCenters.all(ownerId) });
+      // Reading them again is what creates, moves or removes the purchase behind this row.
+      queryClient.invalidateQueries({ queryKey: queryKeys.externalPortfolios.byOwner(ownerId) });
 
       onSuccess?.(saved);
       onClose();
@@ -2665,6 +2706,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     selectedCostCenterId,
     setSelectedCostCenterId,
     splitEnabled,
+    paymentPortfolios,
+    paymentChoice,
     familyMembers,
     personalMemberId,
     setPersonalMemberId,

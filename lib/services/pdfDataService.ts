@@ -50,6 +50,8 @@ import {
 } from './assetService';
 import { getAssetDisplayTicker } from '@/lib/utils/assetDisplay';
 import { computeUnrealizedGain } from '@/lib/utils/patrimonioSummary';
+import { getPortfolios } from '@/lib/services/portfolioService';
+import { buildPortfolioReport } from '@/lib/utils/portfolioReport';
 import { applyRebalanceBand, ASSET_CLASS_SEQUENCE, resolveRebalanceRule, type RebalanceBand } from '@/lib/utils/allocationUtils';
 import { getCategoryKey, getCategoryName, resolveDisplayLabels } from '@/lib/utils/expenseGrouping';
 import { EXPENSE_TYPE_LABELS, type ExpenseType } from '@/types/expenses';
@@ -104,6 +106,12 @@ export async function fetchPDFData(
       // The account's rebalance rule decides what is «da ribilanciare» here too (AR4, D-AR2).
       const { band } = resolveRebalanceRule(await getSettings(userId));
       data.allocation = prepareAllocationData(context.assets, context.allocationTargets, band);
+      // With separate portfolios the report says each on its own target and never judges the total.
+      const portfoliosDocument = await getPortfolios(userId);
+      if (portfoliosDocument.portfolios.length > 0) {
+        const portfolios = buildPortfolioReport({ document: portfoliosDocument, assets: context.assets, transactions: await getAssetTransactions(userId) });
+        data.allocation = { ...data.allocation, hasTargets: false, rebalancingNeeded: false, rebalancingActions: [], portfolios };
+      }
     }
 
     // History: uses existing snapshots
@@ -689,7 +697,7 @@ function prepareSummaryData(
   }
 
   // Calculate allocation score (how close to targets)
-  let allocationScore = 100;
+  let allocationScore: number | null = allocation?.portfolios ? null : 100;
   if (allocation && allocation.hasTargets) {
     const deviations = allocation.byAssetClass
       .filter(a => a.differencePercent !== undefined)

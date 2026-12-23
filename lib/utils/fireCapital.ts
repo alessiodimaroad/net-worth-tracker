@@ -37,6 +37,8 @@ export interface FireCashToInvest {
   excludedAccounts: number;
   /** `X`: the Liquidità of the included accounts beyond the target, EUR. */
   overTarget: number;
+  /** D-PF24: the part of the fund that the liquidity of the portfolios left out already covers, EUR; absent = no choice of portfolios. */
+  fundCoveredLeftOut?: number;
 }
 
 export interface FireCapital {
@@ -52,7 +54,7 @@ export interface FireCapital {
   /** RK8: the net worth of the Patrimonio page, EUR. */
   netWorth: number;
   /** What the plan does not count, EUR: real estate (the residence included), crypto, the cash not invested, the other excluded instruments. */
-  outside: { realestate: number; crypto: number; cash: number; otherExcluded: number; /** The cash left out is the emergency fund the user set (the text says «fondo di emergenza», not «Liquidità»). */ cashIsFund?: boolean };
+  outside: { realestate: number; crypto: number; cash: number; otherExcluded: number; /** The cash left out is the emergency fund the user set (the text says «fondo di emergenza», not «Liquidità»). */ cashIsFund?: boolean; /** D-PF22: the portfolios the plan does not count, and what is outside them. */ portfolios?: Array<{ name: string; value: number }> };
   /** The cost basis behind the capital, for the tax on the sales; null when no instrument has one. */
   taxProfile: WithdrawalTaxProfile | null;
 }
