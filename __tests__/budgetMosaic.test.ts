@@ -21,11 +21,13 @@ import {
   buildBudgetRows,
   collectMosaicSpending,
   fitMosaicLabel,
+  fitsWholeLabel,
   layoutMosaic,
+  layoutReadableMosaic,
   worstAspect,
   type MosaicScope,
 } from '@/lib/utils/budgetMosaic';
-import { describeBudgetMosaic, describeExcludedLine, describeMosaicAnswer } from '@/lib/utils/budgetMosaicNarrative';
+import { describeCellAria, describeCellChip, describeBudgetMosaic, describeExcludedLine, describeMosaicAnswer } from '@/lib/utils/budgetMosaicNarrative';
 import { narrativeToText as rawText } from '@/lib/utils/narrative';
 import { resolveTrackingBudget } from '@/lib/utils/trackingBudget';
 
@@ -311,5 +313,57 @@ describe('the label fit', () => {
     expect(fitMosaicLabel('Affitto', 200, 200)).toBe('full');
     expect(fitMosaicLabel('Assicurazioni', 80, 30)).toBe('name');
     expect(fitMosaicLabel('Svago', 20, 30)).toBe('none');
+  });
+});
+
+describe('every cell readable (D-CF44)', () => {
+  const item = (name: string, value: number, figure: string, chip: boolean) => ({ value, label: { name, figure, chip } });
+  /** Invented figures in the shape of the report: eight categories, the last one worth 1% of the whole. */
+  const MONTH = [
+    item('Casa', 820, '810 di 820 €', true),
+    item('Altro', 300, '300 €', false),
+    item('Tempo Libero & Svaghi', 290, '290 di 200 €', true),
+    item('Spesa Alimentare', 270, '130 di 270 €', true),
+    item('Abbonamenti & Trasporti', 130, '130 di 120 €', true),
+    item('Shopping Personale', 70, '40 di 70 €', true),
+    item('Salute', 20, '0 di 20 €', true),
+  ];
+
+  it.each([300, 420, 640, 1340])('shows every whole label at %i px, inside the mosaic and with no overlap', (w) => {
+    const { rects, height, whole } = layoutReadableMosaic(MONTH, 0, w, { min: 250, max: 520 }, 4);
+    expect(whole).toBe(true);
+    expect(rects).toHaveLength(MONTH.length);
+    for (const r of rects) {
+      expect(fitsWholeLabel(MONTH[r.index].label, r.w - 4, r.h - 4)).toBe(true);
+      expect(r.x + r.w).toBeLessThanOrEqual(w + 0.01);
+      expect(r.y + r.h).toBeLessThanOrEqual(height + 0.01);
+    }
+    expect(rects.reduce((sum, r) => sum + r.w * r.h, 0)).toBeCloseTo(w * height, 0);
+  });
+
+  it('leaves the areas in euro, and the height alone, when every label already fits', () => {
+    const cells = [item('Casa', 600, '600 €', false), item('Svago', 400, '400 €', false)];
+    const { rects, height } = layoutReadableMosaic(cells, 0, 600, { min: 250, max: 520 }, 4);
+    expect(height).toBe(250);
+    expect(rects.map((r) => Math.round(r.w * r.h))).toEqual([90000, 60000]);
+  });
+
+  it('keeps the frame\'s empty space and says when nothing can hold the labels', () => {
+    const { rects } = layoutReadableMosaic([item('Casa', 500, '500 €', false)], 500, 600, { min: 250, max: 520 }, 4);
+    expect(rects).toHaveLength(1);
+    expect(Math.round(rects[0].w * rects[0].h)).toBe(75000);
+    expect(layoutReadableMosaic(MONTH, 0, 60, { min: 250, max: 520 }, 4)).toMatchObject({ whole: false, height: 250 });
+  });
+
+  it('names what is past a budget with «+» and what is left with «−», in words for a screen reader', () => {
+    const base = { key: 'c', kind: 'budget', label: 'Svago', spent: 0, scheduled: 0, used: 126, budget: 270, left: 144, drawnLeft: 144, over: 0, size: 270, scheduledDays: [], drillable: false } as const;
+    const cell = { ...base, scheduledDays: [] as number[] };
+    const chipText = (c: typeof cell | object) => plain(describeCellChip({ ...cell, ...c })?.text ?? null);
+    expect(describeCellChip(cell)?.tone).toBe('left');
+    expect(chipText({})).toBe('−144 €');
+    expect(plain(describeCellAria(cell))).toBe('Svago 126 di 270 €, restano 144 €');
+    expect(chipText({ used: 286, budget: 200, left: 0, over: 86 })).toBe('+86 €');
+    expect(chipText({ used: 270, left: 0 })).toBeNull();
+    expect(chipText({ budget: null, left: 0 })).toBeNull();
   });
 });

@@ -570,6 +570,70 @@ export function fitMosaicLabel(
   return 'none';
 }
 
+// ─── Every cell readable (D-CF44) ────────────────────────────────────────────
+
+/** Line height of a cell's name and figure, the label's padding (both sides) and the chip with its gap, in px. */
+export const MOSAIC_LABEL = { line: 15, pad: 16, chip: 22 } as const;
+
+/** The name on as many lines as `w` px need, words whole; null when a word alone is wider than the cell. */
+function nameLines(name: string, w: number): number | null {
+  const room = Math.floor((w - MOSAIC_LABEL.pad) / 6.6);
+  let lines = 1;
+  let used = 0;
+  for (const word of name.split(/\s+/).filter(Boolean)) {
+    if (word.length > room) return null;
+    if (used > 0 && used + 1 + word.length > room) {
+      lines += 1;
+      used = word.length;
+    } else used += (used > 0 ? 1 : 0) + word.length;
+  }
+  return lines;
+}
+
+/** Whether a cell of `w × h` px holds its whole label: the name (wrapped), the figure on one line, the chip. */
+export function fitsWholeLabel(label: { name: string; figure: string; chip: boolean }, w: number, h: number): boolean {
+  if (w < 6.9 * label.figure.length + MOSAIC_LABEL.pad) return false;
+  const lines = nameLines(label.name, w);
+  if (lines === null) return false;
+  return h >= MOSAIC_LABEL.pad + (lines + 1) * MOSAIC_LABEL.line + (label.chip ? MOSAIC_LABEL.chip : 0);
+}
+
+/**
+ * The layout in which every cell shows its whole label. The areas stay in euro as long as the labels fit; a cell
+ * too small for its own is enlarged by the least that makes it readable (the fill inside keeps its proportions, the
+ * figure is written), and the mosaic grows in height when enlarging is not enough. `whole` is false only when even
+ * `maxHeight` cannot hold them: the caller then falls back on the line under the mosaic.
+ * `free` (the frame's own empty space) stays last, as in `layoutMosaic`.
+ */
+export function layoutReadableMosaic(
+  cells: readonly { value: number; label: { name: string; figure: string; chip: boolean } }[],
+  free: number,
+  w: number,
+  height: { min: number; max: number },
+  gap: number,
+): { rects: MosaicRect[]; height: number; whole: boolean } {
+  const at = (values: readonly number[], h: number) => {
+    const order = values.map((_, i) => i).sort((a, b) => values[b] - values[a] || a - b);
+    return layoutMosaic([...order.map((i) => values[i]), ...(free > 0 ? [free] : [])], w, h)
+      .filter((r) => r.index < order.length)
+      .map((r) => ({ ...r, index: order[r.index] }));
+  };
+  const natural = cells.map((c) => c.value);
+  const STEP = 24;
+  const GROWTH = 1.15;
+  const TRIES = 30;
+  for (let h = height.min; h <= height.max && w > 0; h += STEP) {
+    const values = [...natural];
+    for (let i = 0; i < TRIES; i += 1) {
+      const rects = at(values, h);
+      const short = rects.filter((r) => !fitsWholeLabel(cells[r.index].label, r.w - gap, r.h - gap));
+      if (short.length === 0) return { rects, height: h, whole: true };
+      for (const r of short) values[r.index] *= GROWTH;
+    }
+  }
+  return { rects: at(natural, height.min), height: height.min, whole: false };
+}
+
 // ─── The rows at 390 (D-CF17) ────────────────────────────────────────────────
 
 export interface BudgetRow {

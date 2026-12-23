@@ -156,6 +156,21 @@ export function describeScheduledDays(days: readonly number[]): string {
   return `in calendario ${joinNames(days.map((d) => `il ${d}`))}`;
 }
 
+/** The cell's chip: «+86 €» past its budget, «−144 €» still to spend in it; none without a budget or exactly on it. */
+export function describeCellChip(cell: MosaicCell): { text: string; tone: 'over' | 'left' } | null {
+  if (cell.budget === null) return null;
+  if (cell.over >= 0.5) return { text: `+${euro(cell.over)}`, tone: 'over' };
+  if (cell.left >= 0.5) return { text: `−${euro(cell.left)}`, tone: 'left' };
+  return null;
+}
+
+/** The cell for a screen reader: its short form and, with a budget, what is left or past it in words. */
+export function describeCellAria(cell: MosaicCell): string {
+  const chip = describeCellChip(cell);
+  if (!chip) return describeCellShort(cell);
+  return `${describeCellShort(cell)}, ${chip.tone === 'over' ? `oltre di ${euro(cell.over)}` : `restano ${euro(cell.left)}`}`;
+}
+
 /** A cell as the line under the mosaic and its tip name it: «Bollette 30 € (in calendario il 20)», «Trasporti 50 di 150 €». */
 export function describeCellShort(cell: MosaicCell): string {
   const fig = describeCellFigure(cell);

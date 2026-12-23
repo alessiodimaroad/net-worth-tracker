@@ -230,6 +230,11 @@ di costo · Dividendi, the ceiling and the budgets are read here and edited in �
   categoria** 4; **Movimenti** 12 (feed and table alike; RU3's feed beside the categories is gone).
 - **1440 without a month** (year, «da inizio anno», a range; D-CF35): **Entrate, spese e risparmio** 8 + **Entrate per
   categoria** 4; the mosaic 12; Movimenti 12.
+- **Every cell of the mosaic is readable** (2026-12-23, D-CF44): name (wrapped), figure and chip, «+86 €» in red past a
+  budget, «−144 €» in green for what is left, none without a budget. `layoutReadableMosaic` (`lib/utils/budgetMosaic.ts`)
+  enlarges a cell only by what its label needs, then grows the mosaic (250 → 520px); the fill inside a cell keeps its
+  proportions. So a small cell's area can be larger than its euros: the figure is the truth, not the area.
+  `fitsWholeLabel` counts on the label's 15px lines: change them together (`MOSAIC_LABEL`).
 - The cells are placed explicitly (`LAYOUT_WITH_TREND` / `LAYOUT_WITHOUT_TREND`, `desktop:col-start-* row-start-*`):
   the DOM keeps the phone's order (THE tile, the mosaic, Entrate spese e risparmio, Movimenti, Entrate per categoria).
   The skeleton follows (`SKELETON_CELLS_WITH_TREND` / `SKELETON_CELLS`).
