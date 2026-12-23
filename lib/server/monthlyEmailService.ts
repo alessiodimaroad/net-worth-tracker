@@ -112,6 +112,7 @@ import {
 } from '@/lib/utils/emailPortfolio';
 import { getPortfoliosAdmin } from '@/lib/server/portfolios';
 import { OUTSIDE_LABEL } from '@/lib/constants/portfolioModels';
+import { measurePortfolioReturns } from '@/lib/utils/portfolioReturns';
 import { buildPortfolioReport } from '@/lib/utils/portfolioReport';
 import { formatPortfolioReport } from '@/lib/utils/portfolioReportText';
 import type { PortfolioReport } from '@/types/portfolios';
@@ -1552,6 +1553,29 @@ export async function buildPeriodEmailData(
 
 type EmailPortfolioSection = Pick<MonthlyEmailData, 'periodSales' | 'drivers' | 'classMoves' | 'allocation' | 'portfolios' | 'trades' | 'periodReturn'>;
 
+/** One portfolio's row: its status and gain under the name, its value, and its return over the period. */
+function portfolioEmailRow(row: PortfolioReport['rows'][number], fill: number): EmailRankedRow {
+  const base = { label: row.name, caption: row.status, amount: formatEur(row.value), fill };
+  if (row.returnPct == null) return base;
+  const shown = Math.round(row.returnPct * 10) / 10;
+  const gain = Math.round(row.gain ?? 0);
+  return {
+    ...base,
+    caption: gain === 0 ? row.status : `${row.status} · ${gain > 0 ? 'guadagno' : 'perdita'} ${formatEur(Math.abs(gain))}`,
+    trailing: `${shown > 0 ? '+' : shown < 0 ? '−' : ''}${formatPercentageIt(Math.abs(shown), 1)}`,
+    ...(shown !== 0 ? { trailingSign: shown > 0 ? ('positive' as const) : ('negative' as const) } : {}),
+  };
+}
+
+/** The window's dividend records as receipts: the page's own reading of the registry (`dividendReceiptsService.ts`). */
+function readWindowDividends(docs: FirebaseFirestore.QueryDocumentSnapshot[]): DividendReceipt[] {
+  return docs.flatMap((doc) => {
+    const data = doc.data();
+    const paymentDate = data.paymentDate?.toDate?.();
+    return paymentDate instanceof Date ? [{ ...data, paymentDate, exDate: data.exDate?.toDate?.() } as DividendReceipt] : [];
+  });
+}
+
 /**
  * The portfolio half of the email, measured with the pages' own functions (F1b,
  * lib/utils/emailPortfolio.ts): Storico's Driver over the window, the Allocazione comparison on
@@ -1635,7 +1659,16 @@ async function buildEmailPortfolio(input: {
   if (!portfoliosDocument) console.error(`[emailPortfolio] Portfolios read failed for user ${userId}`);
   if (current?.byAsset?.length && portfoliosDocument) {
     try {
-      portfolios = buildPortfolioReport({ document: portfoliosDocument, assets: assetsAtSnapshot(assets, current.byAsset).assets, transactions, until: windowEnd });
+      const returns = measurePortfolioReturns({
+        portfolioIds: portfoliosDocument.portfolios.map((portfolio) => portfolio.id),
+        assetIds: new Set(assets.map((asset) => asset.id)),
+        snapshots,
+        transactions,
+        dividends: readWindowDividends(input.dividendDocs),
+        from: { year, month: input.windowStartMonth },
+        to: { year, month },
+      });
+      portfolios = buildPortfolioReport({ document: portfoliosDocument, assets: assetsAtSnapshot(assets, current.byAsset).assets, transactions, until: windowEnd, returns });
     } catch (error) {
       console.error(`[emailPortfolio] Portfolios failed for user ${userId}:`, error);
     }
@@ -1671,11 +1704,7 @@ async function buildEmailPortfolio(input: {
       base.pensionFlows,
       base.portfolioFlows,
       {
-        dividends: input.dividendDocs.flatMap((doc) => {
-          const data = doc.data();
-          const paymentDate = data.paymentDate?.toDate?.();
-          return paymentDate instanceof Date ? [{ ...data, paymentDate } as DividendReceipt] : [];
-        }),
+        dividends: readWindowDividends(input.dividendDocs),
         trades: transactions,
         excludedAssetIds: base.excludedAssetIds,
       },
@@ -2158,9 +2187,9 @@ export function generateEmailHtml(data: MonthlyEmailData, comparisonData?: Perio
       emailTile({
         eyebrow: 'Portafogli',
         scope: rows.length === 1 ? '1 portafoglio' : `${rows.length} portafogli`,
-        reading: [{ text: 'Ognuno misurato sul proprio target. Il totale non ha un target.' }],
+        reading: [{ text: `Ognuno misurato sul proprio target. Il totale non ha un target.${rows.some((row) => row.returnPct != null) ? ' A destra, il rendimento dei suoi strumenti nel periodo.' : ''}` }],
         body: emailRankedRows([
-          ...rows.map((row) => ({ label: row.name, caption: row.status, amount: formatEur(row.value), fill: share(row.value) })),
+          ...rows.map((row) => portfolioEmailRow(row, share(row.value))),
           ...(outsideValue > 0.5 ? [{ label: OUTSIDE_LABEL, amount: formatEur(outsideValue), fill: share(outsideValue) }] : []),
         ]),
       }),

@@ -220,6 +220,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 - **Separate portfolios** (2026-12-23): when the account has some, the period email has no «Allocazione» tile and no off-target clause; a
   «Portafogli» tile says one row each at the period's end (`buildPortfolioReport`, trades up to that day), and so do the prompt, the PDF
   and the assistant. A failed read of the portfolios leaves the tile out rather than judging the total.
+  Tile and prompt (never the PDF) also say each one's return and gain over the period (`measurePortfolioReturns`, fase 5).
 
 ## The vault and TheBull (F3, doc/ai-open-models-wiki.md § 5)
 

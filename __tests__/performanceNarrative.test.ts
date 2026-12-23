@@ -358,6 +358,7 @@ describe('PERFORMANCE_CLOSED_ASIDES', () => {
     expect(PERFORMANCE_CLOSED_ASIDES).toEqual({
       'rend-benchmark': 'contro i portafogli modello',
       'rend-contributi': 'capitale entrato nel periodo',
+      'rend-portafogli': 'rendimento di ognuno',
       'rend-attribuzione': 'per strumento',
       'rend-capitale': 'versato e mercato',
       'rend-rischio': 'volatilità, Sharpe e drawdown',

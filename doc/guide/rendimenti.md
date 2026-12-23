@@ -261,6 +261,12 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   unattributed part exceeds `RESIDUAL_ALERT_SHARE` (2%) of its starting base is NAMED in the reading
   (`residualMonths`) — where to look, never what happened.
 
+## Rendimenti — Portafogli (fork, 2026-12-23)
+
+Only with separate portfolios (`PortafogliTile`, section `rend-portafogli`, before Da dove viene il rendimento; a failed read of the
+portfolios is an `ErrorNotice` in its place). Return and gain of each one's instruments over the page's period: the rules in
+`doc/guide/portafogli.md` § Il rendimento di ognuno. `DividendReceipt.exDate` exists for it.
+
 ## Composizione mobile
 
 Composed on 2026-10-14 (its spec, retired the same day, is in `git log -- doc/mobile/`; the primitives and the sample page are Hall of Fame's, doc/guide/hall-of-fame.md § Composizione mobile): below `desktop:` the page is one sequence, the desktop DOM — the reading order on every device, never a CSS `order` swap (DESIGN.md → The First-Screen Rule); at 1440 it is the page above with three declared changes — the verdict's punctuation where the cut lands, Plusvalenze in error and Benchmark in error (below) — and the «dal massimo del periodo» clause in the verdict's sequel. The rules are DESIGN.md's (§ 5 → Small-Screen Composition: The First-Screen, Lifted-Figure, Closed-Row and Binding-Clause Rules); here is what this page does with them.

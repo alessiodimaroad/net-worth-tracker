@@ -45,6 +45,11 @@ export async function getDividendReceipts(ownerId: string): Promise<DividendRece
   return receipts;
 }
 
+const optionalDate = (value: unknown): Date | undefined => {
+  const date = (value as { toDate?: () => Date } | undefined)?.toDate?.();
+  return date instanceof Date ? date : undefined;
+};
+
 const optionalNumber = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 
 /**
@@ -58,6 +63,7 @@ function toDividendReceipt(data: Record<string, unknown>, paymentDate: Date): Di
   return {
     assetId: data.assetId as string,
     paymentDate,
+    exDate: optionalDate(data.exDate),
     netAmount: Number(data.netAmount ?? 0),
     netAmountEur: optionalNumber(data.netAmountEur),
     grossAmount: optionalNumber(data.grossAmount),

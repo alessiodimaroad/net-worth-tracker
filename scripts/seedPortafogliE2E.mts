@@ -33,6 +33,8 @@ const now = new Date();
 /**
  * `data` = only the data, for a spec that starts over with its session open: a new password would revoke it.
  * `assigned` = the same, with the two portfolios created, the instruments classified and every trade divided.
+ * `returns` = `assigned` plus seven month-end snapshots: everything stays at its 90 € of cost but Azioni USA, 108 € in the last
+ * three. Medio termine +1.728 € on 36.000 (+4,8%), Lungo termine +2.592 € on 14.400 (+18%).
  */
 if (process.argv[2] === undefined) {
   try {
@@ -93,7 +95,7 @@ await db.collection('expenses').doc('pf-pranzo').set({ ...expense, subCategoryId
 await rebuildExpenseTotalsFor(db, [UID]);
 const closes = Array.from({ length: 200 }, (_, index) => ({ day: iso(daysAgo(200 - index)), eur: index === 199 ? 125 : 100 }));
 await db.collection('market-closes').doc('FEN.MI').set({ ticker: 'FEN.MI', from: closes[0].day, fetchedAt: new Date(now.getTime() + 86_400_000).toISOString(), lastDay: closes[199].day, closes: JSON.stringify(closes) });
-if (process.argv[2] === 'assigned') {
+if (process.argv[2] === 'assigned' || process.argv[2] === 'returns') {
   const line = (assetClass: string, percent: number, subCategory?: string) => ({ assetClass, percent, ...(subCategory ? { subCategory } : {}) });
   await db.collection('portfolios').doc(UID).set({
     userId: UID,
@@ -114,6 +116,24 @@ if (process.argv[2] === 'assigned') {
       trades.map((_, index) => db.collection('assetTransactions').doc(`${id}-${index + 1}`).update({ portfolioShares: [{ portfolioId: index === 0 ? 'pf-medio' : 'pf-lungo', percent: 100 }] }))
     ),
   ]);
+}
+if (process.argv[2] === 'returns') {
+  for (let offset = -6; offset <= 0; offset += 1) {
+    const at = new Date(now.getFullYear(), now.getMonth() + offset + 1, 0, 18);
+    const byAsset = INSTRUMENTS.map(({ id, ticker, name, trades }) => {
+      const quantity = trades.slice(0, Math.max(0, offset + 6)).reduce((sum, value) => sum + value, 0);
+      const price = id === 'pf-usa' && offset >= -2 ? 108 : 90;
+      return { assetId: id, ticker, name, quantity, price, totalValue: quantity * price };
+    }).filter((row) => row.quantity > 0);
+    // What is not bought yet is still on the account: the total never jumps because of a purchase.
+    const cash = 5000 + 90 * INSTRUMENTS.reduce((sum, { trades }) => sum + trades.slice(Math.max(0, offset + 6)).reduce((left, value) => left + value, 0), 0);
+    const total = cash + byAsset.reduce((sum, row) => sum + row.totalValue, 0);
+    byAsset.push({ assetId: 'pf-conto', ticker: '', name: 'Conto Investimenti', quantity: cash, price: 1, totalValue: cash });
+    await db.collection('monthly-snapshots').doc(`${UID}-${at.getFullYear()}-${at.getMonth() + 1}`).set({
+      userId: UID, year: at.getFullYear(), month: at.getMonth() + 1, totalNetWorth: total, liquidNetWorth: total, illiquidNetWorth: 0,
+      byAssetClass: { cash, equity: total - cash }, assetAllocation: {}, byAsset, createdAt: offset === 0 ? now : at,
+    });
+  }
 }
 console.info('  ✓ portafogli: 5 instruments, 7 trades, 1 account, no portfolio');
 process.exit(0);

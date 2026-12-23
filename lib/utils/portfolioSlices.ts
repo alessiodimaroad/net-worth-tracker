@@ -55,7 +55,9 @@ function takeProportionally(units: Record<string, number>, amount: number): void
  */
 export function portfolioQuantities(
   transactions: readonly AssetTransaction[],
-  portfolioIds: ReadonlySet<string>
+  portfolioIds: ReadonlySet<string>,
+  /** After every trade, in replay order: the units before and after it, for whoever needs the history (portfolioReturns.ts). */
+  onTrade?: (trade: AssetTransaction, before: Record<string, number>, after: Record<string, number>) => void
 ): PortfolioQuantities {
   const units: Record<string, number> = { [OUTSIDE]: 0 };
   const oversoldTransactionIds: string[] = [];
@@ -73,14 +75,14 @@ export function portfolioQuantities(
     units[OUTSIDE] += Math.max(0, left);
   };
 
-  for (const trade of sortTransactionsForReplay([...transactions])) {
+  const apply = (trade: AssetTransaction) => {
     const shares = knownShares(trade.portfolioShares, portfolioIds);
     if (trade.type === 'buy') {
       add(trade, shares);
     } else if (trade.type === 'sell') {
       if (shares.length === 0) {
         takeProportionally(units, trade.quantity);
-        continue;
+        return;
       }
       let missing = 0;
       let left = trade.quantity;
@@ -104,6 +106,12 @@ export function portfolioQuantities(
       if (before <= EPSILON) add(trade, shares);
       else for (const key of Object.keys(units)) units[key] *= trade.quantity / before;
     }
+  };
+
+  for (const trade of sortTransactionsForReplay([...transactions])) {
+    const before = onTrade && { ...units };
+    apply(trade);
+    if (onTrade && before) onTrade(trade, before, { ...units });
   }
 
   return { units, total: sum(), oversoldTransactionIds, unassignedTransactionIds };

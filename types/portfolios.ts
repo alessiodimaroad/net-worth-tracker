@@ -82,6 +82,9 @@ export interface PortfolioReport {
     /** «in linea», «2 voci fuori soglia», «1 strumento da classificare», «vuoto». */
     status: string;
     unclassifiedValue: number;
+    /** Over the report's own period (`portfolioReturns.ts`), only when its writer measured it; null = not measurable. */
+    returnPct?: number | null;
+    gain?: number;
     lines: Array<{ label: string; currentPct: number; targetPct: number; differenceValue: number; offTarget: boolean }>;
   }>;
   outsideValue: number;

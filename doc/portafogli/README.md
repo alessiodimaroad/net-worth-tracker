@@ -68,13 +68,27 @@ owns into portfolios, each with its own target, rule and orders. How it works an
   and loans stay out as always. The liquidity left out covers the emergency fund before the plan's does. The yearly saving stays
   the whole account's: no part of it is taken away for the portfolios left out.
 
+### Fase 5 (2026-12-23)
+
+- **D-PF25 · The return is of the instruments, rebuilt from what is already saved.** Quantities from the ledger, prices from the
+  month-end snapshots; nothing new is stored, so assigning an old trade changes that portfolio's past. Accounts and assets with no
+  trades stay out: which part belonged to whom in a past month is not recorded.
+- **D-PF26 · Rendimenti's own measure.** Sub-periods between month ends, chained, money in weighed for half the period, gross of tax,
+  net of fees; a gross dividend goes to whoever held the instrument the day before the ex-date. Never annualised. A position from
+  before the ledger enters at its first month's price; a quantity correction moves no money.
+- **D-PF27 · A missing price is said, never filled in.** The month joins the next one with every price; a measure that starts late
+  or stops early says from when or until when. A deleted instrument leaves at its last price.
+- **D-PF28 · Shown in Rendimenti and in the periodic emails.** «Portafogli» is there only with portfolios, on the page's period; the
+  page's own figures do not change. A portfolio outside the wealth never enters: its page has its own result. PDF and assistant say
+  the targets only.
+
 ## Phases
 
 1. Portfolios, target, operations, Allocazione, emails/PDF/assistant (done).
 2. A portfolio outside the wealth (a plan for somebody else), fed by expenses (done).
 3. The accumulation plan divided among portfolios (done).
 4. FIRE: which portfolios count (done).
-5. Return per portfolio.
+5. Return per portfolio (done).
 
 A plan that is not divided, and FIRE without a choice, read the account's one target, still edited in Strategia › Tutto;
 the model portfolio and the optimizer's criteria are hidden there while portfolios exist, so no second target is shown.

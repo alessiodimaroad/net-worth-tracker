@@ -61,3 +61,13 @@ Decisions D-PF10–D-PF15 in `doc/portafogli/README.md`. Page `/dashboard/alloca
 
 Blind spots: Yahoo's closes are adjusted for splits, so a split after a payment changes the units of the ones priced later;
 the 26% of an estimated sale tax is fixed; a payment waiting for its price counts as liquidity.
+
+## Il rendimento di ognuno (fase 5)
+
+- `lib/utils/portfolioReturns.ts` (`measurePortfolioReturns`, pure) replays the ledger through `portfolioQuantities`' `onTrade` and
+  measures every portfolio plus `OUTSIDE`; the words are in `portfolioReturnsNarrative.ts`, the tile in
+  `components/performance/tiles/PortafogliTile.tsx`, the email's rows in `portfolioReport.ts` (`returnPct`, `gain`).
+- It takes the RAW snapshots (`useSnapshots`), never Rendimenti's projected base: that one drops the instruments left out of the base.
+- The gains of the rows add up to the gain of every instrument with trades. They do NOT add up to the page's: that one has the
+  liquidity and the assets with no trades.
+- Blind spot: the running month stops at the day its snapshot was written, so a trade of this morning is not in the figure yet.
