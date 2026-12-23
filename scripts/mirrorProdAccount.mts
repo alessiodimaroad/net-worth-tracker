@@ -33,8 +33,8 @@ const EMULATOR_ENV = {
   FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099',
   GCLOUD_PROJECT: 'demo-net-worth',
 };
-const USER_COLLECTIONS = ['assets', 'expenses', 'expenseCategories', 'monthly-snapshots', 'assetTransactions', 'pensionContributions', 'dividends', 'costCenters', 'goals', 'assistantThreads', 'accumulationPlans'];
-const PER_USER_DOCS = ['users', 'modelPortfolios', 'portfolios', 'assetAllocationTargets', 'assetTransactionsMeta', 'budgets', 'hall-of-fame', 'userPreferences', 'performance-cache', 'exposure-cache', 'dashboardOverviewSummaries', 'expense-totals-meta'];
+const USER_COLLECTIONS = ['assets', 'expenses', 'expenseCategories', 'monthly-snapshots', 'assetTransactions', 'pensionContributions', 'dividends', 'costCenters', 'goals', 'assistantThreads', 'accumulationPlans', 'externalTrades'];
+const PER_USER_DOCS = ['users', 'modelPortfolios', 'portfolios', 'externalPortfolios', 'assetAllocationTargets', 'assetTransactionsMeta', 'budgets', 'hall-of-fame', 'userPreferences', 'performance-cache', 'exposure-cache', 'dashboardOverviewSummaries', 'expense-totals-meta'];
 /** Rebuilt in the emulator from the copied rows, never copied (doc/totali-mensili/README.md § 7.3): only removed. */
 const DERIVED_USER_COLLECTIONS = ['expense-totals'];
 

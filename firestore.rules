@@ -342,6 +342,18 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Portafogli fuori dal patrimonio, le loro operazioni e le chiusure di mercato in cache:
+    // solo /api/external-portfolios e il cron (Admin SDK).
+    match /externalPortfolios/{userId} {
+      allow read, write: if false;
+    }
+    match /externalTrades/{tradeId} {
+      allow read, write: if false;
+    }
+    match /market-closes/{ticker} {
+      allow read, write: if false;
+    }
+
     // Collezione account-access - concessioni di accesso delegato (doc id = ownerUid)
     // Lettura: il proprietario, o un membro elencato (abilita sia get() delle rules
     //   sopra sia la query array-contains con cui il viewer scopre gli account condivisi).

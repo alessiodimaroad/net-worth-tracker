@@ -13,7 +13,7 @@ interface PortfoliosEntryTileProps {
   ownerId: string;
   assets: Asset[];
   currentTargets: AssetAllocationTarget | null;
-  onCreated: (portfolioId: string) => void;
+  onCreated: (portfolioId: string, inNetWorth: boolean) => void;
 }
 
 export function PortfoliosEntryTile({ ownerId, assets, currentTargets, onCreated }: PortfoliosEntryTileProps) {
@@ -23,7 +23,7 @@ export function PortfoliosEntryTile({ ownerId, assets, currentTargets, onCreated
     <div className="mt-3">
       <Tile
         eyebrow="Portafogli separati"
-        reading={[{ text: 'Hai strategie con orizzonti diversi? Dividi il patrimonio in più portafogli, ognuno con il suo target e i suoi ordini. Il totale resta visibile, senza giudizi.' }]}
+        reading={[{ text: 'Hai strategie con orizzonti diversi? Dividi il patrimonio in più portafogli, ognuno con il suo target e i suoi ordini. Il totale resta visibile, senza giudizi. Puoi anche seguirne uno per un’altra persona, fuori dal tuo patrimonio.' }]}
       >
         <div className="mt-3">
           <Button size="sm" variant="outline" className="h-11 desktop:h-8" onClick={() => setOpen(true)} disabled={isDemo}>
@@ -38,9 +38,10 @@ export function PortfoliosEntryTile({ ownerId, assets, currentTargets, onCreated
           portfolios={[]}
           assets={assets}
           currentTargets={currentTargets}
-          onSaved={(portfolioId) => {
+          canChooseWealth
+          onSaved={(portfolioId, _isNew, inNetWorth) => {
             setOpen(false);
-            onCreated(portfolioId);
+            onCreated(portfolioId, inNetWorth);
           }}
         />
       )}

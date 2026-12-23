@@ -191,6 +191,8 @@ export type RenewalFields = Pick<
   | 'costCenterName'
   | 'personalMemberId'
   | 'excludeFromBudget'
+  | 'externalPortfolioId'
+  | 'externalInstrumentId'
   | 'debitCheckOff'
   | 'recurringFrequency'
   | 'recurringDay'
@@ -248,6 +250,8 @@ export function buildRenewal(last: Expense, term: number): Renewal {
     costCenterName: last.costCenterName,
     personalMemberId: last.personalMemberId,
     excludeFromBudget: last.excludeFromBudget,
+    externalPortfolioId: last.externalPortfolioId,
+    externalInstrumentId: last.externalInstrumentId,
     debitCheckOff: last.debitCheckOff,
     recurringFrequency: frequency,
     recurringDay,

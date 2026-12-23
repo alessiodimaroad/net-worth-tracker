@@ -433,6 +433,8 @@ function buildSingleExpenseDoc(
     personalMemberId: expenseData.personalMemberId,
     // «Fuori dal budget» is stored only when set: absent means counted (types/expenses.ts).
     excludeFromBudget: expenseData.excludeFromBudget ? true : undefined,
+    externalPortfolioId: expenseData.externalPortfolioId,
+    externalInstrumentId: expenseData.externalInstrumentId,
     // Accantonamenti (lib/utils/provisions.ts): set by the form on single spending rows only.
     provision: expenseData.provision,
     provisionDue: expenseData.provisionDue,
@@ -592,6 +594,8 @@ async function createRecurringExpenses(
         personalMemberId: expenseData.personalMemberId,
         // And so is «Fuori dal budget»: every occurrence is out, or none is.
         excludeFromBudget: expenseData.excludeFromBudget ? true : undefined,
+        externalPortfolioId: expenseData.externalPortfolioId,
+        externalInstrumentId: expenseData.externalInstrumentId,
         // «Chiedimi se è arrivato» switched off: on EVERY row of the series (doc/promemoria-ricorrenze § 5.7).
         debitCheckOff: expenseData.debitCheckOff ? true : undefined,
         transferFeeExpenseId: feeDoc?.ref.id,
@@ -734,6 +738,8 @@ async function createInstallmentExpenses(
         personalMemberId: expenseData.personalMemberId,
         // And so is «Fuori dal budget»: every instalment is out, or none is.
         excludeFromBudget: expenseData.excludeFromBudget ? true : undefined,
+        externalPortfolioId: expenseData.externalPortfolioId,
+        externalInstrumentId: expenseData.externalInstrumentId,
         // «Chiedimi se è arrivato» switched off: on EVERY row of the series (doc/promemoria-ricorrenze § 5.7).
         debitCheckOff: expenseData.debitCheckOff ? true : undefined,
         transferFeeExpenseId: feeDoc?.ref.id,
@@ -1851,6 +1857,8 @@ async function writeOccurrencesAfter(
     costCenterName: fields.costCenterName,
     personalMemberId: fields.personalMemberId,
     excludeFromBudget: fields.excludeFromBudget,
+    externalPortfolioId: fields.externalPortfolioId,
+    externalInstrumentId: fields.externalInstrumentId,
     debitCheckOff: fields.debitCheckOff,
   };
   return { renewal, written: await writeExpenseRows(userId, formData, fields.categoryName, fields.subCategoryName, now, fee) };

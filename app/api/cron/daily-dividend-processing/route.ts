@@ -7,6 +7,7 @@ import {
   runExpenseCreation,
   runNextCouponScheduling,
 } from '@/lib/server/dividendProcessor';
+import { syncExternalPortfolios } from '@/lib/server/externalPortfolios';
 import { CronRunRecorder } from '@/lib/server/cronRun';
 import { verifyCronSecret } from '@/lib/server/apiAuth';
 import { ALLOWED_USERS_COLLECTION } from '@/types/account';
@@ -46,7 +47,7 @@ export async function GET(request: NextRequest) {
   const summary: Record<string, unknown> = {};
 
   try {
-    // Every ADMITTED user (doc/sicurezza/S2-utenti-ammessi.md RU5); the three phases read only the id.
+    // Every ADMITTED user (doc/sicurezza/S2-utenti-ammessi.md RU5); the four phases read only the id.
     const usersSnapshot = await adminDb.collection(ALLOWED_USERS_COLLECTION).get();
     const users = usersSnapshot.docs;
 
@@ -103,6 +104,22 @@ export async function GET(request: NextRequest) {
           errors: couponResult.errors,
         };
         return { failed: couponResult.errors > 0, counts: { scheduled: couponResult.scheduled, skipped: couponResult.skipped, errors: couponResult.errors } };
+      });
+
+      // Phase 4: the portfolios outside the wealth follow the day's linked expenses, at the day's prices
+      await run.phase('external-portfolios', async () => {
+        let changed = 0;
+        let errors = 0;
+        for (const { id } of users) {
+          await syncExternalPortfolios(id, { fresh: true }).then(
+            (state) => { changed += state.changed; },
+            (error: unknown) => {
+              errors += 1;
+              console.error(`External portfolios not synced for ${id}:`, error);
+            }
+          );
+        }
+        return { failed: errors > 0, counts: { changed, errors } };
       });
     }
   } catch (error) {

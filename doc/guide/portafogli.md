@@ -38,3 +38,25 @@ Several portfolios in one account, each with its target and orders (fork, 2026-1
   the liquidity or what is left in it.
 - Accumulo and FIRE still read the account's one target (phases 3 and 4).
 - The panel is plain tiles at every width: no closed rows on a phone, so it is outside the first-screen budget.
+
+## Portafogli fuori dal patrimonio (fase 2)
+
+Decisions D-PF10–D-PF15 in `doc/portafogli/README.md`. Page `/dashboard/allocation/external/[portfolioId]`, reached from the tile
+«Fuori dal tuo patrimonio» at the foot of Bilanciamento; it is not in the menu.
+
+- **Files**: `types/externalPortfolios.ts`; pure `lib/utils/externalPortfolio.ts` (plan from the expenses, price of a day, replay,
+  summary, history), `externalPortfolioNarrative.ts`, `externalPaymentChoice.ts`; server `lib/server/externalPortfolios.ts` and
+  `marketCloses.ts`; routes `app/api/external-portfolios/*` and `app/api/portfolios/[portfolioId]/move`; `components/external-portfolios/*`.
+- **Reading is syncing**: `useExternalPortfolios` POSTs `/sync` (staleTime 0; the demo only GETs). The evening run
+  (`daily-dividend-processing`, phase `external-portfolios`) does the same with fresh closes. An operation of an expense has the
+  id `expense_{expenseId}`, so it can never be made twice.
+- **Closes**: `market-closes/{ticker}`, shared by all accounts, 6 hours, daily closes already in euro at the rate of each day
+  (Frankfurter), pence divided by 100. A failed read keeps the saved ones.
+- **Target and orders** reuse `buildPortfolioBalance`: the instruments become `Asset`-shaped objects in memory, never saved.
+- **The form**: «Versamento per» appears on a spending row only with an external portfolio; a new row follows its linked
+  sub-category until touched, a saved one never changes by itself. Series, instalments and renewals carry the link on every row.
+- **Tests**: `externalPortfolio`, `externalPortfoliosServer`, `externalPaymentChoice`, `externalPortfolioIsolation`;
+  `e2e/esterno.portafogli{,.mobile}.spec.ts`.
+
+Blind spots: Yahoo's closes are adjusted for splits, so a split after a payment changes the units of the ones priced later;
+the 26% of an estimated sale tax is fixed; a payment waiting for its price counts as liquidity.

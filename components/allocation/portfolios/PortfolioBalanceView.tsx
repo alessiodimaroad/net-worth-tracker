@@ -31,16 +31,42 @@ const MODES: ReadonlyArray<{ value: PortfolioOrderMode; label: string }> = [
   { value: 'withdraw', label: 'Preleva' },
 ];
 
-interface PortfolioBalanceViewProps {
+interface PortfolioBalanceTilesProps {
   row: PortfolioRow;
   onCashViewChange: (view: CashView) => void;
-  onAssign: () => void;
   onClassify: () => void;
   onEdit: () => void;
+  /** Where the operation is registered, after «l'app propone». */
+  ordersNote: string;
+}
+
+interface PortfolioBalanceViewProps extends Omit<PortfolioBalanceTilesProps, 'ordersNote'> {
+  onAssign: () => void;
   isDemo: boolean;
 }
 
-export function PortfolioBalanceView({ row, onCashViewChange, onAssign, onClassify, onEdit, isDemo }: PortfolioBalanceViewProps) {
+export function PortfolioBalanceView({ row, onAssign, ...tiles }: PortfolioBalanceViewProps) {
+  const { portfolio, balance } = row;
+  const isEmpty = balance.instrumentsValue <= 0 && balance.cashValue <= 0;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="pt-1">
+        <PageVerdict verdict={buildPortfolioVerdict(portfolio, balance, resolveRebalanceRule(portfolio).band)} ariaLabel={`Verdetto di ${portfolio.name}`} />
+      </div>
+      {isEmpty && (
+        <div>
+          <Button onClick={onAssign} disabled={tiles.isDemo}>
+            Assegna operazioni e conti
+          </Button>
+        </div>
+      )}
+      <PortfolioBalanceTiles row={row} {...tiles} ordersNote="Registrando l’operazione scegli a quale portafoglio va." />
+    </div>
+  );
+}
+
+/** Target and Ordini alone: the page of a portfolio outside the wealth draws them under its own verdict. */
+export function PortfolioBalanceTiles({ row, onCashViewChange, onClassify, onEdit, ordersNote }: PortfolioBalanceTilesProps) {
   const { portfolio, balance } = row;
   const rule = resolveRebalanceRule(portfolio);
   const colors = useActionColors();
@@ -50,90 +76,76 @@ export function PortfolioBalanceView({ row, onCashViewChange, onAssign, onClassi
   const [amountText, setAmountText] = useState('1000');
   const amount = parseItalianNumber(amountText) ?? 0;
   const orders = buildPortfolioOrders(balance, mode, amount);
-  const isEmpty = balance.instrumentsValue <= 0 && balance.cashValue <= 0;
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="pt-1">
-        <PageVerdict verdict={buildPortfolioVerdict(portfolio, balance, rule.band)} ariaLabel={`Verdetto di ${portfolio.name}`} />
+    <div className="grid grid-cols-1 gap-3 desktop:grid-cols-12">
+      <div className={cn(TILE_CELL_CLASS, 'desktop:col-span-7 desktop:self-start')}>
+        <Tile eyebrow="Target" aside={<CashViewPill value={balance.cashView} onChange={onCashViewChange} />} reading={describeBalanceReading(balance, portfolio.cashTargetPct)}>
+          <ul className="mt-2 divide-y divide-border" aria-label="Voci del target">
+            {balance.lines.filter((line) => line.kind !== 'cash').map((line) => (
+              <LineRow key={line.key} line={line} color={colors[line.action]} suspended={!balance.canOrder} />
+            ))}
+            <CashRow balance={row.balance} color={colors} />
+          </ul>
+          <p className="mt-3 border-t border-border pt-3.5 text-[11px] leading-[1.5] text-muted-foreground">
+            {describeBalanceFooter(balance)}{' '}
+            <button type="button" className={TILE_FOOTER_ACTION_CLASS} onClick={onEdit}>
+              Modifica target
+            </button>
+          </p>
+        </Tile>
       </div>
-      {isEmpty && (
-        <div>
-          <Button onClick={onAssign} disabled={isDemo}>
-            Assegna operazioni e conti
-          </Button>
-        </div>
-      )}
 
-      <div className="grid grid-cols-1 gap-3 desktop:grid-cols-12">
-        <div className={cn(TILE_CELL_CLASS, 'desktop:col-span-7 desktop:self-start')}>
-          <Tile eyebrow="Target" aside={<CashViewPill value={balance.cashView} onChange={onCashViewChange} />} reading={describeBalanceReading(balance, portfolio.cashTargetPct)}>
-            <ul className="mt-2 divide-y divide-border" aria-label="Voci del target">
-              {balance.lines.filter((line) => line.kind !== 'cash').map((line) => (
-                <LineRow key={line.key} line={line} color={colors[line.action]} suspended={!balance.canOrder} />
+      <div className="flex flex-col gap-3 desktop:col-span-5">
+        {balance.unclassified.holdings.length > 0 && (
+          <Tile eyebrow="Da classificare" reading={[{ text: 'Non sono contati in nessuna voce: ' }, { text: cachedFormatCurrencyEUR(balance.unclassified.value, true), mono: true }, { text: '.' }]}>
+            <ul className="mt-2 divide-y divide-border">
+              {balance.unclassified.holdings.map((holding) => (
+                <li key={holding.id} className="flex items-center justify-between gap-3 py-2.5 text-[13px]">
+                  <span className="min-w-0 truncate">{holdingLabel(holding)}</span>
+                  <span className="shrink-0 font-mono tabular-nums">{cachedFormatCurrencyEUR(holding.value, true)}</span>
+                </li>
               ))}
-              <CashRow balance={row.balance} color={colors} />
             </ul>
-            <p className="mt-3 border-t border-border pt-3.5 text-[11px] leading-[1.5] text-muted-foreground">
-              {describeBalanceFooter(balance)}{' '}
-              <button type="button" className={TILE_FOOTER_ACTION_CLASS} onClick={onEdit}>
-                Modifica target
-              </button>
-            </p>
+            <div className="mt-3">
+              <Button size="sm" className="h-11 desktop:h-8" onClick={onClassify}>
+                Classifica gli strumenti
+              </Button>
+            </div>
           </Tile>
-        </div>
-
-        <div className="flex flex-col gap-3 desktop:col-span-5">
-          {balance.unclassified.holdings.length > 0 && (
-            <Tile eyebrow="Da classificare" reading={[{ text: 'Non sono contati in nessuna voce: ' }, { text: cachedFormatCurrencyEUR(balance.unclassified.value, true), mono: true }, { text: '.' }]}>
-              <ul className="mt-2 divide-y divide-border">
-                {balance.unclassified.holdings.map((holding) => (
-                  <li key={holding.id} className="flex items-center justify-between gap-3 py-2.5 text-[13px]">
-                    <span className="min-w-0 truncate">{holdingLabel(holding)}</span>
-                    <span className="shrink-0 font-mono tabular-nums">{cachedFormatCurrencyEUR(holding.value, true)}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-3">
-                <Button size="sm" className="h-11 desktop:h-8" onClick={onClassify}>
-                  Classifica gli strumenti
-                </Button>
-              </div>
-            </Tile>
+        )}
+        <Tile
+          eyebrow="Ordini"
+          aside={<SegmentedPill size="sm" semantics="radio" layoutId="portfolio-order-mode" ariaLabel="Tipo di ordini" options={MODES} value={mode} onChange={setModeChoice} />}
+          reading={describeOrders(orders, mode, balance.canOrder, amount, balance.cashValue)}
+        >
+          {mode !== 'rebalance' && (
+            <div className="mt-3">
+              <label htmlFor={amountId} className={`${TILE_SUB_EYEBROW_CLASS} block`}>
+                {mode === 'contribute' ? 'Quanto vuoi investire?' : 'Quanto vuoi prelevare?'}
+                <span className="sr-only"> in euro</span>
+              </label>
+              <Input
+                id={amountId}
+                type="text"
+                inputMode="decimal"
+                value={amountText}
+                onChange={(event) => setAmountText(event.target.value)}
+                className="mt-1.5 h-11 max-w-[200px] font-mono tabular-nums desktop:h-9"
+              />
+            </div>
           )}
-          <Tile
-            eyebrow="Ordini"
-            aside={<SegmentedPill size="sm" semantics="radio" layoutId="portfolio-order-mode" ariaLabel="Tipo di ordini" options={MODES} value={mode} onChange={setModeChoice} />}
-            reading={describeOrders(orders, mode, balance.canOrder, amount, balance.cashValue)}
-          >
-            {mode !== 'rebalance' && (
-              <div className="mt-3">
-                <label htmlFor={amountId} className={`${TILE_SUB_EYEBROW_CLASS} block`}>
-                  {mode === 'contribute' ? 'Quanto vuoi investire?' : 'Quanto vuoi prelevare?'}
-                  <span className="sr-only"> in euro</span>
-                </label>
-                <Input
-                  id={amountId}
-                  type="text"
-                  inputMode="decimal"
-                  value={amountText}
-                  onChange={(event) => setAmountText(event.target.value)}
-                  className="mt-1.5 h-11 max-w-[200px] font-mono tabular-nums desktop:h-9"
-                />
-              </div>
-            )}
-            {orders.orders.length > 0 && (
-              <ul className="mt-2 divide-y divide-border" aria-label="Ordini proposti">
-                {orders.orders.map((order) => (
-                  <OrderRow key={order.key} order={order} color={colors[order.action]} />
-                ))}
-              </ul>
-            )}
-            <p className="mt-3 border-t border-border pt-3.5 text-[11px] leading-[1.5] text-muted-foreground">
-              Stime sui prezzi di oggi: l’app propone, non compra né vende. Registrando l’operazione scegli a quale portafoglio va.
-            </p>
-          </Tile>
-        </div>
+          {orders.orders.length > 0 && (
+            <ul className="mt-2 divide-y divide-border" aria-label="Ordini proposti">
+              {orders.orders.map((order) => (
+                <OrderRow key={order.key} order={order} color={colors[order.action]} />
+              ))}
+            </ul>
+          )}
+          <p className="mt-3 border-t border-border pt-3.5 text-[11px] leading-[1.5] text-muted-foreground">
+            Stime sui prezzi di oggi: l’app propone, non compra né vende. {ordersNote}
+          </p>
+        </Tile>
       </div>
     </div>
   );

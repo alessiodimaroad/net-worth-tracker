@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   runExpenseCreation: vi.fn(async () => ({ processedCount: 0, errorCount: 0 })),
   runNextCouponScheduling: vi.fn(async () => ({ scheduled: 0, skipped: 0, errors: 0 })),
   createPortfolioSnapshot: vi.fn<(userId: string, options: unknown) => Promise<{ status: string; snapshotId: string }>>(async () => ({ status: 'updated', snapshotId: 's-1' })),
+  syncExternalPortfolios: vi.fn(async () => ({ changed: 0 })),
   evaluateActiveGoals: vi.fn<(userId: string) => Promise<{ skippedReason: string }>>(async () => ({ skippedReason: 'no-goals' })),
 }));
 
@@ -24,6 +25,7 @@ vi.mock('@/lib/server/dividendProcessor', () => ({
   runExpenseCreation: mocks.runExpenseCreation,
   runNextCouponScheduling: mocks.runNextCouponScheduling,
 }));
+vi.mock('@/lib/server/externalPortfolios', () => ({ syncExternalPortfolios: mocks.syncExternalPortfolios }));
 vi.mock('@/lib/services/hallOfFameService.server', () => ({ updateHallOfFame: vi.fn() }));
 // C7: the snapshot is a function the cron calls, not a route it fetches.
 vi.mock('@/lib/server/portfolioSnapshot', () => ({ createPortfolioSnapshot: mocks.createPortfolioSnapshot }));
@@ -63,6 +65,7 @@ beforeEach(() => {
   mocks.runExpenseCreation.mockClear();
   mocks.runNextCouponScheduling.mockClear();
   mocks.evaluateActiveGoals.mockClear();
+  mocks.syncExternalPortfolios.mockClear();
 });
 
 const cronRequest = (route: string) =>
@@ -81,7 +84,7 @@ describe('CR1 — the crons process only the admitted users', () => {
     expect(mocks.evaluateActiveGoals.mock.calls.map((call) => call[0])).toEqual(['owner-1']);
   }, 60_000);
 
-  it('daily-dividend-processing hands only owner-1 to its three phases', async () => {
+  it('daily-dividend-processing hands only owner-1 to its four phases', async () => {
     const { GET } = await import('@/app/api/cron/daily-dividend-processing/route');
     const response = await GET(cronRequest('daily-dividend-processing'));
     expect(response.status).toBe(200);
@@ -89,5 +92,6 @@ describe('CR1 — the crons process only the admitted users', () => {
     expect(idsOf(mocks.runDividendScraping.mock.calls[0])).toEqual(['owner-1']);
     expect(idsOf(mocks.runExpenseCreation.mock.calls[0])).toEqual(['owner-1']);
     expect(idsOf(mocks.runNextCouponScheduling.mock.calls[0])).toEqual(['owner-1']);
+    expect(mocks.syncExternalPortfolios.mock.calls).toEqual([['owner-1', { fresh: true }]]);
   }, 60_000);
 });

@@ -37,6 +37,7 @@ const DECLARED: Record<string, Declaration> = {
   'scripts/seedCostCentersE2E.mts': { kind: 'calls' },
   'scripts/seedSplitE2E.mts': { kind: 'calls' },
   'scripts/seedHallOfFameE2E.mts': { kind: 'calls' },
+  'scripts/seedPortafogliE2E.mts': { kind: 'calls' },
   'scripts/mirrorProdAccount.mts': { kind: 'calls' },
   // ── the totals themselves ──
   'lib/server/expenseTotals.ts': { kind: 'calls' },
@@ -47,6 +48,7 @@ const DECLARED: Record<string, Declaration> = {
   'lib/services/loanMigration.ts': { kind: 'no-call', reason: 'writes debtAssetId only' },
   'lib/services/costCenterService.ts': { kind: 'no-call', reason: 'writes costCenterId/costCenterName only' },
   'lib/services/recurringReminderService.ts': { kind: 'no-call', reason: 'writes the answer fields only (debitCheck*, seriesEndConfirmedOn)' },
+  'lib/server/externalPortfolios.ts': { kind: 'no-call', reason: 'writes externalPortfolioId/externalInstrumentId only' },
   // ── readers ──
   'lib/server/emailPeriodComparison.ts': { kind: 'no-call', reason: 'reads only' },
   'lib/server/monthlyEmailService.ts': { kind: 'no-call', reason: 'reads only' },

@@ -20,7 +20,9 @@ import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { PORTFOLIO_MODELS } from '@/lib/constants/portfolioModels';
+import { useMovePortfolio, useSaveExternalPortfolio } from '@/lib/hooks/useExternalPortfolios';
 import { useSavePortfolio } from '@/lib/hooks/usePortfolios';
+import { Switch } from '@/components/ui/switch';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { ASSET_CLASS_LABELS, ASSET_CLASS_SEQUENCE } from '@/lib/utils/allocationUtils';
 import { describeModalStatus, describeWriteError, type ModalStatus } from '@/lib/utils/dialogNarrative';
@@ -52,7 +54,14 @@ interface PortfolioEditorDialogProps {
   assets: readonly Asset[];
   /** The account's one target, for «Copia il target di oggi». */
   currentTargets?: AssetAllocationTarget | null;
-  onSaved: (portfolioId: string, isNew: boolean) => void;
+  onSaved: (portfolioId: string, isNew: boolean, inNetWorth: boolean) => void;
+  /** The one being changed is outside the wealth. */
+  isExternal?: boolean;
+  /**
+   * Offer «Fa parte del mio patrimonio»: at creation, and on one still empty. Not from inside an
+   * operation: a purchase of one's own only goes to a portfolio of the wealth.
+   */
+  canChooseWealth?: boolean;
 }
 
 const FROM_SCRATCH = 'scratch';
@@ -68,10 +77,14 @@ const toDraft = (lines: readonly PortfolioTargetLine[]): LineDraft[] =>
 /** NaN on purpose for an unreadable text: `findLinesProblem` names it. */
 const toLine = ({ text, ...line }: LineDraft): PortfolioTargetLine => ({ ...line, percent: parseItalianNumber(text) ?? NaN });
 
-export function PortfolioEditorDialog({ onClose, ownerId, portfolio, portfolios, assets, currentTargets, onSaved }: PortfolioEditorDialogProps) {
+export function PortfolioEditorDialog({ onClose, ownerId, portfolio, portfolios, assets, currentTargets, onSaved, isExternal = false, canChooseWealth = false }: PortfolioEditorDialogProps) {
   const id = useId();
   const isDemo = useDemoMode();
-  const save = useSavePortfolio(ownerId);
+  const saveInside = useSavePortfolio(ownerId);
+  const saveOutside = useSaveExternalPortfolio(ownerId);
+  const move = useMovePortfolio(ownerId);
+  const isSaving = saveInside.isPending || saveOutside.isPending || move.isPending;
+  const [inNetWorth, setInNetWorth] = useState(!isExternal);
   const goldName = accountGoldName(assets);
   const [status, setStatus] = useState<ModalStatus>({ phase: 'idle' });
   const [name, setName] = useState(portfolio?.name ?? '');
@@ -122,12 +135,16 @@ export function PortfolioEditorDialog({ onClose, ownerId, portfolio, portfolios,
       ...(portfolio?.rebalanceRule ? { rebalanceRule: portfolio.rebalanceRule } : {}),
       ...(cash ? { cashTargetPct: cash } : {}),
     };
+    // A saved one is written where it is, and moved after.
+    const save = (portfolio ? isExternal : !inNetWorth) ? saveOutside : saveInside;
+    const mustMove = !!portfolio && inNetWorth === isExternal;
     setStatus({ phase: 'submitting' });
     await runGuarded(
       async () => {
         const saved = await save.mutateAsync({ id: portfolio?.id ?? null, input });
+        if (mustMove) await move.mutateAsync({ portfolioId: saved.id, inNetWorth });
         toast.success(portfolio ? 'Portafoglio aggiornato' : 'Portafoglio creato');
-        onSaved(saved.id, !portfolio);
+        onSaved(saved.id, !portfolio, inNetWorth);
       },
       (error) => setStatus({ phase: 'error', message: describeWriteError(error) })
     );
@@ -151,8 +168,8 @@ export function PortfolioEditorDialog({ onClose, ownerId, portfolio, portfolios,
           <Button type="button" variant="outline" onClick={onClose}>
             Annulla
           </Button>
-          <Button type="button" onClick={() => void handleSave()} disabled={!!problem || isDemo || save.isPending}>
-            {save.isPending ? 'Salvataggio...' : portfolio ? 'Salva modifiche' : 'Crea portafoglio'}
+          <Button type="button" onClick={() => void handleSave()} disabled={!!problem || isDemo || isSaving}>
+            {isSaving ? 'Salvataggio...' : portfolio ? 'Salva modifiche' : 'Crea portafoglio'}
           </Button>
         </>
       }
@@ -162,6 +179,20 @@ export function PortfolioEditorDialog({ onClose, ownerId, portfolio, portfolios,
           <Label htmlFor={`${id}-name`}>Nome</Label>
           <Input id={`${id}-name`} value={name} maxLength={40} placeholder="es. Medio termine" onChange={(event) => setName(event.target.value)} />
         </div>
+
+        {canChooseWealth && (
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <Label htmlFor={`${id}-wealth`}>Fa parte del mio patrimonio</Label>
+              <p id={`${id}-wealth-hint`} className="mt-1 text-xs leading-[1.45] text-muted-foreground">
+                {inNetWorth
+                  ? 'Spegnilo per un piano che segui per un’altra persona.'
+                  : 'Non conterà mai in patrimonio, allocazione totale, rendimenti e FIRE. Si alimenta dalle spese. Potrai cambiare idea solo finché è vuoto.'}
+              </p>
+            </div>
+            <Switch id={`${id}-wealth`} aria-describedby={`${id}-wealth-hint`} checked={inNetWorth} onCheckedChange={setInNetWorth} disabled={isDemo} />
+          </div>
+        )}
 
         <div className="space-y-2">
           <p className="text-sm font-medium">Orizzonte</p>

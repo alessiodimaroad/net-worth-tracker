@@ -14,6 +14,7 @@ import { initializeApp, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { allowUser } from './lib/allowUser';
+import { rebuildExpenseTotalsFor } from './lib/rebuildExpenseTotals';
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) {
   console.error('Refusing to seed: FIRESTORE_EMULATOR_HOST is not set. Run this via `npm run e2e:seed:portafogli`.');
@@ -39,13 +40,13 @@ if (process.argv[2] !== 'data') {
   await allowUser(db, UID, EMAIL, 'seed');
 }
 
-for (const name of ['assets', 'assetTransactions', 'expenses', 'monthly-snapshots']) {
+for (const name of ['assets', 'assetTransactions', 'expenses', 'monthly-snapshots', 'externalTrades']) {
   const rows = await db.collection(name).where('userId', '==', UID).get();
   const batch = db.batch();
   rows.docs.forEach((doc) => batch.delete(doc.ref));
   await batch.commit();
 }
-await Promise.all(['portfolios', 'modelPortfolios', 'dashboardOverviewSummaries'].map((name) => db.collection(name).doc(UID).delete()));
+await Promise.all(['portfolios', 'externalPortfolios', 'modelPortfolios', 'dashboardOverviewSummaries'].map((name) => db.collection(name).doc(UID).delete()));
 
 await db.collection('users').doc(UID).set({ userId: UID, email: EMAIL, displayName: 'Portafogli', createdAt: now });
 await db.collection('assetAllocationTargets').doc(UID).set({
@@ -71,5 +72,23 @@ for (const { trades, ...instrument } of INSTRUMENTS) {
 }
 await db.collection('assets').doc('pf-conto').set({ ...base, ticker: '', name: 'Conto Investimenti', assetClass: 'cash', type: 'cash', quantity: 5000, currentPrice: 1 });
 await db.collection('assetTransactionsMeta').doc(UID).set({ userId: UID, migratedAt: now, averageCostEurBackfilledAt: now });
+
+// The plan for somebody else (doc/portafogli/README.md § Fase 2): five monthly gifts of 150 € under «Altro ›
+// Regalo», one lunch that is not one, and the closes of the instrument they buy — the market is not reached
+// from a test. Every close is 100 € but the last, 125 €: 7,5 quote worth 937,50 € on 750 € paid in.
+const iso = (date: Date) => date.toISOString().slice(0, 10);
+const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000);
+await db.collection('expenseCategories').doc('pf-altro').set({
+  userId: UID, name: 'Altro', type: 'variable', color: '#888888', createdAt: now, updatedAt: now,
+  subCategories: [{ id: 'pf-regalo', name: 'Regalo' }, { id: 'pf-pranzi', name: 'Pranzi' }],
+});
+const expense = { userId: UID, type: 'variable', categoryId: 'pf-altro', categoryName: 'Altro', currency: 'EUR', createdAt: now, updatedAt: now };
+for (let index = 0; index < 5; index += 1) {
+  await db.collection('expenses').doc(`pf-regalo-${index + 1}`).set({ ...expense, subCategoryId: 'pf-regalo', subCategoryName: 'Regalo', amount: -150, notes: 'Piano regalo', date: daysAgo(160 - index * 30) });
+}
+await db.collection('expenses').doc('pf-pranzo').set({ ...expense, subCategoryId: 'pf-pranzi', subCategoryName: 'Pranzi', amount: -42, notes: 'Pranzo di lavoro', date: daysAgo(20) });
+await rebuildExpenseTotalsFor(db, [UID]);
+const closes = Array.from({ length: 200 }, (_, index) => ({ day: iso(daysAgo(200 - index)), eur: index === 199 ? 125 : 100 }));
+await db.collection('market-closes').doc('FEN.MI').set({ ticker: 'FEN.MI', from: closes[0].day, fetchedAt: new Date(now.getTime() + 86_400_000).toISOString(), lastDay: closes[199].day, closes: JSON.stringify(closes) });
 console.info('  ✓ portafogli: 5 instruments, 7 trades, 1 account, no portfolio');
 process.exit(0);

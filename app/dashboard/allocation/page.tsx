@@ -67,6 +67,7 @@ import { Compass, Scale, TrendingUp } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useActiveAccount } from '@/contexts/ActiveAccountContext';
+import { externalPortfolioHref } from '@/lib/utils/externalPortfolio';
 import { queryKeys } from '@/lib/query/queryKeys';
 import { useAssets } from '@/lib/hooks/useAssets';
 import { useSettings } from '@/lib/hooks/useSettings';
@@ -216,6 +217,7 @@ const LAZY_TABS = [AccumuloTab, StrategiaTab];
 // The separate portfolios (doc/guide/portafogli.md): two chunks, the panel loaded only by an account that has some.
 const PortfoliosPanel = lazyComponent(() => import('@/components/allocation/portfolios/PortfoliosPanel').then((m) => m.PortfoliosPanel));
 const PortfoliosEntryTile = lazyComponent(() => import('@/components/allocation/portfolios/PortfoliosEntryTile').then((m) => m.PortfoliosEntryTile));
+const ExternalPortfoliosTile = lazyComponent(() => import('@/components/external-portfolios/ExternalPortfoliosTile').then((m) => m.ExternalPortfoliosTile));
 const PORTFOLIOS_SKELETON_CELLS: TileSkeletonCell[] = [{ span: 7, lines: 9 }, { span: 5, lines: 7 }];
 const ACCUMULO_SKELETON_CELLS: TileSkeletonCell[] = [{ span: 7, lines: 8 }, { span: 5, lines: 8 }];
 const STRATEGIA_SKELETON_CELLS: TileSkeletonCell[] = [{ span: 12, lines: 10 }, { span: 7, lines: 8 }, { span: 5, lines: 6 }];
@@ -341,6 +343,8 @@ export default function AllocationPage() {
   const setScope = (portfolioId: string | null) => {
     router.replace(`${pathname}?tab=${activeTab}${portfolioId ? `&portafoglio=${encodeURIComponent(portfolioId)}` : ''}`, { scroll: false });
   };
+  // One outside the wealth has a page of its own (doc/portafogli/README.md § Fase 2).
+  const openExternal = (portfolioId: string) => router.push(externalPortfolioHref(portfolioId));
 
   // What the old `Promise.all` loader composed, now derived once the three reads have answered
   // (`undefined` = not read yet; a settings or goal document that does not exist is `null`).
@@ -720,6 +724,7 @@ export default function AllocationPage() {
           assets={allAssets}
           scope={scope}
           onScopeChange={setScope}
+          onOpenExternal={openExternal}
           currentTargets={targets}
         />
       ) : /* An account with nothing to allocate: the verdict alone (it says what is missing). */
@@ -887,6 +892,7 @@ export default function AllocationPage() {
           <AllocazioneDettaglio frozen={frozenGroup} excluded={excludedGroup} />
       </>
       )}
+      {ownerId && <ExternalPortfoliosTile fallback={null} ownerId={ownerId} />}
           </TabsContent>
         )}
 
@@ -928,6 +934,7 @@ export default function AllocationPage() {
                 assets={allAssets}
                 scope={scope}
                 onScopeChange={setScope}
+                onOpenExternal={openExternal}
                 currentTargets={targets}
                 sharedStrategy={strategiaTab}
               />
@@ -935,7 +942,7 @@ export default function AllocationPage() {
             {ownerId && !hasPortfolios && (
               <>
                 {strategiaTab}
-                <PortfoliosEntryTile fallback={null} ownerId={ownerId} assets={allAssets} currentTargets={targets} onCreated={setScope} />
+                <PortfoliosEntryTile fallback={null} ownerId={ownerId} assets={allAssets} currentTargets={targets} onCreated={(id, inNetWorth) => (inNetWorth ? setScope(id) : openExternal(id))} />
               </>
             )}
           </TabsContent>

@@ -26,10 +26,26 @@ owns into portfolios, each with its own target, rule and orders. How it works an
 - **D-PF9 · Server only.** `portfolios/{ownerId}` goes through `/api/portfolios`; the rules deny the client explicitly and
   nothing has to be published for the feature to work.
 
+### Fase 2 (2026-12-23)
+
+- **D-PF10 · A plan for somebody else is a portfolio outside the wealth.** «Fa parte del mio patrimonio» is chosen at
+  creation and changes only while the portfolio is empty. Never offered from inside an operation of one's own.
+- **D-PF11 · It lives in collections of its own**, `externalPortfolios/{ownerId}` and `externalTrades/{id}`, not behind a flag
+  in `portfolios` or `assets`: those are read in dozens of places and one forgotten filter would count it. The files allowed
+  to read it are a list held by `__tests__/externalPortfolioIsolation.test.ts`.
+- **D-PF12 · The payments stay expenses.** `Expense.externalPortfolioId`/`externalInstrumentId` are two optional fields on an
+  ordinary row; every total, budget and account treats it as before.
+- **D-PF13 · The operations follow the expenses by comparison**, not by notification: `syncExternalPortfolios` makes them
+  agree at every read and in the evening run. An expense changed or deleted from anywhere is enough; twice changes nothing.
+- **D-PF14 · The price is the close of the day in euro**, or the first one after it (at most 10 days). Before the close it is
+  provisional and priced again; not found, it is typed by hand. A quantity corrected by hand is never recomputed.
+- **D-PF15 · Sales and rebalances are typed on its page** and create no expense. A purchase spends the portfolio's liquidity
+  first; what is missing counts as money put in.
+
 ## Phases
 
-1. Portfolios, target, operations, Allocazione, emails/PDF/assistant (this one).
-2. A portfolio outside the wealth (a plan for somebody else), fed by expenses.
+1. Portfolios, target, operations, Allocazione, emails/PDF/assistant (done).
+2. A portfolio outside the wealth (a plan for somebody else), fed by expenses (done).
 3. The accumulation plan divided among portfolios.
 4. FIRE: which portfolios count.
 5. Return per portfolio.

@@ -456,6 +456,48 @@ export const portfolioPatchSchema = z.union([
   z.object({ portfolio: portfolioInputSchema }).strict(),
 ]);
 
+// ─── Portfolios outside the wealth (app/api/external-portfolios/*) ──
+const isoDaySchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data non valida.');
+const documentIdSchema = z.string().min(1).max(128).regex(/^[^/]+$/);
+const positiveAmount = z.number().finite().gt(0).max(1e9);
+
+const externalInstrumentSchema = z
+  .object({
+    id: documentIdSchema.optional(),
+    name: z.string().trim().min(1).max(80),
+    ticker: tickerSchema.optional(),
+    assetClass: z.enum(ASSET_CLASS_SEQUENCE as [AssetClass, ...AssetClass[]]).refine((value) => value !== 'cash'),
+    subCategory: z.string().trim().min(1).max(60).optional(),
+    manualPriceEur: positiveAmount.optional(),
+  })
+  .strict();
+
+export const externalPortfolioPatchSchema = z.union([
+  z.object({ cashView: cashViewSchema }).strict(),
+  z.object({ portfolio: portfolioInputSchema }).strict(),
+  z.object({ instrument: externalInstrumentSchema }).strict(),
+  z.object({ removeInstrumentId: documentIdSchema }).strict(),
+]);
+
+/** Which past expenses feed a portfolio; `category` is where the next ones will propose themselves. */
+export const externalLinkSchema = z
+  .object({
+    instrumentId: documentIdSchema.nullable(),
+    linkIds: z.array(documentIdSchema).max(400),
+    unlinkIds: z.array(documentIdSchema).max(400),
+    category: z.object({ categoryId: documentIdSchema, subCategoryId: documentIdSchema.optional() }).strict(),
+  })
+  .strict();
+
+const tradeFigures = { quantity: positiveAmount, priceEur: positiveAmount, fees: z.number().finite().min(0).max(1e9) };
+
+export const externalTradeInputSchema = z
+  .object({ instrumentId: documentIdSchema, type: z.enum(['buy', 'sell']), day: isoDaySchema, ...tradeFigures })
+  .strict();
+
+/** An operation born from an expense changes its figures alone: day and amount are the expense's. */
+export const externalTradePatchSchema = z.union([externalTradeInputSchema, z.object(tradeFigures).strict()]);
+
 /**
  * GET /api/ai/assistant/threads?after= — the cursor of the next page is a thread id: never empty
  * (`.doc('')` throws) and never a path (a slash would address a subcollection).

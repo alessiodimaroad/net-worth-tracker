@@ -43,6 +43,7 @@ export const BACKUP_COLLECTIONS: readonly BackupCollection[] = [
   { name: 'dividends', ownership: 'userField', cache: false, note: 'dividendi e cedole' },
   { name: 'costCenters', ownership: 'userField', cache: false, note: 'centri di costo' },
   { name: 'accumulationPlans', ownership: 'userField', cache: false, note: 'piani di accumulo (PAC)' },
+  { name: 'externalTrades', ownership: 'userField', cache: false, note: 'operazioni dei portafogli fuori dal patrimonio' },
   { name: 'payslips', ownership: 'userField', cache: false, note: 'cedolini (buste paga), visibili solo a chi li ha caricati' },
   { name: 'payslipFiles', ownership: 'userField', cache: false, note: 'i PDF dei cedolini come Bytes (≤ 900.000 byte)' },
   { name: 'assistantThreads', ownership: 'userField', cache: false, subcollections: ['messages'], note: "conversazioni dell'assistente" },
@@ -57,6 +58,7 @@ export const BACKUP_COLLECTIONS: readonly BackupCollection[] = [
   { name: 'goalBasedInvesting', ownership: 'docId', cache: false, note: 'obiettivi' },
   { name: 'modelPortfolios', ownership: 'docId', cache: false, note: 'portafoglio modello' },
   { name: 'portfolios', ownership: 'docId', cache: false, note: 'portafogli separati: target, regola, liquidità e assegnazioni dirette' },
+  { name: 'externalPortfolios', ownership: 'docId', cache: false, note: 'portafogli fuori dal patrimonio: target, strumenti e categoria collegata' },
   { name: 'userPreferences', ownership: 'docId', cache: false, note: 'preferenze (tema, fascia)' },
   { name: 'assistantMemory', ownership: 'docId', cache: false, note: "memoria dell'assistente" },
   { name: 'allowed-users', ownership: 'docId', cache: false, note: 'utente ammesso (S2)' },
@@ -70,6 +72,7 @@ export const BACKUP_COLLECTIONS: readonly BackupCollection[] = [
   // ── shared by every account ─────────────────────────────────────────────────────────────────
   { name: 'cron-runs', ownership: 'global', cache: true, note: 'esiti dei tre cron serali, un documento per giorno e lavoro (90 giorni)' },
   { name: 'benchmark-cache', ownership: 'global', cache: true, note: 'storico dei benchmark' },
+  { name: 'market-closes', ownership: 'global', cache: true, note: 'chiusure giornaliere in euro degli strumenti dei portafogli esterni' },
   { name: 'fx-rate-cache', ownership: 'global', cache: true, note: 'cambi' },
   { name: 'ecb-rate-cache', ownership: 'global', cache: true, note: 'tassi e ancore BCE' },
   { name: 'instrument-profile-cache', ownership: 'global', cache: true, note: 'profili curati degli strumenti (Esposizione)' },

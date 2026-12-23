@@ -197,6 +197,11 @@ export interface Expense {
   // skip it, through ONE predicate, `countsTowardBudget` (lib/utils/budgetUtils.ts). Absent = counted,
   // so no migration; meaningful on spending types only (the form offers it there alone).
   excludeFromBudget?: boolean;
+  // A payment into a portfolio OUTSIDE the wealth (types/externalPortfolios.ts): the row stays an
+  // ordinary expense everywhere, and the server buys with it in that portfolio. Without the
+  // instrument the money stays in the portfolio's liquidity. Not a dimension of the monthly totals.
+  externalPortfolioId?: string;
+  externalInstrumentId?: string;
   // Accantonamenti (lib/utils/provisions.ts, D-CF43). 'accrual': a future expense counted in this row's
   // month, with no account; 'use': an expense that one or more accruals covered. On a 'use' row
   // `amount` is ONLY the part that counts in the month (0 when covered whole) and `cashAmount` the
@@ -325,6 +330,8 @@ export interface ExpenseFormData {
   costCenterName?: string;  // Denormalized name, must be kept in sync via costCenterService
   personalMemberId?: string; // FamilyMember this row belongs to; absent = in comune (see Expense)
   excludeFromBudget?: boolean; // «Fuori dal budget»: Budget skips the row, every other total keeps it (see Expense)
+  externalPortfolioId?: string; // The portfolio outside the wealth this row feeds (see Expense)
+  externalInstrumentId?: string;
   provision?: 'accrual' | 'use'; // Accantonamenti (see Expense)
   provisionDue?: string; // On an accrual: 'YYYY-MM'
   provisionUses?: ProvisionUse[]; // On a 'use' row

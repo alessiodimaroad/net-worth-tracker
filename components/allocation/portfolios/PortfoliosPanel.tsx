@@ -48,13 +48,15 @@ export interface PortfoliosPanelProps {
   /** The one open; null = «Tutto». */
   scope: string | null;
   onScopeChange: (portfolioId: string | null) => void;
+  /** One created or moved outside the wealth: it has a page of its own. */
+  onOpenExternal: (portfolioId: string) => void;
   /** The account's one target, for «Copia il target di oggi». */
   currentTargets: AssetAllocationTarget | null;
   /** Under «Tutto» in Strategia: the one target the FIRE and the plan still read. */
   sharedStrategy?: ReactNode;
 }
 
-export function PortfoliosPanel({ ownerId, tab, document, assets, scope, onScopeChange, currentTargets, sharedStrategy }: PortfoliosPanelProps) {
+export function PortfoliosPanel({ ownerId, tab, document, assets, scope, onScopeChange, onOpenExternal, currentTargets, sharedStrategy }: PortfoliosPanelProps) {
   const isDemo = useDemoMode();
   const { portfolios, assignments } = document;
   const tradesQuery = useAssetTransactions(ownerId);
@@ -181,9 +183,11 @@ export function PortfoliosPanel({ ownerId, tab, document, assets, scope, onScope
           portfolios={portfolios}
           assets={assets}
           currentTargets={currentTargets}
-          onSaved={(portfolioId, isNew) => {
+          canChooseWealth={dialog.kind === 'create' || current?.value === 0}
+          onSaved={(portfolioId, isNew, inNetWorth) => {
             close();
-            if (isNew) onScopeChange(portfolioId);
+            if (!inNetWorth) onOpenExternal(portfolioId);
+            else if (isNew) onScopeChange(portfolioId);
           }}
         />
       )}
