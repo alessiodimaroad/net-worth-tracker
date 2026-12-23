@@ -80,6 +80,7 @@ export const ROUTE_TABLE: RouteRow[] = [
   { route: 'asset-transactions/[transactionId]', method: 'PUT', kind: 'owner', request: (account) => ({ body: { userId: account, updates: {} }, params: { transactionId: 'tx-1' } }) },
   { route: 'asset-transactions/[transactionId]', method: 'DELETE', kind: 'owner', request: (account) => ({ query: { userId: account }, params: { transactionId: 'tx-1' } }) },
   { route: 'asset-transactions/by-asset/[assetId]', method: 'DELETE', kind: 'owner', request: (account) => ({ query: { userId: account }, params: { assetId: `asset-${account}` } }) },
+  { route: 'asset-transactions/assign', method: 'POST', kind: 'owner', request: body({ assignment: {} }), note: 'separate portfolios: one split for many purchases' },
   { route: 'asset-transactions/migrate', method: 'POST', kind: 'owner', request: body({}) },
   { route: 'asset-transactions/backfill-average-cost-eur', method: 'POST', kind: 'owner', request: body({}) },
   { route: 'assets/[assetId]/usage', method: 'GET', kind: 'owner', request: (account) => ({ query: { userId: account }, params: { assetId: `asset-${account}` } }), note: 'F14: the delete dialog’s report' },
@@ -132,6 +133,12 @@ export const ROUTE_TABLE: RouteRow[] = [
     note: 'A5, F07: strict schema, then the account',
   },
   { route: 'portfolio/snapshot/restore', method: 'POST', kind: 'owner', request: body({ year: 2026, month: 3 }), note: 'F07 RI10: the undo of a replacement' },
+
+  { route: 'portfolios', method: 'GET', kind: 'owner', request: query(), note: 'separate portfolios' },
+  { route: 'portfolios', method: 'POST', kind: 'owner', request: body({ portfolio: {} }) },
+  { route: 'portfolios', method: 'PATCH', kind: 'owner', request: body({ patch: {} }) },
+  { route: 'portfolios/[portfolioId]', method: 'PATCH', kind: 'owner', request: (account) => ({ body: { userId: account, patch: {} }, params: { portfolioId: 'p-1' } }) },
+  { route: 'portfolios/[portfolioId]', method: 'DELETE', kind: 'owner', request: (account) => ({ query: { userId: account }, params: { portfolioId: 'p-1' } }) },
 
   { route: 'prices/quote', method: 'GET', kind: 'token', request: () => ({ query: { ticker: 'VWCE.DE' } }) },
   { route: 'prices/bond-quote', method: 'GET', kind: 'token', request: () => ({ query: { isin: 'IT0005083057' } }) },

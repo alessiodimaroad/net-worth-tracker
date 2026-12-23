@@ -46,6 +46,10 @@ import { calculateGoalProgress, deriveTargetAllocationFromGoals } from '@/lib/ut
 import { computeGoalTrajectory } from '@/lib/utils/goalTrajectory';
 import { resolveFireAssumptions } from '@/lib/utils/fireAssumptions';
 import { calculateAssetValue } from '@/lib/services/assetService';
+import { getPortfoliosAdmin } from '@/lib/server/portfolios';
+import { getAssetTransactionsAdmin } from '@/lib/server/assetAdminRepository';
+import { assetsAtSnapshot } from '@/lib/utils/allocationComparison';
+import { buildPortfolioReport } from '@/lib/utils/portfolioReport';
 import { getGoalDataAdmin } from '@/lib/server/goalData';
 import { snapshotFromData } from '@/lib/utils/snapshotDocument';
 import { withNormalizedType } from '@/lib/utils/expenseKind';
@@ -425,6 +429,32 @@ function buildGoalFields(
 }
 
 /**
+ * The goal fields, and with separate portfolios one block per portfolio in place of the account's
+ * one target: the assistant never judges a total that has none (D-PF2).
+ */
+async function buildTargetFields(
+  userId: string,
+  settings: AssetAllocationSettings | null,
+  goalData: GoalBasedInvestingData | null,
+  assets: Asset[],
+  snapshot: MonthlySnapshot | null,
+  now: Date
+): Promise<Pick<AssistantMonthContextBundle, 'goals' | 'targetAllocation' | 'targetAllocationSource' | 'portfolios'>> {
+  const fields = buildGoalFields(settings, goalData, assets, now);
+  const document = await getPortfoliosAdmin(userId);
+  if (document.portfolios.length === 0) return fields;
+  const portfolios = snapshot?.byAsset?.length
+    ? buildPortfolioReport({
+        document,
+        assets: assetsAtSnapshot(assets, snapshot.byAsset).assets,
+        transactions: await getAssetTransactionsAdmin(userId),
+        until: getMonthDateRange(snapshot.year, snapshot.month).endDate,
+      })
+    : null;
+  return { ...fields, targetAllocation: null, portfolios };
+}
+
+/**
  * Maps the pure breakdown onto the bundle fields it feeds.
  *
  * Exists so the five period builders don't each spell out the same assignments —
@@ -597,7 +627,7 @@ export async function buildAssistantMonthContext(
 
   const allocationChanges = buildAllocationChanges(currentSnapshot, previousSnapshot);
   const bySubCategoryAllocation = buildSubCategoryAllocation(currentSnapshot, assets);
-  const goalFields = buildGoalFields(settings, goalData, assets, now);
+  const goalFields = await buildTargetFields(userId, settings, goalData, assets, currentSnapshot, now);
 
   return {
     selector,
@@ -689,7 +719,7 @@ export async function buildAssistantYearContext(
 
   const allocationChanges = buildAllocationChanges(currentSnapshot, previousSnapshot);
   const bySubCategoryAllocation = buildSubCategoryAllocation(currentSnapshot, assets);
-  const goalFields = buildGoalFields(settings, goalData, assets, now);
+  const goalFields = await buildTargetFields(userId, settings, goalData, assets, currentSnapshot, now);
 
   // selector.month = 0 signals "year-level" period to prompt builders and the context card
   return {
@@ -772,7 +802,7 @@ export async function buildAssistantYtdContext(
 
   const allocationChanges = buildAllocationChanges(currentSnapshot, previousSnapshot);
   const bySubCategoryAllocation = buildSubCategoryAllocation(currentSnapshot, assets);
-  const goalFields = buildGoalFields(settings, goalData, assets, now);
+  const goalFields = await buildTargetFields(userId, settings, goalData, assets, currentSnapshot, now);
 
   // selector.month = -1 signals "YTD" period
   return {
@@ -946,7 +976,7 @@ export async function buildAssistantPeriodRangeContext(
     netWorth: buildNetWorthFields(previousSnapshot, currentSnapshot),
     allocationChanges: buildAllocationChanges(currentSnapshot, previousSnapshot),
     bySubCategoryAllocation: buildSubCategoryAllocation(currentSnapshot, assets),
-    ...buildGoalFields(settings, goalData, assets, now),
+    ...(await buildTargetFields(userId, settings, goalData, assets, currentSnapshot, now)),
     expenseCategories: buildCategoryTaxonomy(categories),
     dataQuality: {
       hasSnapshot,
@@ -1024,7 +1054,7 @@ export async function buildAssistantHistoryContext(
 
   const allocationChanges = buildAllocationChanges(currentSnapshot, previousSnapshot);
   const bySubCategoryAllocation = buildSubCategoryAllocation(currentSnapshot, assets);
-  const goalFields = buildGoalFields(settings, goalData, assets, now);
+  const goalFields = await buildTargetFields(userId, settings, goalData, assets, currentSnapshot, now);
 
   // selector.month = -2 signals "total history" period
   return {

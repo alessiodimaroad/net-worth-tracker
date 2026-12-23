@@ -84,7 +84,7 @@ const now = new Date();
 // The same lists `scripts/mirrorProdAccount.mts` clears for its account, plus the two per-user
 // documents only this fixture can have left behind.
 const USER_COLLECTIONS = ['assets', 'expenses', 'expenseCategories', 'monthly-snapshots', 'assetTransactions', 'pensionContributions', 'dividends', 'costCenters', 'goals', 'assistantThreads', 'accumulationPlans', 'payslips'];
-const PER_USER_DOCS = ['users', 'modelPortfolios', 'assetAllocationTargets', 'assetTransactionsMeta', 'budgets', 'hall-of-fame', 'performance-cache', 'dashboardOverviewSummaries', 'goalBasedInvesting', 'userPreferences', 'payslipSettings'];
+const PER_USER_DOCS = ['users', 'modelPortfolios', 'portfolios', 'assetAllocationTargets', 'assetTransactionsMeta', 'budgets', 'hall-of-fame', 'performance-cache', 'dashboardOverviewSummaries', 'goalBasedInvesting', 'userPreferences', 'payslipSettings'];
 
 // ── The calendar of the run ─────────────────────────────────────────────────────────────────────
 

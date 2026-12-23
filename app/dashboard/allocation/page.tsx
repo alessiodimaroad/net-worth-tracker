@@ -170,6 +170,7 @@ import { RowAnswers } from '@/components/ui/row-answers';
 import { TILE_CELL_CLASS, TILE_ROW_CELL_CLASS, type TileCollapse } from '@/components/ui/tile';
 import { lazyComponent, usePreloadWhenIdle } from '@/components/ui/lazy-component';
 import { AllocazioneChain } from '@/components/allocation/AllocazioneChain';
+import { usePortfolios } from '@/lib/hooks/usePortfolios';
 import { TileGridSkeleton } from '@/components/ui/tile-grid-skeleton';
 import { ErrorNotice } from '@/components/ui/error-notice';
 import { describeReadFailure } from '@/lib/utils/statesNarrative';
@@ -212,6 +213,10 @@ function getInitialTab(param: string | null): AllocationTabId {
 const AccumuloTab = lazyComponent(() => import('@/components/allocation/AccumuloTab').then((m) => m.AccumuloTab));
 const StrategiaTab = lazyComponent(() => import('@/components/allocation/StrategiaTab').then((m) => m.StrategiaTab));
 const LAZY_TABS = [AccumuloTab, StrategiaTab];
+// The separate portfolios (doc/guide/portafogli.md): two chunks, the panel loaded only by an account that has some.
+const PortfoliosPanel = lazyComponent(() => import('@/components/allocation/portfolios/PortfoliosPanel').then((m) => m.PortfoliosPanel));
+const PortfoliosEntryTile = lazyComponent(() => import('@/components/allocation/portfolios/PortfoliosEntryTile').then((m) => m.PortfoliosEntryTile));
+const PORTFOLIOS_SKELETON_CELLS: TileSkeletonCell[] = [{ span: 7, lines: 9 }, { span: 5, lines: 7 }];
 const ACCUMULO_SKELETON_CELLS: TileSkeletonCell[] = [{ span: 7, lines: 8 }, { span: 5, lines: 8 }];
 const STRATEGIA_SKELETON_CELLS: TileSkeletonCell[] = [{ span: 12, lines: 10 }, { span: 7, lines: 8 }, { span: 5, lines: 6 }];
 
@@ -249,15 +254,19 @@ export default function AllocationPage() {
   const assetsQuery = useAssets(ownerId);
   const settingsQuery = useSettings(ownerId);
   const goalsQuery = useGoalData(ownerId);
+  // With portfolios the total is never judged: the page waits for this answer before it says anything.
+  const portfoliosQuery = usePortfolios(ownerId);
+  const portfolios = portfoliosQuery.data;
+  const hasPortfolios = !!portfolios && portfolios.portfolios.length > 0;
   const { data: assetsData, isLoading: assetsLoading, isError: assetsError } = assetsQuery;
   const { data: settings, isLoading: settingsLoading, isError: settingsError } = settingsQuery;
   const { data: goalData, isLoading: goalsLoading, isError: goalsError } = goalsQuery;
   // The header's «Aggiornato alle…» while figures restored from the persisted cache are being
   // reread. The Esposizione's profiles stay out: they sit behind a server cache of their own.
-  const freshness = useFreshness([assetsQuery, settingsQuery, goalsQuery]);
-  const loading = assetsLoading || settingsLoading || goalsLoading;
+  const freshness = useFreshness([assetsQuery, settingsQuery, goalsQuery, portfoliosQuery]);
+  const loading = assetsLoading || settingsLoading || goalsLoading || portfoliosQuery.isLoading;
   /** A failed load is not an empty set: it gets an alert, never a verdict about zeros. */
-  const loadFailed = assetsError || settingsError || goalsError;
+  const loadFailed = assetsError || settingsError || goalsError || (portfoliosQuery.isError && !portfolios);
   // Full, unfiltered asset list — the Previdenza tile's «tutto il patrimonio» needs every role.
   const allAssets = useMemo(() => assetsData ?? [], [assetsData]);
   const modelQuery = useModelPortfolio(ownerId);
@@ -325,7 +334,12 @@ export default function AllocationPage() {
   const handleTabChange = (value: string) => {
     const next = getInitialTab(value);
     setActiveTab(next);
-    router.replace(`${pathname}?tab=${next}`, { scroll: false });
+    router.replace(`${pathname}?tab=${next}${scope ? `&portafoglio=${encodeURIComponent(scope)}` : ''}`, { scroll: false });
+  };
+  // The open portfolio lives in the URL like the tab; null = «Tutto».
+  const scope = searchParams.get('portafoglio');
+  const setScope = (portfolioId: string | null) => {
+    router.replace(`${pathname}?tab=${activeTab}${portfolioId ? `&portafoglio=${encodeURIComponent(portfolioId)}` : ''}`, { scroll: false });
   };
 
   // What the old `Promise.all` loader composed, now derived once the three reads have answered
@@ -378,6 +392,7 @@ export default function AllocationPage() {
     queryClient.invalidateQueries({ queryKey: queryKeys.assets.all(ownerId) });
     queryClient.invalidateQueries({ queryKey: queryKeys.settings.all(ownerId) });
     queryClient.invalidateQueries({ queryKey: queryKeys.goals.all(ownerId) });
+    queryClient.invalidateQueries({ queryKey: queryKeys.portfolios.byOwner(ownerId) });
   };
 
   // ─── The numbers (pure layer) ───────────────────────────────────────────────
@@ -533,7 +548,7 @@ export default function AllocationPage() {
   const hasPension = pension !== null;
   // The rows exist only with the composed grid below (the Bilanciamento tab's): the empty branch and the
   // Accumulo tab render none, so the controller knows none (`resolveAllocazioneSections`, lib/utils/allocazioneSummary.ts).
-  const hasRows = activeTab === 'bilanciamento' && hasAssets && !!bandedAllocation && !!balanceSummary && !!balanceScore && !!planView;
+  const hasRows = !hasPortfolios && activeTab === 'bilanciamento' && hasAssets && !!bandedAllocation && !!balanceSummary && !!balanceScore && !!planView;
   const sectionSpecs = useMemo(() => resolveAllocazioneSections({ hasRows, hasPension, exposureFailed }), [hasRows, hasPension, exposureFailed]);
   const sections = useMobileSections({ route: 'allocation', sections: sectionSpecs });
   // At 768 the same rows on two columns; on a tablet in landscape the index beside the verdict and
@@ -648,6 +663,25 @@ export default function AllocationPage() {
     );
   }
 
+  const strategiaTab = ownerId && (
+    <StrategiaTab
+      fallback={<TileGridSkeleton verdict={false} cells={STRATEGIA_SKELETON_CELLS} className="mt-4" />}
+      ownerId={ownerId}
+      allAssets={allAssets}
+      targets={targets}
+      band={rebalanceRule.band}
+      targetLeverageRatio={targetLeverageRatio}
+      idealAllocation={idealAllocation}
+      onAssetsChanged={retryLoad}
+      controller={targetsController}
+      goalsEnabled={!!settings?.goalBasedInvestingEnabled}
+      goalPreview={goalPreview}
+      riskFreeEstimate={riskFreeEstimate}
+      ruleIsDefault={rebalanceRule === DEFAULT_REBALANCE_RULE}
+      withPortfolios={hasPortfolios}
+    />
+  );
+
   // ─── Render ─────────────────────────────────────────────────────────────────
   return (
     <PageContainer>
@@ -662,7 +696,8 @@ export default function AllocationPage() {
         renderedPanels={new Set([activeTab])}
       >
         {/* The chain of the weights, the same on the three tabs, between the bar and the verdict. */}
-        <AllocazioneChain cells={chainCells} className="mt-4" />
+        {/* Not with separate portfolios: it tells of the one target they replace. */}
+        {!hasPortfolios && <AllocazioneChain cells={chainCells} className="mt-4" />}
 
         {/* Only the active panel is mounted: each carries its own verdict, and two sections with the
             page-verdict view-transition name would break the page scene. */}
@@ -676,8 +711,19 @@ export default function AllocationPage() {
             aria-labelledby={undefined}
             className="mt-4 flex flex-col gap-3"
           >
-      {/* An account with nothing to allocate: the verdict alone (it says what is missing). */}
-      {!hasAssets || !bandedAllocation || !balanceSummary || !balanceScore || !planView ? (
+      {hasPortfolios && ownerId ? (
+        <PortfoliosPanel
+          fallback={<TileGridSkeleton cells={PORTFOLIOS_SKELETON_CELLS} />}
+          ownerId={ownerId}
+          tab="bilanciamento"
+          document={portfolios}
+          assets={allAssets}
+          scope={scope}
+          onScopeChange={setScope}
+          currentTargets={targets}
+        />
+      ) : /* An account with nothing to allocate: the verdict alone (it says what is missing). */
+      !hasAssets || !bandedAllocation || !balanceSummary || !balanceScore || !planView ? (
         <div className="pt-1">
           <PageVerdict verdict={verdict} ariaLabel="Verdetto sull'allocazione" />
         </div>
@@ -873,22 +919,24 @@ export default function AllocationPage() {
             aria-label="Strategia"
             aria-labelledby={undefined}
           >
-            {ownerId && (
-              <StrategiaTab
-                fallback={<TileGridSkeleton verdict={false} cells={STRATEGIA_SKELETON_CELLS} className="mt-4" />}
+            {ownerId && hasPortfolios && (
+              <PortfoliosPanel
+                fallback={<TileGridSkeleton cells={PORTFOLIOS_SKELETON_CELLS} className="mt-4" />}
                 ownerId={ownerId}
-                allAssets={allAssets}
-                targets={targets}
-                band={rebalanceRule.band}
-                targetLeverageRatio={targetLeverageRatio}
-                idealAllocation={idealAllocation}
-                onAssetsChanged={retryLoad}
-                controller={targetsController}
-                goalsEnabled={!!settings?.goalBasedInvestingEnabled}
-                goalPreview={goalPreview}
-                riskFreeEstimate={riskFreeEstimate}
-                ruleIsDefault={rebalanceRule === DEFAULT_REBALANCE_RULE}
+                tab="strategia"
+                document={portfolios}
+                assets={allAssets}
+                scope={scope}
+                onScopeChange={setScope}
+                currentTargets={targets}
+                sharedStrategy={strategiaTab}
               />
+            )}
+            {ownerId && !hasPortfolios && (
+              <>
+                {strategiaTab}
+                <PortfoliosEntryTile fallback={null} ownerId={ownerId} assets={allAssets} currentTargets={targets} onCreated={setScope} />
+              </>
             )}
           </TabsContent>
         )}

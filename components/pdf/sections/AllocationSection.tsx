@@ -1,6 +1,7 @@
 // components/pdf/sections/AllocationSection.tsx
 // Allocazione: where the portfolio sits against its plan, and what would close the gap.
 
+import { OUTSIDE_LABEL } from '@/lib/constants/portfolioModels';
 import { PDFText } from '../primitives/PDFText';
 import { PDFPage, PDFSection, PDFRankedRows, PDFNote, type PDFRankedRow } from '../primitives/PDFTile';
 import type { AllocationData } from '@/types/pdf';
@@ -86,13 +87,25 @@ export function AllocationSection({ data, reportScope }: AllocationSectionProps)
             La colonna a destra è lo scarto in euro dal bersaglio, firmato con l’operazione che lo chiude: «+» significa
             che ne hai troppo, «−» che ne manca. Le classi entro un euro dal bersaglio riportano la quota corrente.
           </PDFNote>
-        ) : (
+        ) : data.portfolios ? null : (
           <PDFNote>
             Nessun obiettivo di allocazione è configurato: le quote qui sopra sono quelle correnti e non c’è uno scarto
             da misurare.
           </PDFNote>
         )}
       </PDFSection>
+
+      {data.portfolios ? (
+        <PDFSection eyebrow="Portafogli" scope={data.portfolios.rows.length === 1 ? '1 portafoglio' : `${data.portfolios.rows.length} portafogli`}>
+          <PDFRankedRows
+            rows={[
+              ...data.portfolios.rows.map((row) => ({ label: row.name, amount: euro(row.value), trailing: row.status })),
+              ...(data.portfolios.outsideValue > 0.5 ? [{ label: OUTSIDE_LABEL, amount: euro(data.portfolios.outsideValue), trailing: '' }] : []),
+            ]}
+          />
+          <PDFNote>Ogni portafoglio è misurato sul proprio target. Il totale non ha un target.</PDFNote>
+        </PDFSection>
+      ) : null}
 
       {data.rebalancingNeeded && actionRows.length > 0 ? (
         <PDFSection

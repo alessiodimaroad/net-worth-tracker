@@ -65,6 +65,9 @@ export const HOF_STORAGE_STATE = 'e2e/.auth/hof.json';
  */
 export const ESSENZIALE_STORAGE_STATE = 'e2e/.auth/essenziale.json';
 
+/** Session of the separate portfolios' fixture account (scripts/seedPortafogliE2E.mts): a portfolio changes what Allocazione says of the total. */
+export const PORTAFOGLI_STORAGE_STATE = 'e2e/.auth/portafogli.json';
+
 /** The `desktop:` width, where the sidebar — and the profile the setups wait for — is a fixed column. */
 const SETUP_VIEWPORT = { viewport: { width: 1440, height: 900 } };
 
@@ -95,6 +98,7 @@ export default defineConfig({
     { name: 'setup-split', testMatch: /auth\.split\.setup\.ts/, use: SETUP_VIEWPORT },
     { name: 'setup-hof', testMatch: /auth\.hof\.setup\.ts/, use: SETUP_VIEWPORT },
     { name: 'setup-essenziale', testMatch: /auth\.essenziale\.setup\.ts/, use: SETUP_VIEWPORT },
+    { name: 'setup-portafogli', testMatch: /auth\.portafogli\.setup\.ts/, use: SETUP_VIEWPORT },
     {
       name: 'desktop',
       // 1440px is the project's `desktop:` breakpoint — the width where the layout switches.
@@ -102,7 +106,25 @@ export default defineConfig({
       dependencies: ['setup'],
       // analisi.* runs in its own projects on the dedicated fixture account; *.tablet.* in the two
       // tablet projects only (since 2026-10-16), or it would run at 1440 as well.
-      testIgnore: [/\.(mobile|degraded|tablet)\.spec\.ts/, /analisi\./, /centri\./, /split\./, /hof\./, /essenziale\./],
+      testIgnore: [/\.(mobile|degraded|tablet)\.spec\.ts/, /analisi\./, /centri\./, /split\./, /hof\./, /essenziale\./, /portafogli\./],
+    },
+    {
+      name: 'portafogli',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, storageState: PORTAFOGLI_STORAGE_STATE },
+      dependencies: ['setup-portafogli'],
+      testMatch: /portafogli\.spec\.ts/,
+    },
+    {
+      name: 'portafogli-mobile',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+        storageState: PORTAFOGLI_STORAGE_STATE,
+      },
+      dependencies: ['setup-portafogli'],
+      testMatch: /portafogli\.mobile\.spec\.ts/,
     },
     {
       // The Essenziale view on its own fixture account (doc/essenziale/README.md acceptance 4–6), 1440 and 390.
@@ -244,7 +266,7 @@ export default defineConfig({
       },
       dependencies: ['setup'],
       testMatch: /\.mobile\.spec\.ts/,
-      testIgnore: [/analisi\./, /centri\./, /split\./, /hof\./, /degraded\./, /essenziale\./],
+      testIgnore: [/analisi\./, /centri\./, /split\./, /hof\./, /degraded\./, /essenziale\./, /portafogli\./],
     },
     {
       // The small-screen composition on a tablet (since 2026-10-16): 768 in portrait, two
@@ -260,7 +282,7 @@ export default defineConfig({
       },
       dependencies: ['setup'],
       testMatch: /\.tablet\.spec\.ts/,
-      testIgnore: [/analisi\./, /centri\./, /split\./, /hof\./, /degraded\./, /essenziale\./],
+      testIgnore: [/analisi\./, /centri\./, /split\./, /hof\./, /degraded\./, /essenziale\./, /portafogli\./],
     },
     {
       // 1024 in landscape: the stage (the answer on the left, the index on the right), the icon rail, no pill and no bar.
@@ -274,7 +296,7 @@ export default defineConfig({
       },
       dependencies: ['setup'],
       testMatch: /\.tablet\.spec\.ts/,
-      testIgnore: [/analisi\./, /centri\./, /split\./, /hof\./, /degraded\./, /essenziale\./],
+      testIgnore: [/analisi\./, /centri\./, /split\./, /hof\./, /degraded\./, /essenziale\./, /portafogli\./],
     },
   ],
 

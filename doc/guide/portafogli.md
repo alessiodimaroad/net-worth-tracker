@@ -1,0 +1,40 @@
+# Portafogli separati
+
+Several portfolios in one account, each with its target and orders (fork, 2026-12-23). Decisions D-PF1–D-PF9 in
+`doc/portafogli/README.md`.
+
+## Files
+
+- `types/portfolios.ts`; `lib/constants/portfolioModels.ts` — templates, the fixed sub-category names, `OUTSIDE_LABEL`.
+- `lib/utils/portfolioSlices.ts` — who holds what: `portfolioQuantities` replays an asset's trades in ledger order,
+  `buildPortfolioSplit` gives every asset's fraction per portfolio, `assetsForPortfolio` the assets cut to it.
+- `lib/utils/portfolioTargets.ts` — lines, templates, 100%, classification. `portfolioBalance.ts` — percentages, orders,
+  `summarizePortfolios`. `portfolioShareInput.ts` — what is typed in a division. `portfolioNarrative.ts` — every word.
+- `lib/utils/portfolioReport.ts` (+ `portfolioReportText.ts` for the prompts, SDK-free) — email, PDF, assistant.
+- `lib/server/portfolios.ts`, `app/api/portfolios/*`, `app/api/asset-transactions/assign`; `lib/services/portfolioService.ts`,
+  `lib/hooks/usePortfolios.ts` (key `queryKeys.portfolios.byOwner`).
+- `components/allocation/portfolios/*`: `PortfoliosPanel` (its own chunk) holds the scope, the three views and the dialogs;
+  `PortfolioShareField` is the one division field, also in `TransactionDialog`.
+- Tests: `__tests__/portfolio*.test.ts`, `portfoliosServer.test.ts`, `e2e/allocation.portafogli.spec.ts` and
+  `.mobile.spec.ts` on `portafogli@example.com` (`npm run e2e:seed:portafogli`).
+
+## The rules a change must keep
+
+1. **The parts always add up to the whole asset**: portfolios plus outside, loans included (a loan follows what it finances).
+2. **Orders never depend on the liquidity switch.** `buildPortfolioOrders` works on one canonical measure; the switch only
+   changes `baseValue`. With `cashTargetPct` set, that measure is instruments plus liquidity.
+3. **The average cost stays the instrument's**, never the portfolio's: the sale tax is computed on it.
+4. **A division is sent only when typed.** Untouched, a sale follows the quotas and an edit keeps what was stored; `[]`
+   clears it. The server refuses a sale that takes from a portfolio more than it has (422), and an unknown portfolio on a
+   new division, but keeps the ids of a deleted one already stored: they read as outside.
+5. **The editor is rendered outside the operation's `<form>`**: a submit bubbles through the React tree.
+6. **A new reader of the account's target** asks first whether portfolios exist: if so it must not judge the total.
+7. `AssetDialog` lists the portfolios' sub-categories through `withPortfolioSubCategories`, without writing the settings.
+
+## Per-page blind spots
+
+- Leveraged instruments count for their market value, not their exposure; the page says so.
+- Rebalancing moves only the lines past their band, so purchases and sales may not match: the tile says what is needed from
+  the liquidity or what is left in it.
+- Accumulo and FIRE still read the account's one target (phases 3 and 4).
+- The panel is plain tiles at every width: no closed rows on a phone, so it is outside the first-screen budget.

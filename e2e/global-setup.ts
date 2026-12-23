@@ -96,4 +96,10 @@ export default async function globalSetup(): Promise<void> {
   if (essenzialeSeed.status !== 0) {
     throw new Error('The Essenziale E2E fixture failed to seed — see the output above.');
   }
+
+  // The separate portfolios (doc/guide/portafogli.md): their own account, seeded before its session is parked.
+  const portafogliSeed = spawnSync('npm', ['run', 'e2e:seed:portafogli'], { stdio: 'inherit', shell: true });
+  if (portafogliSeed.status !== 0) {
+    throw new Error('The separate portfolios E2E fixture failed to seed — see the output above.');
+  }
 }

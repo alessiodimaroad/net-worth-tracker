@@ -1,3 +1,5 @@
+import type { PortfolioReport } from '@/types/portfolios';
+
 // WARNING: If you add a mode here, also update:
 // - AssistantComposer.tsx (mode selector options) — skip for email-only modes
 // - anthropicStream.ts (buildPrompt routing, isStructured/isStructuredAnalysis arrays)
@@ -249,6 +251,8 @@ export interface AssistantMonthContextBundle {
   // so reporting the manual numbers would have the assistant reasoning about targets
   // the app stopped using. Stated in the prompt so Claude can name the source.
   targetAllocationSource: 'manual' | 'goal_driven';
+  // The separate portfolios at the period's end; then targetAllocation is null and the total is not judged.
+  portfolios?: PortfolioReport | null;
   // Goal-Based Investing (goalBasedInvesting/{userId}) — a DIFFERENT thing from the
   // assistant's own memory goals (AssistantMemoryItem.category === 'goal').
   // null when the feature is off or the user has no goal document at all.

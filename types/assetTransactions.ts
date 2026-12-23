@@ -1,4 +1,5 @@
 import type { AssetType } from './assets';
+import type { PortfolioShare } from './portfolios';
 
 /**
  * Firestore collection names for the trade ledger. Kept in this Firebase-free module so the
@@ -68,6 +69,9 @@ export interface AssetTransaction {
   // pricePerUnit (quote/100 × nominal × coefficient). Metadata for the edit form's back-conversion;
   // the replay never reads it.
   indexationCoefficient?: number;
+  // Separate portfolios (types/portfolios.ts): where the trade goes, in percent of it. Absent = nowhere
+  // yet (a buy) or in proportion to what each portfolio holds (a sell). The position replay never reads it.
+  portfolioShares?: PortfolioShare[];
   note?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -84,6 +88,8 @@ export interface AssetTransactionFormData {
   linkedCashAssetId?: string;
   withheldTaxEur?: number;
   indexationCoefficient?: number;
+  /** An empty list clears the split. */
+  portfolioShares?: PortfolioShare[];
   note?: string;
   // priceEur is NOT part of the form: the server resolves it, so the client
   // can never write an inconsistent FX value.

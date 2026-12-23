@@ -58,6 +58,9 @@ import { TransactionDialog } from '@/components/assets/TransactionDialog';
 import { cn } from '@/lib/utils';
 import { Info, Pencil, Plus, ScrollText } from 'lucide-react';
 import { toast } from 'sonner';
+import { usePortfolios } from '@/lib/hooks/usePortfolios';
+import { describeShares } from '@/lib/utils/portfolioNarrative';
+import type { Portfolio } from '@/types/portfolios';
 import type { Asset } from '@/types/assets';
 import type { AssetTransaction } from '@/types/assetTransactions';
 
@@ -74,6 +77,9 @@ export function AssetMovementsDialog({ open, onClose, asset }: AssetMovementsDia
   const { data: transactions = [], isLoading } = useAssetTransactions(ownerId, asset.id, {
     enabled: open,
   });
+  const { data: portfoliosDocument } = usePortfolios(ownerId, { enabled: open });
+  /** «Medio termine 30% · Lungo termine 70%» under a row; nothing without separate portfolios. */
+  const portfolioNote = (transaction: AssetTransaction): string | null => describeTradePortfolios(transaction, portfoliosDocument?.portfolios ?? []);
   const deleteMutation = useDeleteAssetTransaction(ownerId || '');
 
   const [txDialogOpen, setTxDialogOpen] = useState(false);
@@ -261,6 +267,7 @@ export function AssetMovementsDialog({ open, onClose, asset }: AssetMovementsDia
                       transaction={transaction}
                       currency={asset.currency || 'EUR'}
                       effect={effectsById[transaction.id]}
+                      portfolioNote={portfolioNote(transaction)}
                       isDemo={isDemo}
                       onEdit={() => openEditTrade(transaction)}
                       onDelete={() => performDelete(transaction.id)}
@@ -276,6 +283,7 @@ export function AssetMovementsDialog({ open, onClose, asset }: AssetMovementsDia
                     transaction={transaction}
                     currency={asset.currency || 'EUR'}
                     effect={effectsById[transaction.id]}
+                    portfolioNote={portfolioNote(transaction)}
                     isDemo={isDemo}
                     onEdit={() => openEditTrade(transaction)}
                     onDelete={() => performDelete(transaction.id)}
@@ -361,12 +369,20 @@ function DeleteButton({ transaction, isDemo, onDelete, className }: DeleteButton
   );
 }
 
+/** Where a trade went. A correction rescales every quota, so it says nothing of its own. */
+function describeTradePortfolios(transaction: AssetTransaction, portfolios: readonly Portfolio[]): string | null {
+  if (portfolios.length === 0 || transaction.type === 'adjustment') return null;
+  if (transaction.type === 'sell' && !transaction.portfolioShares?.length) return 'In proporzione alle quote';
+  return describeShares(transaction.portfolioShares, portfolios);
+}
+
 // ── Rows ────────────────────────────────────────────────────────────────────
 
 interface MovementRowProps {
   transaction: AssetTransaction;
   currency: string;
   effect: LedgerTransactionEffect | undefined;
+  portfolioNote: string | null;
   isDemo: boolean;
   onEdit: () => void;
   onDelete: () => void;
@@ -376,6 +392,7 @@ function MovementTableRow({
   transaction,
   currency,
   effect,
+  portfolioNote,
   isDemo,
   onEdit,
   onDelete,
@@ -390,6 +407,7 @@ function MovementTableRow({
       </th>
       <td className="py-2.5">
         <TypeChip type={transaction.type} isBaseline={isBaseline} />
+        {portfolioNote && <span className="mt-0.5 block max-w-[180px] text-[11px] text-muted-foreground">{portfolioNote}</span>}
       </td>
       <td className="py-2.5 text-right font-mono text-[13px] tabular-nums">
         {formatQty(transaction.quantity)}
@@ -429,7 +447,7 @@ function MovementTableRow({
   );
 }
 
-function MovementRow({ transaction, currency, effect, isDemo, onEdit, onDelete }: MovementRowProps) {
+function MovementRow({ transaction, currency, effect, portfolioNote, isDemo, onEdit, onDelete }: MovementRowProps) {
   const isBaseline = transaction.isBaseline === true;
   const fees = transaction.fees;
   const gross = transaction.quantity * transaction.priceEur;
@@ -461,6 +479,7 @@ function MovementRow({ transaction, currency, effect, isDemo, onEdit, onDelete }
             <span>PMC {cachedFormatCurrencyEUR(effect.averageCostEurAtTrade)}</span>
           )}
         </div>
+        {portfolioNote && <p className="text-xs text-muted-foreground">{portfolioNote}</p>}
         {transaction.note && (
           <p className="truncate text-xs italic text-muted-foreground">{transaction.note}</p>
         )}

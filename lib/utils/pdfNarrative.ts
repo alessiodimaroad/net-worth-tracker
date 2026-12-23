@@ -219,6 +219,9 @@ export function describePortfolioSection(data: PortfolioData): Narrative {
 
 /** Allocazione: how far the portfolio sits from its plan, and whether that needs an action. */
 export function describeAllocationSection(data: AllocationData): Narrative {
+  if (data.portfolios) {
+    return [prose('Il patrimonio è diviso in portafogli, ognuno con il proprio target: qui sotto c’è la distribuzione del totale, poi ogni portafoglio.')];
+  }
   if (!data.hasTargets) {
     return [prose('Nessun obiettivo di allocazione è impostato: le quote qui sotto sono quelle correnti, senza un piano con cui confrontarle.')];
   }
@@ -380,11 +383,12 @@ export function describeFireSection(data: FireData): Narrative {
 
 /** Riepilogo: the two facts that judge the whole report. */
 export function describeSummarySection(data: SummaryData): Narrative {
-  const narrative: Narrative = [
-    prose('L’allocazione è a '),
-    figure(`${Math.round(data.allocationScore)}`),
-    prose(' su 100 dal bersaglio'),
-  ];
+  // Null with separate portfolios: the total has no target, so its first fact is left out.
+  const score = data.allocationScore;
+  const narrative: Narrative =
+    score === null
+      ? [prose('Ogni portafoglio si misura sul proprio target')]
+      : [prose('L’allocazione è a '), figure(`${Math.round(score)}`), prose(' su 100 dal bersaglio')];
   if (data.incomeToExpenseRatio > 0) {
     narrative.push(
       prose(' e per ogni euro speso ne entrano '),

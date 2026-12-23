@@ -123,6 +123,8 @@ export interface StrategiaTabProps {
   riskFreeEstimate: RiskFreeResolution;
   /** Nothing valid saved as the rebalance rule: the draft shows the default, and says so (AR4, D-RA4). */
   ruleIsDefault: boolean;
+  /** Separate portfolios in use: what judges or optimises the total is left out (doc/guide/portafogli.md). */
+  withPortfolios?: boolean;
 }
 
 export function StrategiaTab({
@@ -138,6 +140,7 @@ export function StrategiaTab({
   goalPreview,
   riskFreeEstimate,
   ruleIsDefault,
+  withPortfolios = false,
 }: StrategiaTabProps) {
   const isDemo = useDemoMode();
   const { draft, dispatch, dirty, saving, justSaved, save, revert, restoreDefaults } = controller;
@@ -433,13 +436,16 @@ export function StrategiaTab({
             disabled={isDemo}
           />
         </div>
-        <div className={sections.collapse(STRATEGIA_EFFECT_SECTION_ID) ? TILE_ROW_CELL_CLASS : TILE_CELL_CLASS}>
-          <EffettoTile effect={effect} band={effectBand} collapse={sections.collapse(STRATEGIA_EFFECT_SECTION_ID)} />
-        </div>
+        {!withPortfolios && (
+          <div className={sections.collapse(STRATEGIA_EFFECT_SECTION_ID) ? TILE_ROW_CELL_CLASS : TILE_CELL_CLASS}>
+            <EffettoTile effect={effect} band={effectBand} collapse={sections.collapse(STRATEGIA_EFFECT_SECTION_ID)} />
+          </div>
+        )}
       </div>
       </div>
 
       {/* 2 · Portafoglio modello | Criteri del modello — moved from Accumulo as they were (D-ST3). */}
+      {!withPortfolios && (
       <div id={STRATEGIA_ANCHORS.model} className="grid scroll-mt-4 grid-cols-1 gap-3 tablet:grid-cols-2 desktop:grid-cols-12">
         <div className={cn(TILE_CELL_CLASS, 'desktop:col-span-7 desktop:self-start')}>
           <PortafoglioModelloTile
@@ -470,6 +476,7 @@ export function StrategiaTab({
           />
         </div>
       </div>
+      )}
       </RowAnswers>
 
       {/* The save state of the targets, where the thumb and the eye are: sticky at the bottom of

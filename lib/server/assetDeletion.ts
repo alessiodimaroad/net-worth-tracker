@@ -3,6 +3,7 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import type { DocumentReference } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase/admin';
 import { ASSET_TRANSACTIONS_COLLECTION } from '@/types/assetTransactions';
+import { removeAssetFromPortfolios } from '@/lib/server/portfolios';
 import { syncOpenPaymentsForAsset } from '@/lib/server/dividendLedgerSync';
 import { invalidateDashboardOverviewSummaryServer } from '@/lib/services/dashboardOverviewInvalidation.server';
 import type { AssetUsage, LedgerChoice } from '@/lib/utils/assetUsage';
@@ -88,6 +89,8 @@ export async function deleteAssetWithCleanup(
     });
     cleaned.push('goals');
   }
+
+  if (await removeAssetFromPortfolios(userId, assetId)) cleaned.push('portfolios');
 
   for (const otherId of usage.plan.assetsToUnlinkDividendAccount) {
     await adminDb.collection('assets').doc(otherId).update({ dividendCashAssetId: FieldValue.delete() });

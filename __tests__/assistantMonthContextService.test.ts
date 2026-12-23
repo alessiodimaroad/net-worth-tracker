@@ -32,6 +32,9 @@ const {
 vi.mock('@/lib/firebase/admin', () => ({
   adminDb: {
     collection: vi.fn((name: string) => {
+      if (name === 'portfolios') {
+        return { doc: vi.fn(() => ({ get: vi.fn(async () => ({ exists: false, data: () => undefined })) })) };
+      }
       if (name === 'monthly-snapshots') {
         return {
           where: vi.fn().mockReturnThis(),

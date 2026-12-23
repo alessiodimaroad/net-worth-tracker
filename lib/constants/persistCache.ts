@@ -79,6 +79,8 @@ export const PERSISTED_QUERY_PREFIXES: readonly (readonly string[])[] = [
   // The ledger's meta document too: Patrimonio gates its trades on it, so without it the page
   // waited for one read and showed its skeleton over figures it already had (measured 2026-09-29).
   ['asset-transactions-meta'],
+  // Allocazione gates on it: without it the page would wait for one read before its first figure.
+  ['portfolios'],
   ['cost-centers'],
   ['hall-of-fame'],
   ['goal-data'],

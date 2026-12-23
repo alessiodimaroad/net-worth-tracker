@@ -336,6 +336,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Collezione portfolios - portafogli separati (doc id = ownerUid)
+    // Il client non la legge né la scrive: passa da /api/portfolios (Admin SDK).
+    match /portfolios/{userId} {
+      allow read, write: if false;
+    }
+
     // Collezione account-access - concessioni di accesso delegato (doc id = ownerUid)
     // Lettura: il proprietario, o un membro elencato (abilita sia get() delle rules
     //   sopra sia la query array-contains con cui il viewer scopre gli account condivisi).

@@ -217,6 +217,10 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   Until then it borrowed `ASSISTANT_SYSTEM_CORE` whole — goal proposals in JSON, web search, «elenchi puntati per le
   liste» — under six fixed sections: the reason the comments came out as lists.
 
+- **Separate portfolios** (2026-12-23): when the account has some, the period email has no «Allocazione» tile and no off-target clause; a
+  «Portafogli» tile says one row each at the period's end (`buildPortfolioReport`, trades up to that day), and so do the prompt, the PDF
+  and the assistant. A failed read of the portfolios leaves the tile out rather than judging the total.
+
 ## The vault and TheBull (F3, doc/ai-open-models-wiki.md § 5)
 
 Not an email — F5 puts its month pages in the periodic prompt (above) — but the same cron and the same provider layer.

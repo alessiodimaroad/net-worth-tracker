@@ -51,6 +51,8 @@ import { useAssets } from '@/lib/hooks/useAssets';
 import { useAssetLedgerMeta, useCreateAssetTransaction } from '@/lib/hooks/useAssetTransactions';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSettings } from '@/lib/hooks/useSettings';
+import { usePortfolios } from '@/lib/hooks/usePortfolios';
+import { withPortfolioSubCategories } from '@/lib/utils/portfolioTargets';
 import { queryKeys } from '@/lib/query/queryKeys';
 import { formatCurrency, formatNumberIt, formatPercentageIt } from '@/lib/utils/formatters';
 import { resolveAllocationRole } from '@/lib/utils/allocationUtils';
@@ -956,7 +958,9 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
   // Impostazioni invalidates the key, so it is picked up here too.
   const { data: settings } = useSettings(ownerId, { enabled: open });
   // What `getTargets` used to read in a second round trip: the same document's `targets`.
-  const allocationTargets = settings?.targets ?? null;
+  // The sub-categories the separate portfolios target can be picked here too, without touching the settings.
+  const { data: portfoliosDocument } = usePortfolios(ownerId, { enabled: open });
+  const allocationTargets = withPortfolioSubCategories(settings?.targets ?? null, portfoliosDocument?.portfolios ?? []);
   const ledgerCashAssets = ledgerAllAssets.filter((a) => a.type === 'cash' && a.assetClass === 'cash');
   const [fetchingPrice, setFetchingPrice] = useState(false);
   const [showNewSubCategory, setShowNewSubCategory] = useState(false);

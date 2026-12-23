@@ -1,6 +1,7 @@
 // types/pdf.ts
 // TypeScript interfaces for PDF export functionality
 
+import type { PortfolioReport } from '@/types/portfolios';
 import type { Asset, MonthlySnapshot, AssetAllocationTarget } from '@/types/assets';
 import type { PerformanceMetrics } from '@/types/performance';
 
@@ -93,6 +94,8 @@ export interface AllocationData {
   rebalancingNeeded: boolean;
   rebalancingActions: RebalancingAction[];
   hasTargets: boolean;
+  /** Separate portfolios: each on its own target; then `hasTargets` is false and the total is not judged. */
+  portfolios?: PortfolioReport | null;
 }
 
 export interface AssetClassAllocation {
@@ -210,7 +213,7 @@ export interface SummaryData {
   topAssetClass: string;
   weightedTER: number;
   unrealizedGains: number;
-  allocationScore: number;      // 0-100 (how close to targets)
+  allocationScore: number | null; // 0-100 (how close to targets); null = separate portfolios, no judgement on the total
   fireProgress: number;
   incomeToExpenseRatio: number;
   generatedAt: Date;
