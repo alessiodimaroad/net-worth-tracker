@@ -80,7 +80,10 @@ export function useSaveAssignments(ownerId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (assignments: Parameters<typeof saveAssignments>[1]) => saveAssignments(ownerId, assignments),
-    onSuccess: (document) => queryClient.setQueryData(queryKeys.portfolios.byOwner(ownerId), document),
+    onSuccess: (document) => {
+      queryClient.setQueryData(queryKeys.portfolios.byOwner(ownerId), document);
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.overview(ownerId) });
+    },
   });
 }
 

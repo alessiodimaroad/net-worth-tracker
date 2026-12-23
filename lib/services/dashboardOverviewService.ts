@@ -32,6 +32,9 @@ import { resolvePensionReturnStart } from '@/lib/utils/pensionReturn';
 import { summarizePeriodSales } from '@/lib/utils/periodSales';
 import { getAssetTransactionsAdmin, getPensionContributionsAdmin } from '@/lib/server/assetAdminRepository';
 import { getPortfoliosAdmin } from '@/lib/server/portfolios';
+import { getAllDividends } from '@/lib/services/dividendService';
+import { buildPortfolioPulse } from '@/lib/utils/portfolioPulse';
+import type { DividendReceipt } from '@/lib/utils/performanceAttribution';
 import { summarizeYearInvestments } from '@/lib/utils/yearInvestments';
 import type { PensionContribution } from '@/types/pension';
 import type { AssetTransaction } from '@/types/assetTransactions';
@@ -543,6 +546,24 @@ function toResponsePayload(
   };
 }
 
+/** The portfolios and, only for who has some, the dividends their gain counts (null = the read failed). */
+interface PortfoliosWithDividends {
+  document: PortfoliosDocument;
+  dividends: readonly DividendReceipt[] | null;
+}
+
+/** The one read in series: an account without portfolios must not pay for a collection nobody asks. */
+async function readPortfoliosWithDividends(userId: string): Promise<PortfoliosWithDividends> {
+  const document = await getPortfoliosAdmin(userId);
+  if (document.portfolios.length === 0) return { document, dividends: [] };
+  try {
+    return { document, dividends: await getAllDividends(userId) };
+  } catch (error) {
+    console.warn('[dashboardOverviewService] Failed to read the dividends, no gain per portfolio:', error);
+    return { document, dividends: null };
+  }
+}
+
 /** Every input of the recompute, read in ONE round (see `readOverviewInputs`). */
 interface OverviewInputs {
   assets: Asset[];
@@ -552,7 +573,7 @@ interface OverviewInputs {
   pensionRead: PromiseSettledResult<PensionContribution[]>;
   ledgerRead: PromiseSettledResult<AssetTransaction[]>;
   expensesRead: PromiseSettledResult<[current: Expense[], previous: Expense[]]>;
-  portfoliosRead: PromiseSettledResult<PortfoliosDocument>;
+  portfoliosRead: PromiseSettledResult<PortfoliosWithDividends>;
 }
 
 /**
@@ -584,7 +605,7 @@ async function readOverviewInputs(userId: string, now: Date): Promise<OverviewIn
         getExpensesForMonth(userId, currentYear, currentMonth),
         getExpensesForMonth(userId, previousYear, previousMonth),
       ]),
-      getPortfoliosAdmin(userId),
+      readPortfoliosWithDividends(userId),
     ]),
   ]);
 
@@ -663,14 +684,16 @@ async function recomputeDashboardOverview(
   let monthSales: DashboardOverviewPayload['monthSales'] = null;
   let transactions: AssetTransaction[] = [];
   let yearInvestments: DashboardOverviewPayload['yearInvestments'] = null;
+  let portfolioPulse: DashboardOverviewPayload['portfolioPulse'] = null;
   // The portfolios only split the purchases: unread, the tile keeps its total.
   if (portfoliosRead.status === 'rejected') console.warn('[dashboardOverviewService] Failed to read the portfolios:', portfoliosRead.reason);
-  const portfolios = portfoliosRead.status === 'fulfilled' ? portfoliosRead.value.portfolios : [];
+  const portfolios = portfoliosRead.status === 'fulfilled' ? portfoliosRead.value.document.portfolios : [];
   try {
     if (ledgerRead.status === 'rejected') throw ledgerRead.reason;
     transactions = ledgerRead.value;
     monthSales = summarizePeriodSales(assets, transactions, getMonthDateRangeInItaly(currentYear, currentMonth));
     yearInvestments = summarizeYearInvestments(transactions, assets, portfolios, currentYear);
+    if (portfoliosRead.status === 'fulfilled') portfolioPulse = buildPortfolioPulse({ ...portfoliosRead.value, assets, snapshots, transactions, now });
   } catch (error) {
     console.warn('[dashboardOverviewService] Failed to read the trade ledger, no sales clause:', error);
   }
@@ -692,6 +715,7 @@ async function recomputeDashboardOverview(
     monthFlows: live.monthFlows && setAside !== 0 ? { ...live.monthFlows, setAside } : live.monthFlows,
     monthSales,
     yearInvestments,
+    portfolioPulse,
   };
   timing?.mark('compute');
 

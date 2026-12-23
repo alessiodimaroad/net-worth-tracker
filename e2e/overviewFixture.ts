@@ -58,6 +58,7 @@ export function baseOverviewPatch(): Json {
     topMovers: [{ assetClass: 'equity', label: 'Azioni', delta: 1500 }],
     topInstrumentMovers: [],
     monthSales: null,
+    portfolioPulse: null,
     // On the wire like the rest: the real one depends on which specs traded before (2026-12-23).
     yearInvestments: {
       year,

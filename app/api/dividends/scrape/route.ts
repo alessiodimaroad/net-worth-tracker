@@ -1,3 +1,4 @@
+import { invalidateDashboardOverviewSummaryServer } from '@/lib/services/dashboardOverviewInvalidation.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase/admin';
 import { Asset } from '@/types/assets';
@@ -245,6 +246,8 @@ export async function POST(request: NextRequest) {
         // Continue processing other dividends
       }
     }
+
+    if (created > 0) await invalidateDashboardOverviewSummaryServer(userId, 'dividends_scraped');
 
     // RQ12–RQ13: the paid records whose quantity does not match the ledger. Read-only: the owner
     // fixes them from the payment's dialog (D-DV4). Never fails the scrape.

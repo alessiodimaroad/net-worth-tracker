@@ -1,3 +1,4 @@
+import { invalidateDashboardOverviewSummaryServer } from '@/lib/services/dashboardOverviewInvalidation.server';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   getAllDividends,
@@ -179,6 +180,9 @@ export async function POST(request: NextRequest) {
     if (result.skipped) {
       return NextResponse.json({ success: true, message: result.reason });
     }
+
+    // The Panoramica's gain per portfolio counts it, with or without a cashflow row.
+    await invalidateDashboardOverviewSummaryServer(userId, 'dividend_created');
 
     return NextResponse.json({
       success: true,

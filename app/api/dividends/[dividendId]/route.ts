@@ -1,3 +1,4 @@
+import { invalidateDashboardOverviewSummaryServer } from '@/lib/services/dashboardOverviewInvalidation.server';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   getDividendById,
@@ -106,6 +107,9 @@ export async function PUT(
       }
     }
 
+    // The Panoramica's gain per portfolio counts it, with or without a cashflow row.
+    await invalidateDashboardOverviewSummaryServer(existingDividend.userId, 'dividend_updated');
+
     return NextResponse.json({
       success: true,
       message: 'Dividend updated successfully',
@@ -177,6 +181,7 @@ export async function DELETE(
 
     // Delete dividend
     await deleteDividend(dividendId);
+    await invalidateDashboardOverviewSummaryServer(dividend.userId, 'dividend_deleted');
 
     return NextResponse.json({
       success: true,
