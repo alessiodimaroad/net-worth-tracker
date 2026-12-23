@@ -42,15 +42,29 @@ owns into portfolios, each with its own target, rule and orders. How it works an
 - **D-PF15 · Sales and rebalances are typed on its page** and create no expense. A purchase spends the portfolio's liquidity
   first; what is missing counts as money put in.
 
+### Fase 3 (2026-12-23)
+
+- **D-PF16 · One plan, divided.** `AccumulationPlan.split` (percents, Σ = 100, own portfolios only); absent = the plan of
+  before, float for float. A new plan starts divided in equal parts when portfolios exist; a running one changes only through
+  «Rivedi il piano», from its first untouched installment.
+- **D-PF17 · Inside a portfolio the weights are its target.** One position per target line; the reader chooses only the
+  instrument that buys it. The money of one portfolio never tops up another, not even the crumbs of a whole share.
+- **D-PF18 · The same instrument is one purchase**, `positionId` = `buy:{assetId}`, with `portions` saying who takes what.
+  «Registra» fills the division in; «Conferma» gives it to a trade found without one, and never replaces a typed one.
+- **D-PF19 · The target is frozen at save.** Changed afterwards, Questo mese says so and offers the review; nothing moves alone.
+- **D-PF20 · No sale from a divided plan**, and no share of the liquidity target: it buys instruments. A sale already in the
+  running plan stays and its money counts. An instrument to classify stops the plan, as it stops the orders (phase 1).
+- **D-PF21 · A portfolio in an open plan cannot be deleted** (409): it comes off the plan first.
+
 ## Phases
 
 1. Portfolios, target, operations, Allocazione, emails/PDF/assistant (done).
 2. A portfolio outside the wealth (a plan for somebody else), fed by expenses (done).
-3. The accumulation plan divided among portfolios.
+3. The accumulation plan divided among portfolios (done).
 4. FIRE: which portfolios count.
 5. Return per portfolio.
 
-Until phase 3 the plan (Accumulo) and until phase 4 FIRE read the account's one target, still edited in Strategia › Tutto;
+A plan that is not divided and, until phase 4, FIRE read the account's one target, still edited in Strategia › Tutto;
 the model portfolio and the optimizer's criteria are hidden there while portfolios exist, so no second target is shown.
 Done right after phase 1 (2026-12-23): «Investito nel {anno}» in Patrimonio and Panoramica (`doc/guide/patrimonio.md`).
 

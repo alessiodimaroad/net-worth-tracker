@@ -140,7 +140,7 @@ export function PortfoliosPanel({ ownerId, tab, document, assets, scope, onScope
       ) : (
         <>
           <p className="max-w-[720px] text-[13px] leading-[1.5] text-foreground">
-            Scegli un portafoglio per cambiarne target e regola. Il target qui sotto è quello di prima: oggi lo leggono ancora solo FIRE e Accumulo.
+            Scegli un portafoglio per cambiarne target e regola. Il target qui sotto è quello di prima: oggi lo leggono ancora il FIRE e un piano di accumulo non diviso.
           </p>
           {sharedStrategy}
         </>

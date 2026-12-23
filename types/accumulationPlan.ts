@@ -1,4 +1,5 @@
 import type { AssetClass, IdealAllocationSettings } from './assets';
+import type { PortfolioShare } from './portfolios';
 import type { ConflictReport, ObjectiveReport, OptimizerMode } from '@/lib/utils/weightOptimizer';
 
 export type AccumulationPlanStatus = 'draft' | 'active' | 'completed' | 'cancelled';
@@ -14,6 +15,11 @@ export interface PlanPosition {
   targetPercentage: number; // % of the plan base B; Σ over positions === 100 (±0.01)
   memberAssetIds: string[]; // length 1 = single instrument, ≥ 2 = proxy group
   buyAssetId: string;       // ∈ memberAssetIds; the ONLY member that receives buys
+  /** Divided plan only (doc/portafogli/README.md § Fase 3): the portfolio this line belongs to, and the
+   *  target line it buys. `targetPercentage` is then of THAT portfolio, and Σ = 100 inside each one. */
+  portfolioId?: string;
+  assetClass?: AssetClass;
+  subCategory?: string;
 }
 
 /** A held tradable instrument left out of the plan: sold in month 1, proceeds into L. */
@@ -35,6 +41,14 @@ export interface PlanLiquidity {
   monthlyInflowEur: number;     // E ≥ 0, recurring every month
 }
 
+/** What one portfolio takes of a purchase made for several (divided plan). */
+export interface LinePortion {
+  portfolioId: string;
+  positionId: string;
+  quantity: number;             // whole shares; Σ = the line's plannedQuantity
+  amountEur: number;
+}
+
 export interface InstallmentLine {
   positionId: string;
   assetId: string;              // always the position's buyAssetId
@@ -45,6 +59,8 @@ export interface InstallmentLine {
   transactionIds?: string[];
   executedQuantity?: number;
   executedAmountEur?: number;   // Σ quantity × priceEur of linked buys, fees excluded
+  /** Divided plan: ONE line per instrument (`positionId` = `buy:{assetId}`), and who takes what. */
+  portions?: LinePortion[];
 }
 
 /** What Allocazione measured when an installment was closed (D11). */
@@ -106,6 +122,8 @@ export interface AccumulationPlan {
   months: number;               // N, integer 1..60
   liquidity: PlanLiquidity;
   positions: PlanPosition[];
+  /** How the money is divided among the separate portfolios, in percent (Σ = 100). Absent = one target, as before. */
+  split?: PortfolioShare[];
   disposals: PlanDisposal[];
   baseline?: PlanBaseline;      // present from 'active'
   installments: Installment[];  // empty in 'draft', the S1 calendar from 'active'
@@ -121,5 +139,5 @@ export interface AccumulationPlan {
 /** Draft input edited by the dialog (no system fields). */
 export type AccumulationPlanDraft = Pick<
   AccumulationPlan,
-  'name' | 'startMonth' | 'months' | 'liquidity' | 'positions' | 'disposals' | 'optimizerSnapshot'
+  'name' | 'startMonth' | 'months' | 'liquidity' | 'positions' | 'split' | 'disposals' | 'optimizerSnapshot'
 >;

@@ -88,7 +88,7 @@ import { useSettings } from '@/lib/hooks/useSettings';
 import { convertValues, giveRestTo, resolveShares, valuesFromShares, type ShareMode, type ShareValues } from '@/lib/utils/portfolioShareInput';
 import { findOversold, OUTSIDE, portfolioQuantities, proposeSellShares } from '@/lib/utils/portfolioSlices';
 import { describeOversold } from '@/lib/utils/portfolioNarrative';
-import type { Portfolio } from '@/types/portfolios';
+import type { Portfolio, PortfolioShare } from '@/types/portfolios';
 import type { Asset } from '@/types/assets';
 import type {
   AssetTransaction,
@@ -137,7 +137,7 @@ interface TransactionDialogProps {
   /** Present = edit mode (same field-visibility logic as create). */
   transaction?: AssetTransaction | null;
   /** Opens a new trade already filled in (the PAC's «Registra»). Ignored in edit mode. */
-  prefill?: { type: 'buy' | 'sell'; quantity: number; linkedCashAssetId?: string; note?: string };
+  prefill?: { type: 'buy' | 'sell'; quantity: number; linkedCashAssetId?: string; note?: string; portfolioShares?: PortfolioShare[] };
   /** Called once a NEW trade is saved: the server's result, the form data and the estimated EUR unit price (the PAC links its line with them). */
   onCreated?: (result: AssetTransactionMutationResult, data: AssetTransactionFormData, priceEur: number) => void;
 }
@@ -306,7 +306,9 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
       setStatus({ phase: 'idle' });
       setIsTaxTyped(false);
       setCreatingPortfolio(false);
-      setDivision({ mode: 'percent', values: valuesFromShares(transaction?.portfolioShares), touched: false });
+      // A division that comes with the prefill counts as typed: it is what the plan bought for whom.
+      const planned = transaction ? undefined : prefill?.portfolioShares;
+      setDivision({ mode: 'percent', values: valuesFromShares(planned ?? transaction?.portfolioShares), touched: !!planned?.length });
     }
   }
 

@@ -72,6 +72,8 @@ export interface AccumuloVerdictContext {
   sourceCashEur: number;
   /** A saved model portfolio exists (A2); false until then. */
   hasModel: boolean;
+  /** The account has separate portfolios: a plan would go toward their targets. */
+  hasPortfolios?: boolean;
   /** The ledger matching's state per `${index}:${positionId}`. */
   lineStates: Record<string, LineUiState>;
   /** Draft: Σ of the whole plan's purchases (`computeTotalPurchases`). */
@@ -86,7 +88,7 @@ export interface AccumuloVerdictContext {
  */
 export function resolveAccumuloVerdictInput(context: AccumuloVerdictContext): AccumuloVerdictInput {
   const { plan, currentIndex } = context;
-  if (!plan) return { state: 'none', sourceCashEur: context.sourceCashEur, hasModel: context.hasModel };
+  if (!plan) return { state: 'none', sourceCashEur: context.sourceCashEur, hasModel: context.hasModel, ...(context.hasPortfolios ? { hasPortfolios: true } : {}) };
 
   if (plan.status === 'draft') {
     return {
@@ -105,7 +107,7 @@ export function resolveAccumuloVerdictInput(context: AccumuloVerdictContext): Ac
   if (isPlanDone(plan, currentIndex)) return { state: 'done', investedEur, totalEur: planTotalEur };
 
   const installment = findOpenInstallment(plan, currentIndex);
-  if (!installment) return { state: 'none', sourceCashEur: context.sourceCashEur, hasModel: context.hasModel };
+  if (!installment) return { state: 'none', sourceCashEur: context.sourceCashEur, hasModel: context.hasModel, ...(context.hasPortfolios ? { hasPortfolios: true } : {}) };
 
   const lines = installment.lines.filter((line) => line.plannedQuantity > 0 || line.status !== 'planned');
   const toConfirmCount = lines.filter((line) => context.lineStates[`${installment.index}:${line.positionId}`] === 'toConfirm').length;
@@ -143,6 +145,8 @@ export { ACCUMULO_SECTION_IDS };
 export interface ResolveAccumuloSectionsInput {
   /** Classi del piano is on the page: an active plan, not finished, with a trajectory to show. */
   hasClasses: boolean;
+  /** The plan is divided: the same row holds each portfolio instead of the classes. */
+  divided?: boolean;
   /** Piani conclusi is on the page: at least one plan closed or interrupted. */
   hasClosedPlans: boolean;
 }
@@ -154,7 +158,7 @@ export interface ResolveAccumuloSectionsInput {
  */
 export function resolveAccumuloSections(input: ResolveAccumuloSectionsInput): readonly SectionSpec[] {
   return [
-    ...(input.hasClasses ? [{ id: ACCUMULO_SECTION_IDS.classi, eyebrow: 'Classi del piano' }] : []),
+    ...(input.hasClasses ? [{ id: ACCUMULO_SECTION_IDS.classi, eyebrow: input.divided ? 'Portafogli del piano' : 'Classi del piano' }] : []),
     ...(input.hasClosedPlans ? [{ id: ACCUMULO_SECTION_IDS.conclusi, eyebrow: 'Piani conclusi' }] : []),
   ];
 }
@@ -166,6 +170,8 @@ export interface AccumuloStripInput {
   trajectory: ClassTrajectoryPoint[];
   /** The plan's open month, clamped like the chart's cursor. */
   currentIndex: number;
+  /** Portafogli del piano is on the page (a divided plan). */
+  hasPortfoliosRow?: boolean;
 }
 
 /**
@@ -179,7 +185,7 @@ export interface AccumuloStripInput {
  *     says when each class is back in band; the chart's cursor starts on the same month.
  * Nothing is lifted: Questo mese prints none of the three as a block of its own.
  */
-export function selectAccumuloStrip({ verdictInput, trajectory, currentIndex }: AccumuloStripInput): StripFigure[] {
+export function selectAccumuloStrip({ verdictInput, trajectory, currentIndex, hasPortfoliosRow = false }: AccumuloStripInput): StripFigure[] {
   if (verdictInput.state !== 'active') return [];
   const rata: StripFigure = {
     label: `Rata di ${monthLabelLong(verdictInput.monthKey, false)}`,
@@ -187,6 +193,8 @@ export function selectAccumuloStrip({ verdictInput, trajectory, currentIndex }: 
     format: 'currency',
     opens: ACCUMULO_SECTION_IDS.mese,
   };
+  // A divided plan has no class to judge: the second cell opens the portfolios' row.
+  if (hasPortfoliosRow) return [rata, { label: 'Investito', value: verdictInput.investedEur, format: 'currency', opens: ACCUMULO_SECTION_IDS.classi }];
   if (trajectory.length === 0) return [rata];
 
   const outOfBand = selectClassStripRows(trajectory, currentIndex).filter((row) => row.outOfBandNow);
@@ -305,7 +313,7 @@ export function buildAccumuloPreview(input: {
 export function summarizeDraftTotal(plan: AccumulationPlan, allAssets: Asset[], deps: PlanDeps): number {
   const assetsById = new Map(allAssets.map((asset) => [asset.id, asset]));
   const liquidity = computeUsableLiquidity(plan.liquidity, assetsById, plan.disposals, plan.months, deps);
-  const totals = computeTotalPurchases(resolvePositionStates(plan.positions, assetsById, deps, plan.disposals), liquidity.L);
+  const totals = computeTotalPurchases(resolvePositionStates(plan.positions, assetsById, deps, plan.disposals), liquidity.L, plan.split);
   return Object.values(totals).reduce((sum, value) => sum + value, 0);
 }
 
@@ -350,7 +358,8 @@ export function summarizeClosedPlan(plan: AccumulationPlan, targets: AssetAlloca
   const lastMeasured = [...installments].reverse().find((i) => i.measurement);
   let finalDrift: ClosedPlanReadingInput['finalDrift'] = null;
   const measurement = lastMeasured?.measurement;
-  if (measurement && targets && measurement.marketBaseEur > 0) {
+  // A divided plan followed the portfolios' targets: the account's one says nothing about it.
+  if (measurement && targets && !plan.split && measurement.marketBaseEur > 0) {
     for (const [assetClass, notional] of Object.entries(measurement.classNotionalEur)) {
       const currentPct = ((notional ?? 0) / measurement.marketBaseEur) * 100;
       const driftPp = currentPct - resolveTargetPct(assetClass as AssetClass, targets, measurement.marketBaseEur);

@@ -39,7 +39,7 @@ import {
   buildRevisedPlan,
   computeUsableLiquidity,
   computeTotalPurchases,
-  scheduleInstallments,
+  schedulePlan,
   buildClassMeasurement,
   type PlanDeps,
   type AllocationCompare,
@@ -62,6 +62,7 @@ import type {
   PlanRevision,
 } from '@/types/accumulationPlan';
 import type { Asset, AssetAllocationTarget, AssetClass } from '@/types/assets';
+import type { PortfolioShare } from '@/types/portfolios';
 
 export const ACCUMULATION_PLANS_COLLECTION = 'accumulationPlans';
 
@@ -136,6 +137,7 @@ function docToAccumulationPlan(id: string, data: Record<string, unknown>): Accum
     months: data.months as number,
     liquidity: data.liquidity as PlanLiquidity,
     positions: (data.positions ?? []) as PlanPosition[],
+    ...(Array.isArray(data.split) ? { split: data.split as PortfolioShare[] } : {}),
     disposals: (data.disposals ?? []) as PlanDisposal[],
     baseline: toPlanBaseline(data.baseline as Record<string, unknown> | undefined),
     installments: ((data.installments ?? []) as Record<string, unknown>[]).map(toInstallment),
@@ -187,6 +189,7 @@ export async function createDraftPlan(ownerId: string, draft: AccumulationPlanDr
     months: draft.months,
     liquidity: draft.liquidity,
     positions: draft.positions,
+    split: draft.split,
     disposals: draft.disposals,
     optimizerSnapshot: draft.optimizerSnapshot,
     installments: [] as Installment[],
@@ -216,6 +219,8 @@ export async function updateDraftPlan(planId: string, draft: AccumulationPlanDra
         months: draft.months,
         liquidity: draft.liquidity,
         positions: draft.positions,
+        // Back to one plan: an absent field would leave the old division stored.
+        split: draft.split ?? deleteField(),
         disposals: draft.disposals,
         optimizerSnapshot: draft.optimizerSnapshot,
         updatedAt: new Date(),
@@ -262,8 +267,8 @@ export async function activatePlan(planId: string, input: ActivatePlanInput): Pr
 
     const states = resolvePositionStates(plan.positions, assetsById, deps, disposals);
     const liquidity = computeUsableLiquidity(plan.liquidity, assetsById, disposals, plan.months, deps);
-    const totals = computeTotalPurchases(states, liquidity.L);
-    const { installments, residualEur } = scheduleInstallments(totals, states, plan.months, plan.startMonth);
+    const totals = computeTotalPurchases(states, liquidity.L, plan.split);
+    const { installments, residualEur } = schedulePlan(totals, states, plan.months, plan.startMonth, 1, plan.split);
 
     const positionValuesEur: Record<string, number> = {};
     const pricesEur: Record<string, number> = {};
@@ -398,6 +403,7 @@ export async function applyRecalibration(
         priceEurAtPlan: line.priceEur,
         plannedAmountEur: line.suggestedAmountEur,
         status: 'planned',
+        ...(line.portions ? { portions: line.portions } : {}),
       }));
 
     const updatedInstallment: Installment = {
@@ -448,6 +454,7 @@ export async function revisePlan(planId: string, revision: PlanRevisionInput, in
         months: result.plan.months,
         liquidity: result.plan.liquidity,
         positions: result.plan.positions,
+        split: result.plan.split,
         // Executed sales already left the ledger: only the pending ones are checked against the held shares.
         disposals: result.plan.disposals.filter((d) => d.status !== 'executed'),
       },
@@ -461,6 +468,7 @@ export async function revisePlan(planId: string, revision: PlanRevisionInput, in
         months: result.plan.months,
         liquidity: result.plan.liquidity,
         positions: result.plan.positions,
+        split: result.plan.split ?? deleteField(),
         disposals: result.plan.disposals,
         installments: result.plan.installments,
         residualEur: result.plan.residualEur,

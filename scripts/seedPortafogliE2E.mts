@@ -30,8 +30,11 @@ const db = getFirestore();
 const auth = getAuth();
 const now = new Date();
 
-/** `data` = only the data, for a spec that starts over with its session open: a new password would revoke it. */
-if (process.argv[2] !== 'data') {
+/**
+ * `data` = only the data, for a spec that starts over with its session open: a new password would revoke it.
+ * `assigned` = the same, with the two portfolios created, the instruments classified and every trade divided.
+ */
+if (process.argv[2] === undefined) {
   try {
     await auth.updateUser(UID, { email: EMAIL, password: PASSWORD, emailVerified: true, displayName: 'Portafogli' });
   } catch {
@@ -40,7 +43,7 @@ if (process.argv[2] !== 'data') {
   await allowUser(db, UID, EMAIL, 'seed');
 }
 
-for (const name of ['assets', 'assetTransactions', 'expenses', 'monthly-snapshots', 'externalTrades']) {
+for (const name of ['assets', 'assetTransactions', 'expenses', 'monthly-snapshots', 'externalTrades', 'accumulationPlans']) {
   const rows = await db.collection(name).where('userId', '==', UID).get();
   const batch = db.batch();
   rows.docs.forEach((doc) => batch.delete(doc.ref));
@@ -90,5 +93,27 @@ await db.collection('expenses').doc('pf-pranzo').set({ ...expense, subCategoryId
 await rebuildExpenseTotalsFor(db, [UID]);
 const closes = Array.from({ length: 200 }, (_, index) => ({ day: iso(daysAgo(200 - index)), eur: index === 199 ? 125 : 100 }));
 await db.collection('market-closes').doc('FEN.MI').set({ ticker: 'FEN.MI', from: closes[0].day, fetchedAt: new Date(now.getTime() + 86_400_000).toISOString(), lastDay: closes[199].day, closes: JSON.stringify(closes) });
+if (process.argv[2] === 'assigned') {
+  const line = (assetClass: string, percent: number, subCategory?: string) => ({ assetClass, percent, ...(subCategory ? { subCategory } : {}) });
+  await db.collection('portfolios').doc(UID).set({
+    userId: UID,
+    updatedAt: now,
+    assignments: [],
+    portfolios: [
+      {
+        id: 'pf-medio', name: 'Medio termine', horizon: 'medium', createdAt: now.toISOString(),
+        lines: [line('equity', 30, 'Large cap'), line('equity', 20, 'Small cap value'), line('bonds', 20, 'Lunghe'), line('bonds', 20, 'Brevi'), line('commodity', 10, 'Oro')],
+      },
+      { id: 'pf-lungo', name: 'Lungo termine', horizon: 'long', createdAt: now.toISOString(), lines: [line('equity', 90), line('commodity', 10)] },
+    ],
+  });
+  const classified: Record<string, string> = { 'pf-usa': 'Large cap', 'pf-small': 'Small cap value', 'pf-lunghe': 'Lunghe', 'pf-brevi': 'Brevi', 'pf-oro': 'Oro' };
+  await Promise.all([
+    ...Object.entries(classified).map(([id, subCategory]) => db.collection('assets').doc(id).update({ subCategory })),
+    ...INSTRUMENTS.flatMap(({ id, trades }) =>
+      trades.map((_, index) => db.collection('assetTransactions').doc(`${id}-${index + 1}`).update({ portfolioShares: [{ portfolioId: index === 0 ? 'pf-medio' : 'pf-lungo', percent: 100 }] }))
+    ),
+  ]);
+}
 console.info('  ✓ portafogli: 5 instruments, 7 trades, 1 account, no portfolio');
 process.exit(0);

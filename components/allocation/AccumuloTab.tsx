@@ -9,6 +9,7 @@
  *
  *   plan open:   Questo mese (7) | Classi del piano (5)     — a draft or a finished plan has no
  *                                                              trajectory: Questo mese takes the row
+ *   plan divided: Questo mese (7) | Portafogli del piano (5) — doc/portafogli/README.md § Fase 3
  *   no plan:     Accumulo (12)                              — the empty state, RV4
  *   closed plans: Piani conclusi (12)
  * The model portfolio and the criteria moved to Allocazione › Strategia with RU8 (D-ST8): this tab is
@@ -24,7 +25,7 @@ import type { Asset, AssetAllocationTarget, IdealAllocationSettings } from '@/ty
 import type { RebalanceBand } from '@/lib/utils/allocationUtils';
 import { compareAllocations } from '@/lib/services/assetAllocationService';
 import { calculateAssetValue } from '@/lib/services/assetService';
-import { projectClassTrajectory } from '@/lib/utils/accumulationPlanUtils';
+import { projectClassTrajectory, resolvePositionStates } from '@/lib/utils/accumulationPlanUtils';
 import { matchPlanExecutions } from '@/lib/utils/accumulationPlanMatching';
 import {
   ACCUMULO_SECTION_IDS,
@@ -67,7 +68,10 @@ import { QuestoMeseTile } from '@/components/allocation/tiles/QuestoMeseTile';
 import { ClassiDelPianoTile } from '@/components/allocation/tiles/ClassiDelPianoTile';
 import { AccumuloVuotoTile } from '@/components/allocation/tiles/AccumuloVuotoTile';
 import { PianiConclusiTile } from '@/components/allocation/tiles/PianiConclusiTile';
-import { DEPS } from '@/components/allocation/tiles/accumuloShared';
+import { PortafogliDelPianoTile } from '@/components/allocation/tiles/PortafogliDelPianoTile';
+import { usePlanDeps } from '@/lib/hooks/usePlanDeps';
+import { readDividedPlan } from '@/lib/utils/accumulationPlanSplit';
+import { PLAN_PORTFOLIOS_CLOSED_ASIDE, portfolioNamer } from '@/lib/utils/accumulationSplitNarrative';
 
 interface AccumuloTabProps {
   ownerId: string;
@@ -82,6 +86,9 @@ interface AccumuloTabProps {
 
 export function AccumuloTab({ ownerId, allAssets, targets, band, targetLeverageRatio, idealAllocation, onAssetsChanged }: AccumuloTabProps) {
   const { plansQuery, plan, today, currentIndex } = useOpenAccumuloPlan(ownerId);
+  const { portfolios, deps, ready: depsReady, failed: depsFailed, retry: retryDeps } = usePlanDeps(ownerId, allAssets);
+  const hasPortfolios = portfolios.length > 0;
+  const nameOf = portfolioNamer(portfolios);
   const modelQuery = useModelPortfolio(ownerId);
   const model = modelQuery.data ?? null;
   const transactionsQuery = useAssetTransactions(ownerId, undefined, { enabled: !!plan && plan.status === 'active' });
@@ -97,13 +104,22 @@ export function AccumuloTab({ ownerId, allAssets, targets, band, targetLeverageR
 
   const isActive = plan?.status === 'active';
   const done = !!plan && isActive && isPlanDone(plan, currentIndex);
-  const showTrajectory = isActive && !done && !!targets;
+  // A divided plan follows each portfolio's target: its second tile reads those, not the classes of the whole.
+  const showPortfolios = isActive && !done && !!plan.split;
+  const showTrajectory = isActive && !done && !!targets && !showPortfolios;
   const trajectory = useMemo(
     () =>
       plan && showTrajectory && targets
         ? projectClassTrajectory({ plan, allAssets, installments: plan.installments, targets, band, compare: compareAllocations, currentIndex })
         : [],
     [plan, showTrajectory, allAssets, targets, band, currentIndex],
+  );
+  const dividedPortfolios = useMemo(
+    () =>
+      plan && showPortfolios
+        ? readDividedPlan(plan, resolvePositionStates(plan.positions, new Map(allAssets.map((asset) => [asset.id, asset])), deps, plan.disposals))
+        : [],
+    [plan, showPortfolios, allAssets, deps],
   );
   const clampedIndex = plan ? Math.min(Math.max(currentIndex, 0), plan.months) : 0;
   const reentry = useMemo(() => describeBandReentry(trajectory, clampedIndex, band), [trajectory, clampedIndex, band]);
@@ -112,27 +128,27 @@ export function AccumuloTab({ ownerId, allAssets, targets, band, targetLeverageR
     () => allAssets.filter((asset) => asset.assetClass === 'cash' && asset.type === 'cash').reduce((sum, asset) => sum + calculateAssetValue(asset), 0),
     [allAssets],
   );
-  const draftTotalEur = useMemo(() => (plan?.status === 'draft' ? summarizeDraftTotal(plan, allAssets, DEPS) : 0), [plan, allAssets]);
+  const draftTotalEur = useMemo(() => (plan?.status === 'draft' ? summarizeDraftTotal(plan, allAssets, deps) : 0), [plan, allAssets, deps]);
 
   const verdictInput = useMemo(
     () =>
-      resolveAccumuloVerdictInput({ plan, currentIndex, sourceCashEur, hasModel: !!model, lineStates: matchResult.lineStates, draftTotalEur, reentry }),
-    [plan, currentIndex, sourceCashEur, model, matchResult.lineStates, draftTotalEur, reentry],
+      resolveAccumuloVerdictInput({ plan, currentIndex, sourceCashEur, hasModel: !!model, hasPortfolios, lineStates: matchResult.lineStates, draftTotalEur, reentry }),
+    [plan, currentIndex, sourceCashEur, model, hasPortfolios, matchResult.lineStates, draftTotalEur, reentry],
   );
   const verdict = useMemo(() => describeAccumuloVerdict(verdictInput), [verdictInput]);
 
   // ─── The phone composition (2026-10-18) ──────────────────────────────────────
   const closedPlans = useMemo(() => selectClosedPlans(plansQuery.data), [plansQuery.data]);
-  const hasClasses = !!plan && showTrajectory;
+  const hasClasses = !!plan && (showTrajectory || showPortfolios);
   // Always the cells of the DOM, in its order; THE tile (Questo mese, or the empty state) is not among them.
   const sectionSpecs = useMemo(
-    () => resolveAccumuloSections({ hasClasses, hasClosedPlans: closedPlans.length > 0 }),
-    [hasClasses, closedPlans.length],
+    () => resolveAccumuloSections({ hasClasses, divided: showPortfolios, hasClosedPlans: closedPlans.length > 0 }),
+    [hasClasses, showPortfolios, closedPlans.length],
   );
   const sections = useMobileSections({ route: 'allocation', tab: 'accumulo', sections: sectionSpecs });
   const stageRef = useTabletStage();
   const tablet = useTabletComposition({ sections, order: sectionSpecs.map((section) => section.id) });
-  const strip = useMemo(() => selectAccumuloStrip({ verdictInput, trajectory, currentIndex: clampedIndex }), [verdictInput, trajectory, clampedIndex]);
+  const strip = useMemo(() => selectAccumuloStrip({ verdictInput, trajectory, currentIndex: clampedIndex, hasPortfoliosRow: showPortfolios }), [verdictInput, trajectory, clampedIndex, showPortfolios]);
   const restCollapse = sections.collapse(VERDICT_REST_SECTION);
   const stripEyebrows = { ...sections.eyebrows, [ACCUMULO_SECTION_IDS.mese]: 'questo mese', [VERDICT_REST_SECTION]: 'il perché' };
   const rowAnswers = useMemo(
@@ -164,7 +180,7 @@ export function AccumuloTab({ ownerId, allAssets, targets, band, targetLeverageR
     sections.reveal(section);
   };
 
-  const surfaceState = resolveSurfaceState({ loading: plansQuery.isLoading || modelQuery.isLoading || (!!plan && !targets), failed: plansQuery.isError });
+  const surfaceState = resolveSurfaceState({ loading: plansQuery.isLoading || modelQuery.isLoading || (!!plan && !targets) || (!!plan?.split && !depsReady && !depsFailed), failed: plansQuery.isError || (!!plan?.split && depsFailed) });
 
   if (surfaceState === 'loading') {
     return (
@@ -184,7 +200,10 @@ export function AccumuloTab({ ownerId, allAssets, targets, band, targetLeverageR
       <div className="mt-4">
         <ErrorNotice
           className="max-w-[920px]"
-          onRetry={() => void plansQuery.refetch()}
+          onRetry={() => {
+            void plansQuery.refetch();
+            retryDeps();
+          }}
           notice={describeReadFailure({ subject: ACCUMULO_TILE_EYEBROW, consequence: describeAccumulationReadFailure(), canRetry: true })}
         />
       </div>
@@ -222,6 +241,7 @@ export function AccumuloTab({ ownerId, allAssets, targets, band, targetLeverageR
                       targetLeverageRatio={targetLeverageRatio}
                       idealAllocation={idealAllocation}
                       model={model}
+                      hasPortfolios={hasPortfolios}
                       today={today}
                       onAssetsChanged={onAssetsChanged}
                     />
@@ -232,7 +252,7 @@ export function AccumuloTab({ ownerId, allAssets, targets, band, targetLeverageR
                   <div
                     id={ACCUMULO_SECTION_IDS.mese}
                     data-stage="lead"
-                    className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'scroll-mt-24 desktop:row-start-1 desktop:self-start', showTrajectory ? 'desktop:col-span-7' : 'desktop:col-span-12')}
+                    className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'scroll-mt-24 desktop:row-start-1 desktop:self-start', hasClasses ? 'desktop:col-span-7' : 'desktop:col-span-12')}
                   >
                     <QuestoMeseTile
                       ownerId={ownerId}
@@ -262,6 +282,18 @@ export function AccumuloTab({ ownerId, allAssets, targets, band, targetLeverageR
                         band={band}
                         collapse={sections.collapse(ACCUMULO_SECTION_IDS.classi)}
                         asideWhenClosed={ACCUMULO_CLOSED_ASIDES[ACCUMULO_SECTION_IDS.classi]}
+                      />
+                    </div>
+                  )}
+
+                  {plan && showPortfolios && (
+                    <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(ACCUMULO_SECTION_IDS.classi), 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-1 desktop:self-start')}>
+                      <PortafogliDelPianoTile
+                        plan={plan}
+                        portfolios={dividedPortfolios}
+                        nameOf={nameOf}
+                        collapse={sections.collapse(ACCUMULO_SECTION_IDS.classi)}
+                        asideWhenClosed={PLAN_PORTFOLIOS_CLOSED_ASIDE}
                       />
                     </div>
                   )}

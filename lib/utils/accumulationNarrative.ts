@@ -104,7 +104,10 @@ export type DraftIssueCode =
   | 'disposal_full_on_position'
   | 'disposal_quantity'
   | 'nothing_to_revise'
-  | 'sale_month_range';
+  | 'sale_month_range'
+  | 'split_sum'
+  | 'line_without_buyer'
+  | 'buyer_of_another_line';
 
 /** What `validateDraftAgainstAssets` knows about a finding — enough to phrase it, not the final `DraftIssue`. */
 export type DraftIssueContext =
@@ -121,7 +124,10 @@ export type DraftIssueContext =
   | { code: 'disposal_full_on_position'; label: string }
   | { code: 'disposal_quantity'; label: string }
   | { code: 'nothing_to_revise' }
-  | { code: 'sale_month_range' };
+  | { code: 'sale_month_range' }
+  | { code: 'split_sum'; sum: number }
+  | { code: 'line_without_buyer'; label: string }
+  | { code: 'buyer_of_another_line'; label: string };
 
 /** One Italian sentence per §6 code. */
 export function describeDraftIssue(context: DraftIssueContext): string {
@@ -154,6 +160,12 @@ export function describeDraftIssue(context: DraftIssueContext): string {
       return 'Non c\'è nessuna rata da rivedere: tutte hanno già righe eseguite o saltate.';
     case 'sale_month_range':
       return 'Una vendita può andare solo a una rata che la revisione riscrive: scegli un mese dalla prima rata rivista in poi.';
+    case 'split_sum':
+      return `La divisione tra i portafogli è ${formatPercentageIt(context.sum)}: deve essere 100%.`;
+    case 'line_without_buyer':
+      return `Scegli cosa comprare per «${context.label}».`;
+    case 'buyer_of_another_line':
+      return `Lo strumento scelto per «${context.label}» è classificato in un’altra voce: scegline un altro.`;
     default:
       return 'Il piano non è valido.';
   }
@@ -305,6 +317,7 @@ export function describeInstallmentAverage(input: InstallmentAverageInput): stri
 }
 
 /** Step 1 has no weights yet, so no installment: only the liquidity split evenly over the months (L ÷ N). */
+export const ACCUMULO_STEP1_L_MONTHLY_NOTE_DIVIDED = 'La rata di ogni mese dipende dalla divisione e dai target dei portafogli.';
 export const ACCUMULO_STEP1_L_MONTHLY_NOTE = 'La rata di ogni mese dipende dai pesi che scegli al passo successivo.';
 
 export interface AccumulationActiveReading {
@@ -935,7 +948,7 @@ export function describeDriftReading(
 // ─────────────────────────────────────────────────────────────────────────
 
 export type AccumuloVerdictInput =
-  | { state: 'none'; sourceCashEur: number; hasModel: boolean }
+  | { state: 'none'; sourceCashEur: number; hasModel: boolean; hasPortfolios?: boolean }
   | { state: 'draft'; months: number; monthlyEur: number; startMonth: MonthKey }
   | {
       state: 'active';
@@ -972,7 +985,7 @@ function cutAtFirstSentence(sentence: Narrative, restLabel: string | null): Pick
 /** The Accumulo tab's verdict: one headline, one sentence, a tone (RV3). */
 export function describeAccumuloVerdict(input: AccumuloVerdictInput): PageVerdictModel {
   if (input.state === 'none') {
-    const target = input.hasModel ? 'verso il portafoglio modello' : 'verso i pesi che scegli';
+    const target = input.hasPortfolios ? 'verso i target dei tuoi portafogli' : input.hasModel ? 'verso il portafoglio modello' : 'verso i pesi che scegli';
     const sentence: Narrative =
       input.sourceCashEur <= 0.005
         ? [{ text: `Non hai liquidità nei conti: un piano la spende in rate mensili ${target}.` }]
@@ -1039,6 +1052,17 @@ export const ACCUMULO_EMPTY_DOES: readonly string[] = [
   'Riconosce gli acquisti nel Registro e ti chiede solo di confermare.',
   'Ricalcola la rata quando i prezzi cambiano, se lo accetti.',
   'Mostra mese per mese come si muovono le classi, leva compresa.',
+];
+export const ACCUMULO_EMPTY_DOES_PORTFOLIOS: readonly string[] = [
+  'Divide liquidità ed entrate in rate mensili, a quote intere.',
+  'Dà a ogni portafoglio la parte che scegli, per esempio 30% e 70%.',
+  'In ogni portafoglio compra ciò che è più indietro sul suo target.',
+  'Fa un solo acquisto dello stesso strumento, già diviso.',
+  'Tiene intatta la riserva che scegli.',
+  'Riconosce gli acquisti nel Registro e ti chiede solo di confermare.',
+];
+export const ACCUMULO_INTRO_PORTFOLIOS: Narrative = [
+  { text: 'Un piano di accumulo divide liquidità ed entrate in rate mensili tra i tuoi portafogli, e ti dice ogni mese cosa comprare e per chi.' },
 ];
 export const ACCUMULO_EMPTY_DOESNT_TITLE = 'Cosa non fa';
 export const ACCUMULO_EMPTY_DOESNT: readonly string[] = [

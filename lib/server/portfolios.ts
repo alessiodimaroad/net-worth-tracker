@@ -9,6 +9,7 @@ import {
   type Portfolio,
   type PortfolioAssignment,
   type PortfolioInput,
+  type PortfolioShare,
   type PortfoliosDocument,
 } from '@/types/portfolios';
 
@@ -101,8 +102,15 @@ export async function setPortfolioCashView(ownerId: string, portfolioId: string,
 /**
  * The portfolio and its direct assignments go. The trades keep the id in their split, and every
  * reader ignores an id it does not know: those units are outside again, with nothing rewritten.
+ * An open accumulation plan that gives it a part stops the delete, as it stops an instrument's.
  */
 export async function deletePortfolio(ownerId: string, portfolioId: string): Promise<PortfoliosDocument> {
+  const plans = await adminDb.collection('accumulationPlans').where('userId', '==', ownerId).get();
+  const inOpenPlan = plans.docs.some((doc) => {
+    const plan = doc.data() as { status?: string; split?: PortfolioShare[] };
+    return (plan.status === 'draft' || plan.status === 'active') && (plan.split ?? []).some((share) => share.portfolioId === portfolioId);
+  });
+  if (inOpenPlan) throw new PortfolioError(409, 'Il piano di accumulo gli dà una parte della rata: toglilo dal piano con «Rivedi il piano», poi eliminalo.');
   const document = await mutate(ownerId, (current) => {
     indexOrThrow(current.portfolios, portfolioId);
     return {

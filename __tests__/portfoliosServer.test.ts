@@ -99,6 +99,15 @@ describe('the portfolios document', () => {
     await updateAssetTransaction(OWNER, transactionId, { note: 'ok' });
     expect(stored(transactionId).portfolioShares).toHaveLength(1);
   });
+
+  it('stops at an open accumulation plan that gives it a part, not at a closed one', async () => {
+    const { portfolio } = await createPortfolio(OWNER, input('Medio'));
+    const plan = { userId: OWNER, status: 'active', split: [{ portfolioId: portfolio.id, percent: 100 }] };
+    fake.set('accumulationPlans/p', plan);
+    await expect(deletePortfolio(OWNER, portfolio.id)).rejects.toMatchObject({ status: 409 });
+    fake.set('accumulationPlans/p', { ...plan, status: 'completed' });
+    expect((await deletePortfolio(OWNER, portfolio.id)).portfolios).toEqual([]);
+  });
 });
 
 describe('the split on a trade', () => {
