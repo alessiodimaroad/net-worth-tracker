@@ -18,7 +18,7 @@ import { useAssignTrades, useSaveAssignments } from '@/lib/hooks/usePortfolios';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { describeModalStatus, describeWriteError, type ModalStatus } from '@/lib/utils/dialogNarrative';
 import { cachedFormatCurrencyEUR, formatDate } from '@/lib/utils/formatters';
-import { describeShares } from '@/lib/utils/portfolioNarrative';
+import { describeShares } from '@/lib/utils/portfolioShareNarrative';
 import { giveRestTo, parseItalianNumber, resolveShares, toItalianInput, type ShareMode, type ShareValues } from '@/lib/utils/portfolioShareInput';
 import { assignableTrades, directAssets, type PortfolioSplit } from '@/lib/utils/portfolioSlices';
 import { runGuarded } from '@/lib/utils/runGuarded';

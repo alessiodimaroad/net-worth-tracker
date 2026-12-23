@@ -4,7 +4,8 @@ vi.mock('@/lib/firebase/config', () => ({ auth: {}, db: {} }));
 
 import { buildPortfolioReport } from '@/lib/utils/portfolioReport';
 import { formatPortfolioReport } from '@/lib/utils/portfolioReportText';
-import { buildPortfolioVerdict, buildTotalVerdict, describeOrders, describeShares } from '@/lib/utils/portfolioNarrative';
+import { buildPortfolioVerdict, buildTotalVerdict, describeOrders } from '@/lib/utils/portfolioNarrative';
+import { describeShares } from '@/lib/utils/portfolioShareNarrative';
 import { buildPortfolioBalance } from '@/lib/utils/portfolioBalance';
 import type { Asset } from '@/types/assets';
 import type { AssetTransaction } from '@/types/assetTransactions';

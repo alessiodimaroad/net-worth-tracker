@@ -87,7 +87,7 @@ import { usePortfolios } from '@/lib/hooks/usePortfolios';
 import { useSettings } from '@/lib/hooks/useSettings';
 import { convertValues, giveRestTo, resolveShares, valuesFromShares, type ShareMode, type ShareValues } from '@/lib/utils/portfolioShareInput';
 import { findOversold, OUTSIDE, portfolioQuantities, proposeSellShares } from '@/lib/utils/portfolioSlices';
-import { describeOversold } from '@/lib/utils/portfolioNarrative';
+import { describeOversold } from '@/lib/utils/portfolioShareNarrative';
 import type { Portfolio, PortfolioShare } from '@/types/portfolios';
 import type { Asset } from '@/types/assets';
 import type {

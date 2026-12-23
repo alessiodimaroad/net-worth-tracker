@@ -59,7 +59,7 @@ import { cn } from '@/lib/utils';
 import { Info, Pencil, Plus, ScrollText } from 'lucide-react';
 import { toast } from 'sonner';
 import { usePortfolios } from '@/lib/hooks/usePortfolios';
-import { describeShares } from '@/lib/utils/portfolioNarrative';
+import { describeShares } from '@/lib/utils/portfolioShareNarrative';
 import type { Portfolio } from '@/types/portfolios';
 import type { Asset } from '@/types/assets';
 import type { AssetTransaction } from '@/types/assetTransactions';
