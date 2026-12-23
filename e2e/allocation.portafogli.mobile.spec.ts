@@ -63,4 +63,18 @@ test('created, filled and read on a phone', async ({ page }) => {
   await shot(page, 'm6-medio');
   await page.getByText('Ordini', { exact: true }).scrollIntoViewIfNeeded();
   await shot(page, 'm7-ordini');
+
+  // «Investito nel {anno}» on a phone: a closed row on both pages, its pill inside once open.
+  for (const [path, id] of [['/dashboard/assets', 'patrimonio-investito'], ['/dashboard', 'panoramica-investito']] as const) {
+    await page.goto(path, { waitUntil: 'load' });
+    const row = page.locator(`section#${id}`);
+    await row.getByRole('button').first().click({ timeout: 60_000 });
+    const portfolios = row.getByRole('radio', { name: 'Portafogli' });
+    await tall(portfolios);
+    await portfolios.click();
+    await expect(row.getByText('Medio termine')).toBeVisible();
+    await fits(page);
+    await row.scrollIntoViewIfNeeded();
+    await shot(page, `m8-${id}`);
+  }
 });

@@ -33,7 +33,7 @@ import { openOverview, patchOverview, sale } from './overviewFixture';
 /** The house floor for a touch target (PRODUCT.md → Accessibility & Inclusion). */
 const TOUCH_FLOOR = 44;
 const STORAGE_KEY = 'mobile-sections:panoramica';
-/** The seven rows of the patched payload (no goal), in DOM order. */
+/** The eight rows of the patched payload (no goal), in DOM order. */
 const ROW_IDS = [
   'panoramica-sintesi',
   'panoramica-cashflow',
@@ -42,6 +42,7 @@ const ROW_IDS = [
   'panoramica-spese',
   'panoramica-entrate',
   'panoramica-asset',
+  'panoramica-investito',
   // No Intestatari: the base fixture names ONE household member (its pension fund's), and one
   // member splits nothing (solo fork, 2026-10-20, `isOwnershipEnabled`).
 ] as const;
@@ -236,7 +237,7 @@ test.describe('Panoramica, composed for a phone', () => {
       return sections.map((el) => ({ name: el.getAttribute('aria-label'), top: Math.round(el.getBoundingClientRect().top) }));
     });
     // Sintesi before Cashflow on the phone, as at 1440 (The First-Screen Rule); the Cashflow tile is named after its month.
-    const EXPECTED = [/^Patrimonio$/, /^Sintesi patrimoniale$/, /^Cashflow · \p{Ll}+$/u, /^Composizione$/, /^Costi$/, /^Spese per categoria$/, /^Entrate per categoria$/, /^Asset principali$/];
+    const EXPECTED = [/^Patrimonio$/, /^Sintesi patrimoniale$/, /^Cashflow · \p{Ll}+$/u, /^Composizione$/, /^Costi$/, /^Spese per categoria$/, /^Entrate per categoria$/, /^Asset principali$/, /^Investito nel \d{4}$/];
     expect(order.length, JSON.stringify(order)).toBe(EXPECTED.length);
     order.forEach((s, i) => expect(s.name, `tile ${i}`).toMatch(EXPECTED[i]));
     expect(order.every((s, i) => i === 0 || s.top >= order[i - 1].top - 1), JSON.stringify(order)).toBe(true);

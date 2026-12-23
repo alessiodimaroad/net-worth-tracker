@@ -259,6 +259,7 @@ describe('describeOverviewAsides', () => {
       [OVERVIEW_SECTION_IDS.entrate]: 'le prime del mese',
       [OVERVIEW_SECTION_IDS.asset]: 'valore, peso, rendimento',
       [OVERVIEW_SECTION_IDS.intestatari]: 'quote per persona',
+      [OVERVIEW_SECTION_IDS.investito]: 'acquisti per classe',
     });
     for (const aside of Object.values(asides)) expect(aside).not.toMatch(/\d|€/);
   });
@@ -315,6 +316,7 @@ describe('describeOverviewClosedAnswers (the landscape index)', () => {
       [OVERVIEW_SECTION_IDS.asset]: 'VWCE 40,0%',
       // No held asset names a person on this fixture: the Intestatari row does not exist.
       [OVERVIEW_SECTION_IDS.intestatari]: null,
+      [OVERVIEW_SECTION_IDS.investito]: null,
     });
     for (const answer of Object.values(answers)) {
       if (!answer) continue;

@@ -804,6 +804,7 @@ export async function assignPortfolioShares(ownerId: string, transactionIds: str
     const updatedAt = new Date();
     for (const ref of refs) tx.update(ref, { portfolioShares: portfolioShares ?? FieldValue.delete(), updatedAt });
   });
+  await invalidateDashboardOverviewSummaryServer(ownerId, 'portfolio_shares_assigned');
   return { assigned: refs.length };
 }
 

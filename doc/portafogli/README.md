@@ -36,6 +36,6 @@ owns into portfolios, each with its own target, rule and orders. How it works an
 
 Until phase 3 the plan (Accumulo) and until phase 4 FIRE read the account's one target, still edited in Strategia › Tutto;
 the model portfolio and the optimizer's criteria are hidden there while portfolios exist, so no second target is shown.
-Also asked on 2026-12-23, after phase 1: a small «Investito nel {anno}» tile in Patrimonio and Panoramica.
+Done right after phase 1 (2026-12-23): «Investito nel {anno}» in Patrimonio and Panoramica (`doc/guide/patrimonio.md`).
 
 Going back to a version before this one loses the division of a trade that is then edited.

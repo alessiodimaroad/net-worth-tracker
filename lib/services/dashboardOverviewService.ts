@@ -31,8 +31,11 @@ import {
 import { resolvePensionReturnStart } from '@/lib/utils/pensionReturn';
 import { summarizePeriodSales } from '@/lib/utils/periodSales';
 import { getAssetTransactionsAdmin, getPensionContributionsAdmin } from '@/lib/server/assetAdminRepository';
+import { getPortfoliosAdmin } from '@/lib/server/portfolios';
+import { summarizeYearInvestments } from '@/lib/utils/yearInvestments';
 import type { PensionContribution } from '@/types/pension';
 import type { AssetTransaction } from '@/types/assetTransactions';
+import type { PortfoliosDocument } from '@/types/portfolios';
 import {
   calculateAnnualPortfolioCost,
   calculateAssetValue,
@@ -549,6 +552,7 @@ interface OverviewInputs {
   pensionRead: PromiseSettledResult<PensionContribution[]>;
   ledgerRead: PromiseSettledResult<AssetTransaction[]>;
   expensesRead: PromiseSettledResult<[current: Expense[], previous: Expense[]]>;
+  portfoliosRead: PromiseSettledResult<PortfoliosDocument>;
 }
 
 /**
@@ -566,7 +570,7 @@ async function readOverviewInputs(userId: string, now: Date): Promise<OverviewIn
   const previousMonth = currentMonth === 1 ? 12 : currentMonth - 1;
   const previousYear = currentMonth === 1 ? currentYear - 1 : currentYear;
 
-  const [[assets, snapshots, settings, goalData], [pensionRead, ledgerRead, expensesRead]] = await Promise.all([
+  const [[assets, snapshots, settings, goalData], [pensionRead, ledgerRead, expensesRead, portfoliosRead]] = await Promise.all([
     Promise.all([
       getAssetsForUser(userId),
       getSnapshotsForUser(userId),
@@ -580,10 +584,11 @@ async function readOverviewInputs(userId: string, now: Date): Promise<OverviewIn
         getExpensesForMonth(userId, currentYear, currentMonth),
         getExpensesForMonth(userId, previousYear, previousMonth),
       ]),
+      getPortfoliosAdmin(userId),
     ]),
   ]);
 
-  return { assets, snapshots, settings, goalData, pensionRead, ledgerRead, expensesRead };
+  return { assets, snapshots, settings, goalData, pensionRead, ledgerRead, expensesRead, portfoliosRead };
 }
 
 /**
@@ -646,7 +651,7 @@ async function recomputeDashboardOverview(
   timing?: ServerTimingRecorder
 ): Promise<DashboardOverviewPayload> {
   const { month: currentMonth, year: currentYear } = getItalyMonthYear(now);
-  const { assets, snapshots, settings, goalData, pensionRead, ledgerRead, expensesRead } =
+  const { assets, snapshots, settings, goalData, pensionRead, ledgerRead, expensesRead, portfoliosRead } =
     await readOverviewInputs(userId, now);
   timing?.mark('db');
 
@@ -657,10 +662,15 @@ async function recomputeDashboardOverview(
   // leaves the digest on `q_prev × Δu` (the month's new quotes back at 0), never the page.
   let monthSales: DashboardOverviewPayload['monthSales'] = null;
   let transactions: AssetTransaction[] = [];
+  let yearInvestments: DashboardOverviewPayload['yearInvestments'] = null;
+  // The portfolios only split the purchases: unread, the tile keeps its total.
+  if (portfoliosRead.status === 'rejected') console.warn('[dashboardOverviewService] Failed to read the portfolios:', portfoliosRead.reason);
+  const portfolios = portfoliosRead.status === 'fulfilled' ? portfoliosRead.value.portfolios : [];
   try {
     if (ledgerRead.status === 'rejected') throw ledgerRead.reason;
     transactions = ledgerRead.value;
     monthSales = summarizePeriodSales(assets, transactions, getMonthDateRangeInItaly(currentYear, currentMonth));
+    yearInvestments = summarizeYearInvestments(transactions, assets, portfolios, currentYear);
   } catch (error) {
     console.warn('[dashboardOverviewService] Failed to read the trade ledger, no sales clause:', error);
   }
@@ -681,6 +691,7 @@ async function recomputeDashboardOverview(
     ...live,
     monthFlows: live.monthFlows && setAside !== 0 ? { ...live.monthFlows, setAside } : live.monthFlows,
     monthSales,
+    yearInvestments,
   };
   timing?.mark('compute');
 

@@ -10,6 +10,7 @@
  * is «−12%» in both (`Math.round`), where `Intl` alone would print −13%.
  */
 
+import { describeYearInvestmentsAnswer } from '@/lib/utils/yearInvestmentsNarrative';
 import {
   annualPortfolioCostTotal,
   buildOverviewVerdict,
@@ -44,6 +45,8 @@ export const OVERVIEW_SECTION_IDS = {
   asset: 'panoramica-asset',
   // «Intestatari» (2026-10-17): present only when a held asset names a person (`overview.ownership`).
   intestatari: 'panoramica-intestatari',
+  // «Investito nel {anno}» (2026-12-23): present only when the ledger holds a trade (`overview.yearInvestments`).
+  investito: 'panoramica-investito',
 } as const;
 
 export type OverviewSectionId = (typeof OVERVIEW_SECTION_IDS)[keyof typeof OVERVIEW_SECTION_IDS];
@@ -158,6 +161,7 @@ export function describeOverviewAsides(overview: DashboardOverviewPayload): Reco
     [OVERVIEW_SECTION_IDS.entrate]: stats && stats.topIncomeCategories.length > 0 ? 'le prime del mese' : 'nessuna entrata questo mese',
     [OVERVIEW_SECTION_IDS.asset]: (overview.topAssets ?? []).length > 0 ? 'valore, peso, rendimento' : 'nessun asset in portafoglio',
     [OVERVIEW_SECTION_IDS.intestatari]: 'quote per persona',
+    [OVERVIEW_SECTION_IDS.investito]: 'acquisti per classe',
   };
 }
 
@@ -241,5 +245,6 @@ export function describeOverviewClosedAnswers(
     [OVERVIEW_SECTION_IDS.asset]: asset,
     // The largest owner and its share — a figure no other row, cell or sentence prints.
     [OVERVIEW_SECTION_IDS.intestatari]: overview.ownership ? describeOwnershipAnswer(overview.ownership) : null,
+    [OVERVIEW_SECTION_IDS.investito]: overview.yearInvestments ? describeYearInvestmentsAnswer(overview.yearInvestments) : null,
   };
 }

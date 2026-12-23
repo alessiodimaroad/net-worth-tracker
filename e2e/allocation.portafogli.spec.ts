@@ -187,6 +187,31 @@ test('a purchase divided among portfolios, one of them created halfway', async (
   await shot(page, '11-movimenti');
 });
 
+test('«Investito nel {anno}» says the same purchases on Patrimonio and Panoramica, whole and by portfolio', async ({ page }) => {
+  const year = new Date().getFullYear();
+  const trades = (await (await admin()).collection('assetTransactions').where('userId', '==', 'portafogli-user').get()).docs.map((doc) => doc.data());
+  const paid = trades
+    .filter((trade) => trade.type === 'buy' && trade.date.toDate().getFullYear() === year)
+    .reduce((sum, trade) => sum + trade.quantity * trade.priceEur + (trade.fees ?? 0), 0);
+  const printed = Math.round(paid).toString().replace(/\B(?=(\d{3})+$)/g, '.');
+
+  for (const [path, name] of [['/dashboard/assets', 'investito-patrimonio'], ['/dashboard', 'investito-panoramica']] as const) {
+    await page.goto(path, { waitUntil: 'load' });
+    const tile = page.getByRole('region', { name: `Investito nel ${year}` });
+    await expect(tile).toBeVisible({ timeout: 60_000 });
+    await expect(tile.getByRole('radio', { name: 'Totale' })).toBeChecked();
+    await expect(tile).toContainText(printed);
+    await tile.scrollIntoViewIfNeeded();
+    await shot(page, name);
+    await tile.getByRole('radio', { name: 'Portafogli' }).click();
+    await expect(tile.getByText('Medio termine')).toBeVisible();
+    await expect(tile.getByText('Lungo termine')).toBeVisible();
+    // Every trade was divided: both pages must know it (the Panoramica reads through the server).
+    await expect(tile.getByText('Fuori dai portafogli')).toHaveCount(0);
+    await shot(page, `${name}-portafogli`);
+  }
+});
+
 test('deleting a portfolio puts its quotas outside and touches no trade', async ({ page }) => {
   await open(page, '?tab=strategia');
   await scope(page).waitFor({ timeout: 60_000 });

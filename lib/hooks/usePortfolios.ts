@@ -35,7 +35,10 @@ export function useSavePortfolio(ownerId: string) {
       const created = await createPortfolio(ownerId, input);
       return { id: created.portfolio.id, document: created.document };
     },
-    onSuccess: ({ document }) => queryClient.setQueryData(queryKeys.portfolios.byOwner(ownerId), document),
+    onSuccess: ({ document }) => {
+      queryClient.setQueryData(queryKeys.portfolios.byOwner(ownerId), document);
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.overview(ownerId) });
+    },
   });
 }
 
@@ -43,7 +46,10 @@ export function useDeletePortfolio(ownerId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (portfolioId: string) => deletePortfolio(ownerId, portfolioId),
-    onSuccess: (document) => queryClient.setQueryData(queryKeys.portfolios.byOwner(ownerId), document),
+    onSuccess: (document) => {
+      queryClient.setQueryData(queryKeys.portfolios.byOwner(ownerId), document);
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.overview(ownerId) });
+    },
   });
 }
 
@@ -83,7 +89,10 @@ export function useAssignTrades(ownerId: string) {
   return useMutation({
     mutationFn: ({ transactionIds, shares }: { transactionIds: string[]; shares: PortfolioShare[] }) =>
       assignPortfolioShares(ownerId, transactionIds, shares),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.assetTransactions.all(ownerId) }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.assetTransactions.all(ownerId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.overview(ownerId) });
+    },
   });
 }
 

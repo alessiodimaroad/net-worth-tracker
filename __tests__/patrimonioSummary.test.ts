@@ -564,6 +564,7 @@ describe('describePatrimonioClosedAnswers (the landscape index)', () => {
       [PATRIMONIO_SECTION_IDS.strumenti]: 'i 3 maggiori 60,0%',
       // No owner set on this fixture: the Intestatari row does not exist.
       [PATRIMONIO_SECTION_IDS.intestatari]: null,
+      [PATRIMONIO_SECTION_IDS.investito]: null,
     });
     for (const answer of Object.values(answers)) {
       if (!answer) continue;

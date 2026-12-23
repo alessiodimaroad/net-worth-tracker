@@ -1,5 +1,6 @@
 import 'server-only';
 import { adminDb } from '@/lib/firebase/admin';
+import { invalidateDashboardOverviewSummaryServer } from '@/lib/services/dashboardOverviewInvalidation.server';
 import { removeUndefinedDeep } from '@/lib/utils/firestoreData';
 import {
   MAX_PORTFOLIOS,
@@ -70,12 +71,13 @@ export async function createPortfolio(ownerId: string, input: PortfolioInput): P
     assertFreeName(current.portfolios, input.name);
     return { ...current, portfolios: [...current.portfolios, portfolio] };
   });
+  await invalidateDashboardOverviewSummaryServer(ownerId, 'portfolio_created');
   return { portfolio, document };
 }
 
 /** The form's whole portfolio replaces the stored one; the id, the creation date and the liquidity view stay. */
 export async function updatePortfolio(ownerId: string, portfolioId: string, input: PortfolioInput): Promise<PortfoliosDocument> {
-  return mutate(ownerId, (current) => {
+  const document = await mutate(ownerId, (current) => {
     const index = indexOrThrow(current.portfolios, portfolioId);
     assertFreeName(current.portfolios, input.name, portfolioId);
     const { id, createdAt, cashView } = current.portfolios[index];
@@ -83,6 +85,8 @@ export async function updatePortfolio(ownerId: string, portfolioId: string, inpu
     portfolios[index] = { ...input, id, createdAt, cashView, updatedAt: new Date().toISOString() };
     return { ...current, portfolios };
   });
+  await invalidateDashboardOverviewSummaryServer(ownerId, 'portfolio_updated');
+  return document;
 }
 
 export async function setPortfolioCashView(ownerId: string, portfolioId: string, cashView: CashView): Promise<PortfoliosDocument> {
@@ -99,7 +103,7 @@ export async function setPortfolioCashView(ownerId: string, portfolioId: string,
  * reader ignores an id it does not know: those units are outside again, with nothing rewritten.
  */
 export async function deletePortfolio(ownerId: string, portfolioId: string): Promise<PortfoliosDocument> {
-  return mutate(ownerId, (current) => {
+  const document = await mutate(ownerId, (current) => {
     indexOrThrow(current.portfolios, portfolioId);
     return {
       ...current,
@@ -107,6 +111,8 @@ export async function deletePortfolio(ownerId: string, portfolioId: string): Pro
       assignments: current.assignments.filter((assignment) => assignment.portfolioId !== portfolioId),
     };
   });
+  await invalidateDashboardOverviewSummaryServer(ownerId, 'portfolio_deleted');
+  return document;
 }
 
 export interface PortfoliosPatch {

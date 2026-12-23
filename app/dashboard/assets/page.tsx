@@ -111,6 +111,10 @@ import { TileGridSkeleton } from '@/components/ui/tile-grid-skeleton';
 import { isPatrimonioLiftedBlock, PatrimonioTile, resolveHeroValueClass, type PatrimonioLiftedBlock } from '@/components/dashboard/overview/PatrimonioTile';
 import { ComposizioneTile } from '@/components/dashboard/overview/ComposizioneTile';
 import { IntestatariTile } from '@/components/dashboard/overview/IntestatariTile';
+import { InvestitoTile } from '@/components/dashboard/overview/InvestitoTile';
+import { usePortfolios } from '@/lib/hooks/usePortfolios';
+import { summarizeYearInvestments } from '@/lib/utils/yearInvestments';
+import type { Portfolio } from '@/types/portfolios';
 import type { SparklinePeriod } from '@/components/dashboard/PeriodSelector';
 import { LiquiditaTile } from '@/components/assets/tiles/LiquiditaTile';
 import dynamic from 'next/dynamic';
@@ -154,11 +158,16 @@ const ROW_EYEBROWS = {
   rendimento: 'Guadagno sul costo',
   intestatari: 'Intestatari',
   strumenti: 'Strumenti',
+  investito: "Investito nell'anno",
 } as const;
+
+/** The row under Strumenti at 1440: whoever is there shares the twelve columns (Classi, Guadagno, Investito, Intestatari). */
+const TAIL_SPAN: Record<number, string> = { 1: 'desktop:col-span-12', 2: 'desktop:col-span-6', 3: 'desktop:col-span-4', 4: 'desktop:col-span-3' };
 
 /** With the overview unread there is no verdict and no hero: the month's movements open by default. */
 const OVERVIEW_FAILED_DEFAULT_OPEN: readonly string[] = [PATRIMONIO_SECTION_IDS.movimenti];
 const NO_DEFAULT_OPEN: readonly string[] = [];
+const NO_PORTFOLIOS: readonly Portfolio[] = [];
 /** A stable empty list while the settings are unread or hold no household member. */
 const EMPTY_MEMBERS: readonly FamilyMember[] = [];
 
@@ -174,6 +183,7 @@ function resolvePatrimonioSections(input: {
   mortgageSections: readonly SectionSpec[];
   /** The Intestatari row exists only when a held asset names a person (2026-10-17). */
   hasOwnership: boolean;
+  hasInvestments: boolean;
 }): readonly SectionSpec[] {
   return [
     { id: PATRIMONIO_SECTION_IDS.movimenti, eyebrow: ROW_EYEBROWS.movimenti, failed: input.movimentiFailed },
@@ -186,6 +196,7 @@ function resolvePatrimonioSections(input: {
           { id: PATRIMONIO_SECTION_IDS.rendimento, eyebrow: ROW_EYEBROWS.rendimento },
         ]
       : []),
+    ...(input.hasInvestments ? [{ id: PATRIMONIO_SECTION_IDS.investito, eyebrow: ROW_EYEBROWS.investito }] : []),
     ...(input.hasOwnership ? [{ id: PATRIMONIO_SECTION_IDS.intestatari, eyebrow: ROW_EYEBROWS.intestatari }] : []),
     ...input.mortgageSections,
   ];
@@ -298,6 +309,8 @@ export default function AssetsPage() {
   // A failed read of the ledger (or of its meta) is not «nessuna operazione»: Movimenti says so at
   // every width (2026-10-14) — until then the tile printed the month as empty.
   const movimentiFailed = ledgerMetaError || tradesError;
+  // The separate portfolios split the year's purchases (doc/guide/portafogli.md); unread, the tile keeps its total.
+  const { data: portfoliosDocument } = usePortfolios(ownerId);
 
   // ─── Dialog state ─────────────────────────────────────────────────────────────
   // The two dialogs a reader opens most are MOUNTED only from their opening to the end of their
@@ -399,6 +412,10 @@ export default function AssetsPage() {
     () => summarizeMonthTrades(trades, today.month === 1 ? { month: 12, year: today.year - 1 } : { month: today.month - 1, year: today.year }),
     [trades, today],
   );
+  const investments = useMemo(
+    () => (movimentiFailed ? null : summarizeYearInvestments(trades, assets, portfoliosDocument?.portfolios ?? NO_PORTFOLIOS, today.year)),
+    [movimentiFailed, trades, assets, portfoliosDocument, today.year],
+  );
   const gains = useMemo(() => summarizeUnrealizedGains(instruments), [instruments]);
   const ranking = useMemo(() => rankInstrumentReturns(overview?.topAssets ?? []), [overview]);
   const performance = useMemo(() => computeAssetPerformanceDeltas(instruments, snapshots, today), [instruments, snapshots, today]);
@@ -472,8 +489,8 @@ export default function AssetsPage() {
     [mortgageError, mortgageFailedEyebrow, mortgages],
   );
   const sectionSpecs = useMemo(
-    () => resolvePatrimonioSections({ overviewAvailable: !overviewUnavailable, movimentiFailed, mortgageSections, hasOwnership: ownership !== null }),
-    [overviewUnavailable, movimentiFailed, mortgageSections, ownership],
+    () => resolvePatrimonioSections({ overviewAvailable: !overviewUnavailable, movimentiFailed, mortgageSections, hasOwnership: ownership !== null, hasInvestments: investments !== null }),
+    [overviewUnavailable, movimentiFailed, mortgageSections, ownership, investments],
   );
   const sections = useMobileSections({
     route: 'assets',
@@ -656,7 +673,9 @@ export default function AssetsPage() {
     instruments,
     totalValue,
     ownership,
+    investments,
   });
+  const tailTiles = (overviewUnavailable ? 0 : 2) + (investments ? 1 : 0) + (ownership ? 1 : 0);
 
   // ─── Render ───────────────────────────────────────────────────────────────────
   return (
@@ -834,7 +853,7 @@ export default function AssetsPage() {
           {!overviewUnavailable && (
             <>
               <div
-                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.classi), ownership ? 'desktop:col-span-4' : 'desktop:col-span-6')}
+                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.classi), TAIL_SPAN[tailTiles])}
               >
                 <ComposizioneTile
                   eyebrow="Classi"
@@ -856,7 +875,7 @@ export default function AssetsPage() {
               </div>
 
               <div
-                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.rendimento), ownership ? 'desktop:col-span-4' : 'desktop:col-span-6')}
+                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.rendimento), TAIL_SPAN[tailTiles])}
               >
                 <RendimentoTile
                   gains={gains}
@@ -870,12 +889,22 @@ export default function AssetsPage() {
             </>
           )}
 
+          {/* «Quanto ho messo nei titoli quest'anno?» (owner, 2026-12-23), the Panoramica's tile on the live
+              trades; absent when the ledger holds none or was not read (Operazioni del mese says so). */}
+          {investments && (
+            <div
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.investito), overviewUnavailable && 'tablet:col-span-2', TAIL_SPAN[tailTiles])}
+            >
+              <InvestitoTile summary={investments} collapse={sections.collapse(PATRIMONIO_SECTION_IDS.investito)} />
+            </div>
+          )}
+
           {/* «Di chi è?» — the net worth by Intestatario (owner, 2026-10-17), a full row before the
               loans; absent when no held asset names a person. The same tile as the Panoramica's, on
               the live assets here. */}
           {ownership && (
             <div
-              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.intestatari), overviewUnavailable && 'tablet:col-span-2', overviewUnavailable ? 'desktop:col-span-12' : 'desktop:col-span-4')}
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.intestatari), overviewUnavailable && 'tablet:col-span-2', TAIL_SPAN[tailTiles])}
             >
               <IntestatariTile
                 summary={ownership}

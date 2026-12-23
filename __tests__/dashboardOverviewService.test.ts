@@ -125,6 +125,8 @@ vi.mock('@/lib/firebase/admin', () => ({
         };
       }
 
+      if (name === 'portfolios') return { doc: vi.fn(() => ({ get: vi.fn(async () => ({ data: () => undefined })) })) };
+
       throw new Error(`Unexpected collection: ${name}`);
     }),
   },

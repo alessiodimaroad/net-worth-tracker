@@ -12,6 +12,8 @@ vi.mock('@/lib/server/dividendLedgerSync', () => ({ syncOpenPaymentsForAsset: vi
 
 import { ASSET_TRANSACTIONS_META_COLLECTION } from '@/types/assetTransactions';
 import { fake } from './helpers/adminFake';
+import { getAssetTransactionsAdmin } from '@/lib/server/assetAdminRepository';
+import { portfolioQuantities } from '@/lib/utils/portfolioSlices';
 import { assignPortfolioShares, createAssetTransaction, updateAssetTransaction } from '@/lib/server/assetTransactionUseCase';
 import {
   createPortfolio,
@@ -36,6 +38,17 @@ beforeEach(() => {
   fake.reset();
   fake.set(`${ASSET_TRANSACTIONS_META_COLLECTION}/${OWNER}`, { migrated: true });
   asset('etf');
+});
+
+describe('the server reader of the trades', () => {
+  // The emails, the assistant and the Panoramica read the ledger here: without the split everything would read as outside.
+  it('gives back the division of a trade', async () => {
+    const { portfolio } = await createPortfolio(OWNER, input('Medio'));
+    await buy(20, [{ portfolioId: portfolio.id, percent: 30 }]);
+    const [trade] = await getAssetTransactionsAdmin(OWNER);
+    expect(trade.portfolioShares).toEqual([{ portfolioId: portfolio.id, percent: 30 }]);
+    expect(portfolioQuantities([trade], new Set([portfolio.id])).units).toMatchObject({ [portfolio.id]: 6 });
+  });
 });
 
 describe('the portfolios document', () => {
