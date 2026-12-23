@@ -17,7 +17,7 @@ const ownRows = (pulse: PortfolioPulse) => pulse.rows.filter((row) => row.status
 /** «Medio termine guadagna +1.728 €, Lungo termine perde −320 €.» — with more than two, how many of each. */
 export function describePortfolioPulse(pulse: PortfolioPulse): Narrative {
   const measured = ownRows(pulse).flatMap((row) => (row.gain === null ? [] : [{ name: row.name, gain: row.gain }]));
-  if (measured.length === 0) return [{ text: 'Il guadagno si vedrà dopo la prima operazione assegnata a un portafoglio.' }];
+  if (measured.length === 0) return [{ text: 'Il guadagno si vede quando un portafoglio ha almeno un acquisto e il prezzo dei suoi strumenti.' }];
   if (measured.length <= 2) {
     return [
       ...measured.flatMap(({ name, gain }, index): Narrative => {

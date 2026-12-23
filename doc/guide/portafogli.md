@@ -34,7 +34,8 @@ Several portfolios in one account, each with its target and orders (fork, 2026-1
 ## Panoramica (2026-12-23, D-PF29)
 
 - `buildPortfolioPulse` (`lib/utils/portfolioPulse.ts`, pure) runs in the overview recompute: value and status from
-  `summarizePortfolios`, gain from `measurePortfolioReturns` with the running month's snapshot replaced by today's prices. Null
+  `summarizePortfolios`, gain from `measurePortfolioReturns` from the first trade (never from the first snapshot: the cost is in
+  the ledger), with the running month's snapshot replaced by today's prices. Null
   without portfolios, or when they or the ledger were not read; the dividends unread leave the rows without a gain.
 - The dividends are read only for an account with portfolios, after the portfolios: the recompute's one read in series.
 - Every write that moves a figure marks the summary stale: portfolios, direct assignments, the division of trades, the dividends' routes.

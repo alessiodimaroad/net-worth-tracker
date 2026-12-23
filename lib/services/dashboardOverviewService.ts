@@ -32,7 +32,6 @@ import { resolvePensionReturnStart } from '@/lib/utils/pensionReturn';
 import { summarizePeriodSales } from '@/lib/utils/periodSales';
 import { getAssetTransactionsAdmin, getPensionContributionsAdmin } from '@/lib/server/assetAdminRepository';
 import { getPortfoliosAdmin } from '@/lib/server/portfolios';
-import { getAllDividends } from '@/lib/services/dividendService';
 import { buildPortfolioPulse } from '@/lib/utils/portfolioPulse';
 import type { DividendReceipt } from '@/lib/utils/performanceAttribution';
 import { summarizeYearInvestments } from '@/lib/utils/yearInvestments';
@@ -552,12 +551,22 @@ interface PortfoliosWithDividends {
   dividends: readonly DividendReceipt[] | null;
 }
 
+/** On `userId` alone: ordering would need a composite index, and without it no portfolio would have a gain. */
+async function readDividendReceipts(userId: string): Promise<DividendReceipt[]> {
+  const { docs } = await adminDb.collection('dividends').where('userId', '==', userId).get();
+  return docs.flatMap((doc) => {
+    const data = doc.data();
+    const paymentDate = data.paymentDate?.toDate?.();
+    return paymentDate instanceof Date ? [{ ...data, paymentDate, exDate: data.exDate?.toDate?.() } as DividendReceipt] : [];
+  });
+}
+
 /** The one read in series: an account without portfolios must not pay for a collection nobody asks. */
 async function readPortfoliosWithDividends(userId: string): Promise<PortfoliosWithDividends> {
   const document = await getPortfoliosAdmin(userId);
   if (document.portfolios.length === 0) return { document, dividends: [] };
   try {
-    return { document, dividends: await getAllDividends(userId) };
+    return { document, dividends: await readDividendReceipts(userId) };
   } catch (error) {
     console.warn('[dashboardOverviewService] Failed to read the dividends, no gain per portfolio:', error);
     return { document, dividends: null };
