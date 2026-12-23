@@ -1,9 +1,10 @@
 /**
  * The separate portfolios on the Panoramica: what each is worth today, what it gained since it is
  * measured, and whether it is on its own target. Nothing is computed anew: the value and the status are
- * Allocazione's (`summarizePortfolios`), the gain is Rendimenti's (`measurePortfolioReturns`) over the
- * same months as its «Storico», with ONE difference — the running month is priced now and not at its
- * last snapshot, so the gain and the value on the same row speak of the same moment.
+ * Allocazione's (`summarizePortfolios`), the gain is Rendimenti's (`measurePortfolioReturns`) with TWO
+ * differences. It starts at the first trade and not at the first snapshot: what a purchase cost is in
+ * the ledger, so an account that has just begun saving its months has a gain too. And the running month
+ * is priced now and not at its last snapshot, so gain and value on one row speak of the same moment.
  *
  * A portfolio outside the wealth never enters: it lives in collections of its own.
  */
@@ -70,7 +71,7 @@ export function buildPortfolioPulse(input: {
 
   const running = getItalyMonthYear(now);
   const saved = input.snapshots.filter((snapshot) => !snapshot.isDummy && monthIndex(snapshot) < monthIndex(running));
-  const first = saved.length > 0 ? Math.min(...saved.map(monthIndex)) + 1 : monthIndex(running);
+  const first = transactions.reduce((earliest, trade) => Math.min(earliest, monthIndex(getItalyMonthYear(trade.date))), monthIndex(running));
   const returns = dividends === null ? [] : measurePortfolioReturns({
     portfolioIds,
     assetIds: new Set(assets.map((asset) => asset.id)),

@@ -49,10 +49,19 @@ describe('buildPortfolioPulse', () => {
     expect(rows.map((row) => Math.round(row.gain!))).toEqual([60, 140]);
   });
 
-  it('claims no gain for a position older than its first price', () => {
-    const { rows } = build({ snapshots: [] })!;
-    expect(rows[0]).toMatchObject({ gain: null, returnPct: null, from: null });
-    expect(Math.round(rows[0].value)).toBe(660);
+  it('measures old purchases on their cost, with no month saved or only one after them', () => {
+    // 10 × 100 € in March and 10 × 104 € in July = 2.040 €, today 2.200 €: +160 €, 48 and 112.
+    const transactions = [buy(3, 10, 100), buy(7, 10, 104)];
+    for (const snapshots of [[], [snap(12, 108)], [snap(11, 108)]]) {
+      const { rows } = build({ snapshots, transactions })!;
+      expect(rows.map((row) => Math.round(row.gain!))).toEqual([48, 112]);
+      expect(rows[0].from).toEqual({ year: 2026, month: 3 });
+    }
+    expect(build({ snapshots: [], transactions })!.rows[0].returnPct).toBeCloseTo((160 / 2040) * 100, 9);
+  });
+
+  it('claims no gain without a price today and with none saved', () => {
+    expect(build({ assets: [etf(20, 0), cash(1)], snapshots: [] })!.rows[0]).toMatchObject({ gain: null, returnPct: null, from: null });
   });
 
   it('counts a gross dividend, and says nothing when the dividends were not read', () => {
@@ -86,7 +95,7 @@ describe('the words', () => {
     expect(say(row('Medio', 1728), row('Lungo', -320))).toBe('Medio guadagna 1.728 €, Lungo perde 320 €.');
     expect(say(row('Medio', 0.3))).toBe('Medio è in pari.');
     expect(say(row('Medio', 0.3), row('Lungo', 50))).toBe('Medio è in pari, Lungo guadagna 50 €.');
-    expect(say(row('Medio', null))).toContain('dopo la prima operazione');
+    expect(say(row('Medio', null))).toContain('almeno un acquisto');
   });
 
   it('counts them past two, what is outside left out', () => {
