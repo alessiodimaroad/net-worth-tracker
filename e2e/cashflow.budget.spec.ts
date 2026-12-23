@@ -150,3 +150,57 @@ test('a budget saved in the window is a cell of the mosaic, and a tap on it filt
   await expect(again).toBeHidden();
   await expect.poll(async () => (await savedBudget()).amounts, { timeout: 10_000 }).not.toContain(DECOY_AMOUNT);
 });
+
+/**
+ * Every cell says its name, its figure and its chip (D-CF44, owner's note of 2026-12-23: a cell went mute and
+ * another said only its name). Eight invented categories, one worth 1% of the month, planted on the emulator.
+ */
+test('every cell of the mosaic is readable, with «+» past a budget and «−» for what is left', async ({ page }) => {
+  const MONTH: [string, number, number | null][] = [
+    ['Ornitorinco Casa', 810, 820], ['Ornitorinco Altro', 300, null], ['Ornitorinco Tempo & Svaghi', 290, 200], ['Ornitorinco Alimentare', 130, 270],
+    ['Ornitorinco Trasporti', 130, 120], ['Ornitorinco Shopping', 40, 70], ['Ornitorinco Salute', 0, 20],
+  ];
+  const now = new Date();
+  const at = { timestampValue: new Date(now.getFullYear(), now.getMonth(), 1, 12).toISOString() };
+  const str = (stringValue: string) => ({ stringValue });
+  const auth = { Authorization: 'Bearer owner' };
+  const put = (path: string, fields: Record<string, unknown>) =>
+    fetch(`${FIRESTORE}/${path}`, { method: 'PATCH', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
+  const paths = MONTH.flatMap((_, i) => [`expenseCategories/e2e-mosaic-${i}`, `expenses/e2e-mosaic-${i}`]);
+  try {
+    for (const [i, [name, spent]] of MONTH.entries()) {
+      const id = `e2e-mosaic-${i}`;
+      await put(`expenseCategories/${id}`, { userId: str('test-user-1'), name: str(name), type: str('variable'), subCategories: { arrayValue: {} }, createdAt: at, updatedAt: at });
+      if (spent > 0)
+        await put(`expenses/${id}`, { userId: str('test-user-1'), type: str('variable'), categoryId: str(id), categoryName: str(name), amount: { doubleValue: -spent }, currency: str('EUR'), date: at, createdAt: at, updatedAt: at });
+    }
+    const items = MONTH.flatMap(([name, , budget], i) =>
+      budget === null ? [] : [{ mapValue: { fields: { id: str(`m${i}`), kind: str('expense'), scope: str('category'), period: str('monthly'), categoryId: str(`e2e-mosaic-${i}`), categoryName: str(name), amount: { doubleValue: budget }, order: { integerValue: String(i) } } } }],
+    );
+    await put('budgets/test-user-1', { userId: str('test-user-1'), items: { arrayValue: { values: items } } });
+    await page.reload();
+
+    const cell = (name: string) => mosaic(page).locator('[data-mosaic-cell]').filter({ hasText: name });
+    for (const width of [1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const [name, spent, budget] of MONTH) {
+        await expect(cell(name)).toContainText(budget === null ? String(spent) : new RegExp(`${spent} di ${budget}\\s*€`), { timeout: 30_000 });
+        // Nothing of the label is cut by the cell's edges.
+        const cut = await cell(name).evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          return [...el.querySelectorAll('div, span')].filter((n) => n.textContent).some((n) => {
+            const r = n.getBoundingClientRect();
+            return r.right > box.right + 0.5 || r.bottom > box.bottom + 0.5 || n.scrollWidth > n.clientWidth + 1 && n.clientWidth > 0;
+          });
+        });
+        expect(cut, `${name} at ${width}`).toBe(false);
+      }
+      await expect(cell('Svaghi').locator('[data-cell-chip="over"]')).toHaveText(/^\+90\s*€$/);
+      await expect(cell('Alimentare').locator('[data-cell-chip="left"]')).toHaveText(/^−140\s*€$/);
+      await expect(cell('Altro').locator('[data-cell-chip]')).toHaveCount(0);
+      if (process.env.MOSAIC_SHOT) await mosaic(page).screenshot({ path: `${process.env.MOSAIC_SHOT}/mosaic-${width}.png` });
+    }
+  } finally {
+    for (const path of paths) await fetch(`${FIRESTORE}/${path}`, { method: 'DELETE', headers: auth });
+  }
+});

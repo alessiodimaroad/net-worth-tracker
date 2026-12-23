@@ -11,7 +11,7 @@
  * category, the card's colour = empty, red = past a budget. Past the ceiling the frame keeps its size and its
  * ground takes Andamento's «oltre il tetto» shade (`--chart-3`, 24% at the bottom fading to 6%, D-CF34) with a
  * «+X €» chip in its head: the cells stay blue, so no category reads as the culprit. HTML positioned on the
- * squarified rectangles (`layoutMosaic`), no chart library.
+ * squarified rectangles (`layoutReadableMosaic`: every cell shows name, figure and chip, D-CF44), no chart library.
  */
 
 import { useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
@@ -28,13 +28,15 @@ import { useElementWidth } from '@/lib/hooks/useElementWidth';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import {
   fitMosaicLabel,
-  layoutMosaic,
+  layoutReadableMosaic,
   type BudgetMosaic,
   type BudgetRow,
   type BudgetRows,
   type MosaicCell,
 } from '@/lib/utils/budgetMosaic';
 import {
+  describeCellAria,
+  describeCellChip,
   describeCellFigure,
   describeCellShort,
   describeFrameFigure,
@@ -61,6 +63,8 @@ const overEdge = (ink: string) => `inset 0 0 0 1px color-mix(in oklab, ${ink} 70
 const GAP = 4;
 const PAD = 4;
 const FRAME_HEAD = 24;
+/** How tall the mosaic may grow to show every label (D-CF44); beside it Andamento's chart follows up to 520px. */
+const MAX_HEIGHT = 520;
 
 const euro = (value: number) => cachedFormatCurrencyEUR(Math.abs(value), true);
 
@@ -95,28 +99,34 @@ function Fill({ cell }: { cell: MosaicCell }) {
   );
 }
 
-function CellLabel({ cell, fit }: { cell: MosaicCell; fit: 'full' | 'name' }) {
+function CellLabel({ cell, fit }: { cell: MosaicCell; fit: LabelFit }) {
   if (fit === 'name')
     return (
       <div className="relative px-1.5 py-1 text-[11px] leading-tight font-medium">{cell.label}</div>
     );
   const fig = describeCellFigure(cell);
+  const chip = describeCellChip(cell);
+  // Lines of `MOSAIC_LABEL.line` px: `fitsWholeLabel` counts on them.
   return (
     <div className="relative p-2">
-      <div className="text-[12px] leading-tight font-medium">{cell.label}</div>
-      <div className="font-mono text-[11.5px] leading-tight tabular-nums">
+      <div className="text-[12px] leading-[15px] font-medium">{cell.label}</div>
+      <div className="font-mono text-[11.5px] leading-[15px] whitespace-nowrap tabular-nums">
         {fig.used}
         {fig.of && <span className="opacity-60"> {fig.of}</span>}
       </div>
-      {cell.over > 0 && (
+      {chip && (fit === 'whole' || chip.tone === 'over') && (
         <span
-          className="text-destructive mt-1 inline-flex rounded-full border px-1.5 font-mono text-[10.5px] leading-[16px] tabular-nums"
+          data-cell-chip={chip.tone}
+          className={cn(
+            'mt-1 inline-flex rounded-full border px-1.5 font-mono text-[10.5px] leading-[16px] whitespace-nowrap tabular-nums',
+            chip.tone === 'over' ? 'text-destructive' : 'text-positive',
+          )}
           style={{
-            borderColor: 'color-mix(in oklab, var(--destructive) 55%, transparent)',
-            background: 'color-mix(in oklab, var(--card) 70%, transparent)',
+            borderColor: `color-mix(in oklab, var(--${chip.tone === 'over' ? 'destructive' : 'positive'}) 55%, transparent)`,
+            background: 'color-mix(in oklab, var(--card) 88%, transparent)',
           }}
         >
-          +{euro(cell.over)}
+          {chip.text}
         </span>
       )}
     </div>
@@ -125,16 +135,19 @@ function CellLabel({ cell, fit }: { cell: MosaicCell; fit: 'full' | 'name' }) {
 
 interface MosaicCanvasProps {
   mosaic: BudgetMosaic;
+  /** The least height; the mosaic grows past it when a label would not fit. */
   height: number;
   /** The level's frame is drawn (the month); the year's mosaic has none. */
   framed: boolean;
   selectedKey: string | null;
   onSelect?: (cell: MosaicCell) => void;
-  /** Hands back the cells too small for a label, for the line under the mosaic. */
   ariaLabel: string;
 }
 
-/** Where every cell sits, and which ones carry no label (listed under the mosaic). */
+/** `whole` = name, figure and chip (D-CF44); the others only when no height can hold every label. */
+type LabelFit = 'whole' | 'full' | 'name' | 'none';
+
+/** Where every cell sits, how much of its label it carries, and how tall the mosaic is (at least `height`). */
 function mosaicGeometry(mosaic: BudgetMosaic, width: number, height: number, framed: boolean) {
   const frame = framed ? mosaic.frame : null;
   const pad = frame ? PAD : 0;
@@ -142,16 +155,31 @@ function mosaicGeometry(mosaic: BudgetMosaic, width: number, height: number, fra
   const overFrame = !!frame && frame.kind !== 'plain' && mosaic.overFrame > 0;
   // Past its amount the frame keeps the whole width and holds every cell (D-CF34): only its ground changes.
   const innerW = Math.max(0, width - 2 * pad);
-  const innerH = Math.max(0, height - head - pad);
-  const values = [...mosaic.cells.map((c) => c.size), ...(mosaic.free > 0 ? [mosaic.free] : [])];
-  const rects = layoutMosaic(values, innerW, innerH).filter((r) => r.index < mosaic.cells.length);
-  const frameWidth = width;
-  return { frame, pad, head, rects, overFrame, frameWidth };
+  const figureOf = (cell: MosaicCell) => {
+    const fig = describeCellFigure(cell);
+    return `${fig.used} ${fig.of ?? ''}`.trim();
+  };
+  const layout = layoutReadableMosaic(
+    mosaic.cells.map((cell) => ({
+      value: cell.size,
+      label: { name: cell.label, figure: figureOf(cell), chip: describeCellChip(cell) !== null },
+    })),
+    mosaic.free,
+    innerW,
+    { min: Math.max(0, height - head - pad), max: MAX_HEIGHT - head - pad },
+    GAP,
+  );
+  const rects = layout.rects.map((r) => {
+    const cell = mosaic.cells[r.index];
+    const fit: LabelFit = layout.whole ? 'whole' : fitMosaicLabel(cell.label, r.w - GAP, r.h - GAP, figureOf(cell));
+    return { ...r, fit };
+  });
+  return { frame, pad, head, rects, overFrame, frameWidth: width, height: layout.height + head + pad };
 }
 
 export function MosaicCanvas({
   mosaic,
-  height,
+  height: minHeight,
   framed,
   selectedKey,
   onSelect,
@@ -159,10 +187,10 @@ export function MosaicCanvas({
 }: MosaicCanvasProps) {
   const [ref, width] = useElementWidth();
   const w = width ?? 0;
-  const { frame, pad, head, rects, overFrame, frameWidth } = mosaicGeometry(
+  const { frame, pad, head, rects, overFrame, frameWidth, height } = mosaicGeometry(
     mosaic,
     w,
-    height,
+    minHeight,
     framed,
   );
   const overInk = frame?.kind === 'ceiling' ? INK_CEILING : INK_BUDGET;
@@ -175,9 +203,9 @@ export function MosaicCanvas({
       const y = head + r.y + GAP / 2;
       const cw = Math.max(0, r.w - GAP);
       const ch = Math.max(0, r.h - GAP);
-      const fig = describeCellFigure(cell);
-      const fit = fitMosaicLabel(cell.label, cw, ch, `${fig.used} ${fig.of ?? ''}`.trim());
+      const fit = r.fit;
       const title = cell.kind === 'others' ? describeOthers(cell) : describeCellShort(cell);
+      const ariaCell = cell.kind === 'others' ? title : describeCellAria(cell);
       const selectable = onSelect && cell.kind !== 'others';
       const selected = selectedKey === cell.key;
       const style = {
@@ -205,7 +233,7 @@ export function MosaicCanvas({
             key={cell.key}
             type="button"
             data-mosaic-cell={cell.key}
-            aria-label={title}
+            aria-label={ariaCell}
             aria-pressed={selected}
             title={fit === 'none' ? title : undefined}
             onClick={() => onSelect?.(cell)}
@@ -221,7 +249,7 @@ export function MosaicCanvas({
           key={cell.key}
           data-mosaic-cell={cell.key}
           role="img"
-          aria-label={title}
+          aria-label={ariaCell}
           title={fit === 'none' ? title : undefined}
           className="text-foreground absolute overflow-hidden"
           style={style}
@@ -298,15 +326,8 @@ export function unlabelledLine(
   const parts: string[] = [];
   for (const r of [...rects].sort((a, b) => a.index - b.index)) {
     const cell = mosaic.cells[r.index];
-    const fig = describeCellFigure(cell);
-    const fit = fitMosaicLabel(
-      cell.label,
-      r.w - GAP,
-      r.h - GAP,
-      `${fig.used} ${fig.of ?? ''}`.trim(),
-    );
     if (cell.kind === 'others') parts.push(describeOthers(cell));
-    else if (fit === 'none') parts.push(describeCellShort(cell));
+    else if (r.fit === 'none') parts.push(describeCellShort(cell));
   }
   return parts.length ? parts.join(' · ') : null;
 }
@@ -723,7 +744,8 @@ export function MosaicoTile({
       : null;
   const place = yearMosaic && !drill ? placeAnnualBudgets(rowWidth, yearMosaic.cells.length) : ({ placement: 'below' } as const);
   const yearBeside = place.placement === 'side';
-  const yearHeight = yearBeside ? MONTH_HEIGHT - SIDE_HEAD : YEAR_HEIGHT;
+  const monthHeight = lineWidth ? mosaicGeometry(view, lineWidth, MONTH_HEIGHT, true).height : MONTH_HEIGHT;
+  const yearHeight = yearBeside ? monthHeight - SIDE_HEAD : YEAR_HEIGHT;
   const yearLine = yearMosaic ? unlabelledLine(yearMosaic, yearWidth, yearHeight, false) : null;
   const marks = mosaicMarks([view, yearMosaic && !drill ? yearMosaic : null]);
 
