@@ -1636,6 +1636,24 @@ export async function getExpensesByRecurringParentId(
 }
 
 /**
+ * The rows that move ONE account: linked to it, or a transfer that lands on it. Two equality queries, so no composite
+ * index; scoped by userId for the rules, like the series above.
+ */
+export async function getAccountMovements(userId: string, cashAssetId: string): Promise<Expense[]> {
+  const read = (field: 'linkedCashAssetId' | 'transferCashAssetId') =>
+    getDocs(query(collection(db, EXPENSES_COLLECTION), where('userId', '==', userId), where(field, '==', cashAssetId)));
+  const [linked, landed] = await Promise.all([read('linkedCashAssetId'), read('transferCashAssetId')]);
+  const byId = new Map([...linked.docs, ...landed.docs].map((row) => [row.id, row]));
+  return [...byId.values()].map((row) => ({
+    id: row.id,
+    ...withNormalizedType(row.data()),
+    date: row.data().date?.toDate() || new Date(),
+    createdAt: row.data().createdAt?.toDate() || new Date(),
+    updatedAt: row.data().updatedAt?.toDate() || new Date(),
+  })) as Expense[];
+}
+
+/**
  * Fetch all expenses in an installment series by parent ID.
  *
  * Used before deleting a series to identify which entries had a linked cash asset

@@ -35,14 +35,14 @@ const TOUCH_FLOOR = 44;
 const STORAGE_KEY = 'mobile-sections:panoramica';
 /** The eight rows of the patched payload (no goal), in DOM order. */
 const ROW_IDS = [
-  'panoramica-sintesi',
   'panoramica-cashflow',
-  'panoramica-composizione',
-  'panoramica-costi',
-  'panoramica-spese',
   'panoramica-entrate',
-  'panoramica-asset',
   'panoramica-investito',
+  'panoramica-spese',
+  'panoramica-composizione',
+  'panoramica-asset',
+  'panoramica-conti',
+  'panoramica-sintesi',
   // No Intestatari: the base fixture names ONE household member (its pension fund's), and one
   // member splits nothing (solo fork, 2026-10-20, `isOwnershipEnabled`).
 ] as const;
@@ -101,13 +101,14 @@ test.describe('Panoramica, composed for a phone', () => {
       expect(await panel(page, id).evaluate((el) => ({ inert: el.hasAttribute('inert'), children: el.children.length })), id).toEqual({ inert: true, children: 0 });
     }
     await expect(trigger(page, 'panoramica-sintesi')).toContainText('cosa è liquidabile');
+    await expect(trigger(page, 'panoramica-conti')).toContainText('saldo di ogni conto');
 
     // The first screen ENDS at the pill: the title, the verdict (title only, the cells, «Il perché»)
     // and THE tile's hero and curve sit above it. The first closed row does NOT (owner, 2026-10-11,
     // the exception of DESIGN.md → The First-Screen Rule extended to this page: the strip takes two
     // rows whenever the month's euro has four digits — «+3000 €» is a wide cell, longer than nine
     // characters (DESIGN.md → Page Verdict) — and the period picker is 44px, so
-    // Sintesi ends ~110px under the pill; `perf/mobile-budget.json` registers `firstClosedRowAbovePill: false`
+    // the first row (Cashflow) ends ~110px under the pill; `perf/mobile-budget.json` registers `firstClosedRowAbovePill: false`
     // with its `raisedBy`). What is held here is the order: the row starts after THE tile ends.
     const pillTop = await page.locator('nav[data-nav="pill"]').evaluate((el) => el.getBoundingClientRect().top);
     expect(pillTop).toBeGreaterThan(600);
@@ -119,7 +120,7 @@ test.describe('Panoramica, composed for a phone', () => {
     expect(await bottomOf(verdict), 'verdict').toBeLessThanOrEqual(pillTop);
     expect(await bottomOf(theTile.getByRole('radiogroup', { name: 'Periodo del grafico' })), 'the period picker').toBeLessThanOrEqual(pillTop);
     const theTileBottom = await bottomOf(theTile);
-    const firstRow = (await page.locator('#panoramica-sintesi').boundingBox())!;
+    const firstRow = (await page.locator(`#${ROW_IDS[0]}`).boundingBox())!;
     expect(firstRow.y, 'the first row starts after THE tile').toBeGreaterThanOrEqual(theTileBottom);
   });
 
@@ -236,8 +237,8 @@ test.describe('Panoramica, composed for a phone', () => {
       const sections = [...main.querySelectorAll<HTMLElement>('section.rounded-2xl')].filter((el) => el.checkVisibility());
       return sections.map((el) => ({ name: el.getAttribute('aria-label'), top: Math.round(el.getBoundingClientRect().top) }));
     });
-    // Sintesi before Cashflow on the phone, as at 1440 (The First-Screen Rule); the Cashflow tile is named after its month.
-    const EXPECTED = [/^Patrimonio$/, /^Sintesi patrimoniale$/, /^Cashflow · \p{Ll}+$/u, /^Composizione$/, /^Costi$/, /^Spese per categoria$/, /^Entrate per categoria$/, /^Asset principali$/, /^Investito nel \d{4}$/];
+    // The owner's order of 2026-12-24, the same at 1440; the Cashflow tile is named after its month.
+    const EXPECTED = [/^Patrimonio$/, /^Cashflow · \p{Ll}+$/u, /^Entrate per categoria$/, /^Investito nel \d{4}$/, /^Spese per categoria$/, /^Composizione$/, /^Asset principali$/, /^Conti$/, /^Sintesi patrimoniale$/];
     expect(order.length, JSON.stringify(order)).toBe(EXPECTED.length);
     order.forEach((s, i) => expect(s.name, `tile ${i}`).toMatch(EXPECTED[i]));
     expect(order.every((s, i) => i === 0 || s.top >= order[i - 1].top - 1), JSON.stringify(order)).toBe(true);
@@ -251,14 +252,14 @@ test.describe('Panoramica, composed for a phone', () => {
     await expect(page.locator('main').getByRole('button', { name: /^Il perché/ })).toHaveCount(1);
 
     // «Il resto della pagina» sits right after THE tile, before the first row — held, not just
-    // visible (added in the retirement of 2026-10-11, seen red with `PageRest` moved after Sintesi).
+    // visible (added in the retirement of 2026-10-11, seen red with `PageRest` moved after the first row).
     const rest = page.getByRole('heading', { level: 2, name: 'Il resto della pagina' });
     await expect(rest).toBeVisible();
     const [restTop, theTileBottom, firstRowTop] = await page.evaluate(() => {
       const top = (el: Element | null) => el!.getBoundingClientRect().top;
       const tile = document.querySelector('#panoramica-patrimonio')!.getBoundingClientRect();
       const heading = [...document.querySelectorAll('h2')].find((h) => h.textContent?.trim() === 'Il resto della pagina');
-      return [top(heading!), tile.bottom, top(document.querySelector('#panoramica-sintesi'))];
+      return [top(heading!), tile.bottom, top(document.querySelector('#panoramica-cashflow'))];
     });
     expect(restTop, 'after THE tile').toBeGreaterThanOrEqual(theTileBottom - 1);
     expect(restTop, 'before the first row').toBeLessThanOrEqual(firstRowTop);

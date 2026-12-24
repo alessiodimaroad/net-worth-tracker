@@ -27,9 +27,8 @@
       "tab": "Divisione",
       "target": true
     },
-    "cashflow-dividendi": {
-      "path": "/dashboard/cashflow?tab=dividends",
-      "tab": "Dividendi",
+    "dividendi": {
+      "path": "/dashboard/dividends",
       "target": true
     },
     "analisi": {
@@ -267,7 +266,7 @@
         "raisedBy": "2026-11-21, Cashflow › Divisione: cifre sopra la piega oltre il budget del 05/11; il misurato fa da tetto, da verificare sul fixture; da confermare dal proprietario (figuresAboveFold 20 → 21) · Prima: 2026-11-21, Cashflow › Divisione: cifre sopra la piega oltre il budget del 05/11; il misurato fa da tetto, da verificare sul fixture; da confermare dal proprietario (screens 1.13 → 1.2) · Prima: 2026-11-05: screens 1,12 → 1,13 — D-AS30: Geist Sans tabulare è più larga della mono; 2026-10-16: figuresAboveFold 16 → 20, figuresOutsideVerdict 7 → 11 — lo stage in orizzontale: ogni riga chiusa dell'indice stampa la sua risposta (DESIGN.md → The Closed-Row Rule), una cifra che il censimento conta sopra la piega; 2026-10-15: la macchina di riferimento è cambiata (il budget ne ha una sola): il budget era stato stretto sull'altra, che misura qualche centesimo in meno; la pill a 44 px dal 2026-10-10"
       }
     },
-    "cashflow-dividendi": {
+    "dividendi": {
       "390": {
         "screens": 1.61,
         "tilesAboveFold": 2,

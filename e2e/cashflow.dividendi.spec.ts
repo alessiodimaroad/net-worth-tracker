@@ -1,5 +1,5 @@
 /**
- * Cashflow › Dividendi at 1440 — what the 2026-09-14 critique found and only a browser can pin.
+ * Dividendi at 1440 — what the 2026-09-14 critique found and only a browser can pin.
  *
  * 1. The dividend form refuses in Italian, in its reading line: an empty submit names the four
  *    missing fields in the order the reader meets them, marks the first `aria-invalid` and
@@ -41,7 +41,7 @@ async function decoyDividendIds(): Promise<string[]> {
 }
 
 async function openDividendi(page: Page) {
-  await page.goto('/dashboard/cashflow?tab=dividends');
+  await page.goto('/dashboard/dividends');
   await expect(page.getByRole('region', { name: 'Verdetto sui dividendi' })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('region', { name: 'Pagamenti' })).toBeVisible();
 }

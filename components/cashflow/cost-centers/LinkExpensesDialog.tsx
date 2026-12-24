@@ -1,11 +1,11 @@
 'use client';
 
 /**
- * «Collega spese…» — link many expenses to one center in a single confirm (2026-09-18).
+ * «Collega voci…» — link many entries to one center in a single confirm (2026-09-18).
  *
  * A center is filled from the expense form, one row at a time; a center created after its
  * expenses meant dozens of trips through it (the owner's car: 41). This window lists the
- * account's SPENDING that is not yet on the center, lets the user search and filter it, tick
+ * account's spending and income (since 2026-12-24) that is not yet on the center, lets the user search and filter it, tick
  * what belongs, and confirm once. A recurring series or an instalment plan is one row that
  * links every occurrence, the ones to come included.
  *
@@ -40,6 +40,7 @@ import { describeLinkDialogCopy, describeLinkEmpty, describeLinkLeaves, describe
 import { describeModalStatus, describeWriteError, type ModalStatus } from '@/lib/utils/dialogNarrative';
 import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import { cachedFormatCurrencyEUR, formatDate } from '@/lib/utils/formatters';
+import { cn } from '@/lib/utils';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -88,7 +89,10 @@ function CandidateRow({ candidate, checked, onToggle }: { candidate: LinkCandida
             {candidate.notes ? ` · ${candidate.notes}` : ''}
           </span>
         </span>
-        <span className="shrink-0 font-mono text-[13px] tabular-nums text-foreground">{cachedFormatCurrencyEUR(candidate.total)}</span>
+        <span className={cn('shrink-0 font-mono text-[13px] tabular-nums', candidate.income ? 'text-feed-income-figure' : 'text-foreground')}>
+          {candidate.income && '+'}
+          {cachedFormatCurrencyEUR(candidate.total)}
+        </span>
       </label>
     </li>
   );
@@ -159,7 +163,7 @@ export function LinkExpensesDialog({ open, onClose, costCenter, onLink, returnFo
     if (submitting) return;
     if (summary.rowCount === 0) {
       // The submit stays enabled so that pressing it can say what is missing.
-      setStatus({ phase: 'error', message: `Nessuna spesa selezionata: spunta almeno una riga da collegare a ${costCenter.name}.` });
+      setStatus({ phase: 'error', message: `Nessuna voce selezionata: spunta almeno una riga da collegare a ${costCenter.name}.` });
       searchRef.current?.focus();
       return;
     }
@@ -170,7 +174,7 @@ export function LinkExpensesDialog({ open, onClose, costCenter, onLink, returnFo
     } catch (error) {
       console.error('Error linking expenses to cost center:', error);
       // The window stays open with every tick in place; the list has been refetched by the caller.
-      setStatus({ phase: 'error', message: `Le spese non sono state collegate. ${describeWriteError(error)}` });
+      setStatus({ phase: 'error', message: `Le voci non sono state collegate. ${describeWriteError(error)}` });
     }
   };
 
@@ -186,7 +190,7 @@ export function LinkExpensesDialog({ open, onClose, costCenter, onLink, returnFo
       open={open}
       onClose={onClose}
       eyebrow="Cashflow · Centri di costo"
-      title={`Collega spese a ${costCenter.name}`}
+      title={`Collega voci a ${costCenter.name}`}
       reading={describeModalStatus(status, describeLinkDialogCopy(summary, costCenter.name))}
       width="lg"
       returnFocusTo={returnFocusTo}
@@ -209,7 +213,7 @@ export function LinkExpensesDialog({ open, onClose, costCenter, onLink, returnFo
             <Input
               ref={searchRef}
               type="search"
-              aria-label="Cerca tra le spese: note, categoria, sottocategoria"
+              aria-label="Cerca tra le voci: note, categoria, sottocategoria"
               placeholder="Cerca: note, categoria…"
               value={filters.query}
               onChange={(event) => patchFilters({ query: event.target.value })}
@@ -277,7 +281,7 @@ export function LinkExpensesDialog({ open, onClose, costCenter, onLink, returnFo
                 {allShownSelected ? 'Deseleziona' : 'Seleziona'} le <span className="font-mono tabular-nums">{shown.length}</span> elencate
               </Button>
             </div>
-            <ul className="flex flex-col divide-y divide-border" aria-label={`Spese da collegare a ${costCenter.name}`}>
+            <ul className="flex flex-col divide-y divide-border" aria-label={`Voci da collegare a ${costCenter.name}`}>
               {page.map((candidate) => (
                 <CandidateRow key={candidate.key} candidate={candidate} checked={selected.has(candidate.key)} onToggle={() => toggle(candidate.key)} />
               ))}

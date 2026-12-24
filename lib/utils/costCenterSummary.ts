@@ -47,6 +47,7 @@ export const COST_CENTER_SECTION_IDS = {
   centroCategorie: 'cdc-centro-categorie',
   centroCiclo: 'cdc-centro-ciclo',
   centroSottocategorie: 'cdc-centro-sottocategorie',
+  centroAnalisi: 'cdc-centro-analisi',
   centroMovimenti: 'cdc-centro-movimenti',
 } as const;
 

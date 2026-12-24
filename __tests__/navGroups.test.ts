@@ -6,7 +6,7 @@ describe('navGroups — the one source of the menu groups (RU1)', () => {
     expect(navGroups.map((g) => [g.label, g.items.map((i) => i.name)])).toEqual([
       [null, ['Panoramica']],
       ['Entrate e spese', ['Cashflow', 'Analisi spese', 'Buste paga']],
-      ['Investimenti', ['Patrimonio', 'Allocazione', 'Rendimenti']],
+      ['Investimenti', ['Patrimonio', 'Allocazione', 'Rendimenti', 'Dividendi']],
       ['Futuro', ['FIRE', 'Traguardi', 'Previdenza']],
       ['Storia', ['Storico', 'Hall of Fame']],
     ]);

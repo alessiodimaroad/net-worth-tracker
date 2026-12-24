@@ -1,7 +1,7 @@
 /**
- * Cashflow › Dividendi — a verdict over a tile grid (2026-08-23).
+ * Dividendi — a verdict over a tile grid (2026-08-23), the body of /dashboard/dividends since 2026-12-24.
  *
- * The tab answers «quanto rendono i miei flussi?» before any number: the rule-generated verdict
+ * The page answers «quanto rendono i miei flussi?» before any number: the rule-generated verdict
  * (lib/utils/dividendiNarrative.ts) sits at the top next to the period axis, and under it a
  * 12-column bento of tiles, each answering ONE question with a reading line over its figures.
  * The payments list — table or calendar — is the last tile, the inventory it is.
@@ -88,7 +88,7 @@ import {
 } from '@/lib/utils/tabletComposition';
 import { narrativeToText } from '@/lib/utils/narrative';
 import { describeReadFailure, resolveSurfaceState } from '@/lib/utils/statesNarrative';
-import { DividendsTabSkeleton } from '@/components/cashflow/CashflowTabSkeletons';
+import { DividendsSkeleton } from './DividendsSkeleton';
 import { Download, FileDown, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
@@ -157,8 +157,6 @@ interface DividendTrackingTabProps {
   /** The dividends/assets read failed: say so, never render an unread ledger as zero. */
   loadFailed: boolean;
   onRefresh: () => Promise<void>;
-  /** The tab is the one on screen: `PageRest` remounts on activation so its `role="alert"` speaks for it. */
-  active: boolean;
 }
 
 /**
@@ -217,7 +215,7 @@ function focusedControl(): HTMLElement | null {
   return active instanceof HTMLElement && active !== document.body ? active : null;
 }
 
-export function DividendTrackingTab({ dividends, assets, loading, loadFailed, onRefresh, active }: DividendTrackingTabProps) {
+export function DividendTrackingTab({ dividends, assets, loading, loadFailed, onRefresh }: DividendTrackingTabProps) {
   const { user } = useAuth();
   const { ownerId } = useActiveAccount();
   const isDemo = useDemoMode();
@@ -382,8 +380,7 @@ export function DividendTrackingTab({ dividends, assets, loading, loadFailed, on
     if (successor) formTriggerRef.current = successor;
   }, [nothingRecorded]);
   const sections = useMobileSections({
-    route: 'cashflow',
-    tab: 'dividends',
+    route: 'dividends',
     sections: nothingRecorded ? NO_SECTIONS : statsError ? DIVIDEND_SECTIONS_STATS_FAILED : DIVIDEND_SECTIONS,
     defaultOpen: provisionalCoupons.length > 0 ? PAGAMENTI_OPEN_BY_DEFAULT : undefined,
     restId: DIVIDENDS_REST_ID,
@@ -568,7 +565,7 @@ export function DividendTrackingTab({ dividends, assets, loading, loadFailed, on
 
   if (loading) {
     // The page draws the same element while this tab's chunk is on its way: one wait, nothing moves.
-    return <DividendsTabSkeleton />;
+    return <DividendsSkeleton />;
   }
 
   // The axis picks a VALUE the whole page reads, so it is a radiogroup, not a tablist with no
@@ -780,7 +777,7 @@ export function DividendTrackingTab({ dividends, assets, loading, loadFailed, on
 
             <RowAnswers value={rowAnswers}>
             <div className={INDEX_CLASS}>
-            <PageRest key={active ? 'attiva' : 'inattiva'} sections={sections} className={REST_CELL_CLASS} />
+            <PageRest sections={sections} className={REST_CELL_CLASS} />
 
             <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(DIVIDEND_SECTION_IDS.affidabilita), 'desktop:col-span-3')}>
               <AffidabilitaTile

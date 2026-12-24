@@ -68,14 +68,12 @@ test.afterAll(async () => {
   await resetBudget();
 });
 
-test('«?tab=budget» opens Tracciamento, and the tab bar has no Budget (CF10, D-CF1)', async ({ page }) => {
+test('«?tab=budget» opens Tracciamento, and there is no Budget tab (CF10, D-CF1)', async ({ page }) => {
   await page.goto('/dashboard/cashflow?tab=budget');
   await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 30_000 });
   await expect(page).toHaveURL(/tab=tracking/);
-  const tabs = await page.getByRole('tablist', { name: 'Sezioni di Cashflow' }).getByRole('tab').allInnerTexts();
-  expect(tabs[0]).toContain('Tracciamento');
-  expect(tabs.some((tab) => tab.includes('Budget'))).toBe(false);
-  expect(tabs[tabs.length - 1]).toContain('Dividendi');
+  // Tracciamento alone on this account (Dividendi is a page since 2026-12-24): one tab draws no bar.
+  await expect(page.getByRole('tablist', { name: 'Sezioni di Cashflow' }).getByRole('tab')).toHaveCount(0);
   // The header has no «Aggiungi budget» any more: the pencil of the mosaic is the one way in.
   await expect(page.getByRole('button', { name: 'Aggiungi budget', exact: true })).toHaveCount(0);
 });
@@ -102,7 +100,7 @@ test('the ceiling is set in the window on a draft: «Annulla» discards, «Salva
   await dialog.getByRole('button', { name: 'Salva', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect.poll(async () => (await savedBudget()).ceiling, { timeout: 10_000 }).toBe(CEILING);
-  await expect(page.getByRole('region', { name: 'Verdetto del periodo' }).getByRole('heading', { level: 2 })).toHaveText(/puoi spendere ancora|superato/, { timeout: 10_000 });
+  await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toContainText(/puoi spendere ancora|superato/, { timeout: 10_000 });
   await expect(mosaic(page)).toContainText(/1\.500/);
 
   // Back to no ceiling through the app.
@@ -197,7 +195,7 @@ test('every cell of the mosaic is readable, with «+» past a budget and «−»
       }
       await expect(cell('Svaghi').locator('[data-cell-chip="over"]')).toHaveText(/^\+90\s*€$/);
       await expect(cell('Alimentare').locator('[data-cell-chip="left"]')).toHaveText(/^−140\s*€$/);
-      await expect(cell('Altro').locator('[data-cell-chip]')).toHaveCount(0);
+      await expect(cell('Altro').locator('[data-cell-chip="none"]')).toHaveText('senza budget');
       if (process.env.MOSAIC_SHOT) await mosaic(page).screenshot({ path: `${process.env.MOSAIC_SHOT}/mosaic-${width}.png` });
     }
   } finally {

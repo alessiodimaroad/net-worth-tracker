@@ -218,11 +218,46 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   lands in place» (the page-skeleton count before and after the write, the row and the counter, the write read back
   from Firestore, the row removed BY THE APP).
 
+## In cima, l'andamento e le categorie (2026-12-24, D-CF45–D-CF48)
+
+This section wins over the ones below wherever they differ.
+
+- **Three figures at the top** (D-CF46): Entrate · Uscite · Risparmio of the period, large, in `PageVerdict`'s `hero` slot
+  (`components/cashflow/PeriodFigures.tsx`); the title is read by a screen reader only and the verdict's sentence follows.
+  They are the period's whole totals, calendar included (a caption says how much), so the rate under Risparmio is not the
+  sentence's rate «finora», which stops at today. The budget's strip (Restano · Al giorno · In calendario) stays under them.
+- **Andamento del mese, the average is chosen by hand** (D-CF45): the reader takes a closed month out of the mean and puts it
+  back (`AverageMonths.tsx`); the choice is on the account, `userPreferences` through `useTrendExcludedMonths.ts`. No band of
+  minimum and maximum in this chart.
+- **«Giorno per giorno · Mesi a confronto»** (D-CF48): the second view has one point per month, what each had spent up to
+  today's day (`buildMonthsAtDay` in `spendingTrend.ts`, `MonthsAtDayChart.tsx`), with mean, minimum and maximum. The three
+  lines are over the closed months still counted, never the running one; a month taken out leaves both views, because the
+  exclusion is ONE. The view is remembered per device (`cashflow.andamento.vista`).
+- **Risparmio bars** (`EntrateSpeseRisparmioTile.tsx`): the euro above each bar, below a negative one, green or red; the rate
+  is in the tooltip.
+- **The mosaic** (D-CF47): areas follow the euros, a cell without a budget says «senza budget», and a tap opens the
+  category in the mosaic's place (`CategoryEntriesTable.tsx`): its entries by subcategory, the totals, the sum of the
+  budgets, what is past them and what has none; Movimenti is filtered on it (D-CF14). On a phone the table opens under the category's row. The totals of the
+  whole period stand in the tile's head (`lib/utils/budgetMosaic.ts`, `budgetMosaicNarrative.ts`).
+
+## Buoni pasto (2026-12-24, D-CF49)
+
+A cash account can hold meal vouchers: «Sono buoni pasto» in the account's dialog (`components/assets/MealVoucherFields.tsx`)
+saves `Asset.mealVouchers`, the face value and, for each later one, the day it starts. The balance stays in euro.
+
+- **The count** is `lib/utils/mealVouchers.ts`, derived and never stored: the oldest vouchers are spent first, so each value
+  keeps at most what was credited while it was in force, and the first takes the rest. A change of value needs nothing but
+  its day; the next credit counts at the new one. With a single value no movement is read (`useAccountMovements` otherwise).
+- **Where**: `MealVoucherBadge`, today's count whatever the period, under the period at the top right; under the figures below
+  `desktop:`. One per account; absent without one.
+- Suites: `mealVouchers`, `e2e/cashflow.buoni.spec.ts`. Blind spot: a balance raised by hand has no movement, so it counts at
+  the FIRST value; register an income on the account instead.
+
 ## La pagina dopo CF10 (2026-12-16, D-CF16, D-CF17, D-CF35)
 
 Dossier `doc/cashflow-revisione/README.md` § 6.1–6.2. The Budget tab is gone (D-CF1): `?tab=budget` is an alias of
 Tracciamento (`CASHFLOW_TAB_ALIASES` in `app/dashboard/cashflow/page.tsx`), the tabs run Tracciamento · Divisione · Centri
-di costo · Dividendi, the ceiling and the budgets are read here and edited in «Tetto e budget» from the mosaic's pencil
+di costo (Dividendi is a page since 2026-12-24; Tracciamento alone draws no bar), the ceiling and the budgets are read here and edited in «Tetto e budget» from the mosaic's pencil
 (doc/guide/cashflow-budget.md).
 
 - **1440 with a month**: verdict; **Andamento del mese** 6 + **Spese e budget per categoria** (the mosaic) 6, the same

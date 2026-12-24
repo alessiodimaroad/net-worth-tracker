@@ -676,11 +676,13 @@ export function describeCicloFooter(center: CenterSummary): Narrative {
   return [prose(`Fermo dopo ${DORMANT_THRESHOLD_DAYS} giorni senza spese. Archiviarlo lo toglie dal totale; eliminarlo scollega i suoi movimenti, che restano in Cashflow.`)];
 }
 
-export function describeMovimenti(center: CenterSummary): Narrative {
+export function describeMovimenti(center: CenterSummary, incomeCount = 0): Narrative {
+  const income: Narrative = incomeCount > 0 ? [prose(' Con '), count(incomeCount), prose(` ${pluralize(incomeCount, 'entrata', 'entrate')}.`)] : [];
   if (center.count === 0) {
-    return center.scheduled.count > 0
+    const none: Narrative = center.scheduled.count > 0
       ? [prose('Nessuna spesa registrata, '), count(center.scheduled.count), prose(' in calendario ('), figure(euro(center.scheduled.total)), prose(').')]
       : [prose('Nessuna spesa registrata.')];
+    return [...none, ...income];
   }
   const booked = center.expenses.filter((expense) => toDate(expense.date) <= (center.lastDate as Date));
   const largest = booked.reduce((max, expense) => (Math.abs(expense.amount) > Math.abs(max.amount) ? expense : max), booked[0]);
@@ -700,11 +702,11 @@ export function describeMovimenti(center: CenterSummary): Narrative {
     out.push(prose(', e '), count(center.scheduled.count), prose(` ${pluralize(center.scheduled.count, 'è', 'sono')} in calendario (`), figure(euro(center.scheduled.total)), prose(')'));
   }
   out.push(prose('.'));
-  return out;
+  return [...out, ...income];
 }
 
-export function describeMovimentiAside(center: CenterSummary): Narrative {
-  const n = center.count + center.scheduled.count;
+export function describeMovimentiAside(center: CenterSummary, incomeCount = 0): Narrative {
+  const n = center.count + center.scheduled.count + incomeCount;
   return [count(n), prose(` ${pluralize(n, 'voce', 'voci')}`)];
 }
 
@@ -748,9 +750,9 @@ export function describeCeilingHint(period: CostCenterBudgetPeriod): string {
   return `Con un tetto ${period === 'monthly' ? 'mensile' : 'annuale'} il centro dice quando lo hai superato, o quando lo supereranno le spese già in calendario. Non arriva nessuna notifica: si legge qui.`;
 }
 
-// ─── Linking many expenses at once («Collega spese…») ─────────────────────────
+// ─── Linking many entries at once («Collega voci…») ─────────────────────────
 
-const spese = (n: number) => pluralize(n, 'spesa', 'spese');
+const voci = (n: number) => pluralize(n, 'voce', 'voci');
 
 /**
  * The reading of the link window — its status line while idle. It counts what the confirm
@@ -758,8 +760,10 @@ const spese = (n: number) => pluralize(n, 'spesa', 'spese');
  * a row of another center moves it, and that is said before the button is pressed.
  */
 export function describeLinkSelection(summary: LinkSelectionSummary, centerName: string): Narrative {
-  if (summary.rowCount === 0) return [prose(`Nessuna spesa selezionata: spunta quelle che appartengono a ${centerName}.`)];
-  const out: Narrative = [count(summary.rowCount), prose(` ${spese(summary.rowCount)}, `), figure(euro(summary.total))];
+  if (summary.rowCount === 0) return [prose(`Nessuna voce selezionata: spunta quelle che appartengono a ${centerName}.`)];
+  const out: Narrative = [count(summary.rowCount), prose(` ${voci(summary.rowCount)}, `)];
+  if (summary.total > 0 || summary.income <= 0) out.push(figure(euro(summary.total)), prose(' di uscite'));
+  if (summary.income > 0) out.push(prose(summary.total > 0 ? ' e ' : ''), figure(euro(summary.income)), prose(' di entrate'));
   if (summary.moves.length > 0) {
     const moved = summary.moves.reduce((total, move) => total + move.count, 0);
     const from = joinNames(summary.moves.map((move) => move.centerName));
@@ -790,32 +794,32 @@ export function describeLinkLeaves(leaves: LinkCandidate['leaves']): string {
  * filters hide what there is.
  */
 export function describeLinkEmpty(state: { anyCandidate: boolean; anyHiddenByOtherCenters: boolean; filtered: boolean }): string {
-  if (!state.anyCandidate) return 'Nessuna uscita da collegare: quelle registrate sono già tutte in questo centro.';
-  if (state.filtered) return 'Nessuna uscita corrisponde ai filtri.';
-  if (state.anyHiddenByOtherCenters) return 'Tutte le altre uscite hanno già un centro: «Mostra anche quelle di altri centri» le elenca, per spostarle qui.';
-  return 'Nessuna uscita da collegare.';
+  if (!state.anyCandidate) return 'Nessuna voce da collegare: quelle registrate sono già tutte in questo centro.';
+  if (state.filtered) return 'Nessuna voce corrisponde ai filtri.';
+  if (state.anyHiddenByOtherCenters) return 'Tutte le altre voci hanno già un centro: «Mostra anche quelle di altri centri» le elenca, per spostarle qui.';
+  return 'Nessuna voce da collegare.';
 }
 
 export function describeLinkOutcome(rowCount: number, centerName: string): string {
-  return `${rowCount} ${pluralize(rowCount, 'spesa collegata', 'spese collegate')} a ${centerName}`;
+  return `${rowCount} ${pluralize(rowCount, 'voce collegata', 'voci collegate')} a ${centerName}`;
 }
 
 export function describeUnlinkOutcome(rowCount: number, centerName: string): string {
-  return `${rowCount} ${pluralize(rowCount, 'spesa scollegata', 'spese scollegate')} da ${centerName}`;
+  return `${rowCount} ${pluralize(rowCount, 'voce scollegata', 'voci scollegate')} da ${centerName}`;
 }
 
 /** After «Annulla»: every row is back where it was, its previous center included. */
 export function describeLinkUndone(rowCount: number): string {
-  return rowCount === 1 ? 'Annullato: la spesa è tornata com\'era.' : `Annullato: ${rowCount} spese sono tornate com\'erano.`;
+  return rowCount === 1 ? 'Annullato: la voce è tornata com\'era.' : `Annullato: ${rowCount} voci sono tornate com\'erano.`;
 }
 
 /** Printed IN the row while «Scollega» is armed: what the second press does, and what it does not. */
-export const UNLINK_CONSEQUENCE = 'Scollegando, la spesa resta in Cashflow ed esce dal centro.';
+export const UNLINK_CONSEQUENCE = 'Scollegando, la voce resta in Cashflow ed esce dal centro.';
 
 /** The «solo questa o tutta la serie?» window of a row that belongs to a series. */
 export function describeUnlinkSeriesReading(kind: 'recurring' | 'installment', seriesCount: number, centerName: string): string {
   const what = kind === 'installment' ? `un piano di ${seriesCount} rate` : `una serie di ${seriesCount} occorrenze`;
-  return `Questa spesa fa parte di ${what} collegate a ${centerName}. Scollegarle le lascia in Cashflow: escono solo dal centro.`;
+  return `Questa voce fa parte di ${what} collegate a ${centerName}. Scollegarle le lascia in Cashflow: escono solo dal centro.`;
 }
 
 // ─── The closed rows' answers (2026-10-16) ────────────────────────────────────
@@ -868,6 +872,7 @@ export function describeCostCenterDetailClosedAnswers(input: CostCenterDetailAns
     [COST_CENTER_SECTION_IDS.centroCategorie]: describeCategoryAnswer(input.composition),
     [COST_CENTER_SECTION_IDS.centroCiclo]: describeCicloAnswer(input.center),
     [COST_CENTER_SECTION_IDS.centroSottocategorie]: describeSubCategoryAnswer(input.subComposition, input.excludedKeys, input.netSubTotal),
+    [COST_CENTER_SECTION_IDS.centroAnalisi]: null,
     [COST_CENTER_SECTION_IDS.centroMovimenti]: null,
   };
 }

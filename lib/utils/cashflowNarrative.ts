@@ -37,7 +37,7 @@ import { MONTH_NAMES } from '@/lib/constants/months';
 import { MONTH_NAMES_SHORT } from '@/lib/utils/period';
 import { TRACKING_SECTION_IDS, comparedDaysOfPreviousMonth, isYearToDate, resolveAnchorMonth, settleTotals } from '@/lib/utils/tracciamentoSummary';
 import type { RowAnswerMap } from '@/components/ui/row-answers';
-import type { TrendReading, TrendScissors } from '@/lib/utils/spendingTrend';
+import type { MonthsAtDay, TrendReading } from '@/lib/utils/spendingTrend';
 import type { AnnualQuota, AnnualQuotaPart } from '@/lib/utils/annualQuota';
 import type { TrackingBudgetReading, TrackingCeilingState } from '@/lib/utils/trackingBudget';
 
@@ -273,18 +273,6 @@ export function scheduledScope(scheduled: ScheduledSlice, horizon: string | null
   const sentence = scheduledSentence(scheduled, horizon);
   if (!sentence) return null;
   return [{ ...sentence[0], text: sentence[0].text.trimStart() }, ...sentence.slice(1)];
-}
-
-/**
- * Tracciamento's scope line: «Nel totale ci sono ancora 1850 € di spese e 500 € di entrate già in
- * calendario da qui a fine mese.» under the three cells, which print the PERIOD's totals;
- * `null` with nothing in the calendar, and the line is simply absent. Its words are
- * `scheduledSentence`'s, the one source of that clause. Analisi gets a scope line of its own in
- * the same form (since 2026-10-14, `describeAnalisiScope` over its own horizon): what it shares is
- * `scheduledScope` above, not this function.
- */
-export function describeTrackingScope(period: Period, now: Date, scheduled: ScheduledSlice): Narrative | null {
-  return scheduledScope(scheduled, describeScheduledHorizon(period, now));
 }
 
 /**
@@ -1015,37 +1003,30 @@ export function describeSpendingTrend(reading: TrendReading): Narrative {
   const against: NarrativeSegment[] = sign
     ? [prose(', '), signed(euro(delta), sign), prose(` ${delta > 0 ? 'in più' : 'in meno'} ${comparison.phrases.than}${tail}`)]
     : [prose(`, come ${comparison.phrases.like}${tail}`)];
-  // D-CF36: with the mean, the scissors at the reading's day say where the month stands among the normal ones; the
-  // ceiling is the chart's zone and the verdict's, no longer this sentence's.
-  if (reading.scissors) return [...spent, ...against, ...trendScissors(reading.relation, reading.spent, reading.scissors)];
   if (reading.relation === 'past') return [...spent, ...against];
   return [...spent, ...against, prose(` ${comparison.phrases.closes} `), figure(euro(total)), prose('.')];
 }
 
 /**
- * «Al 16 i mesi normali avevano speso tra 1.403 € (aprile) e 2.075 € (novembre): sei sotto il più leggero.» — the
- * running month; a closed one: «Un mese normale chiudeva tra 1.964 € (aprile) e 2.632 € (novembre).»
+ * The reading of «Mesi a confronto»: the month against the mean at the same day, then its place among the months
+ * considered. «Al 24 dicembre hai speso 2.000 €, 400 € in meno della tua media: meno che in ognuno degli 11 mesi.»
  */
-function trendScissors(relation: TrendReading['relation'], spent: number, scissors: TrendScissors): NarrativeSegment[] {
-  const { low, high, day } = scissors;
-  const named = (point: { month: number; value: number }): NarrativeSegment[] => [figure(euro(point.value)), prose(` (${monthInSentence(point.month)})`)];
-  const same = euro(low.value) === euro(high.value);
-  if (relation === 'past') {
-    return same
-      ? [prose(' Un mese normale chiudeva a '), ...named(low), prose('.')]
-      : [prose(' Un mese normale chiudeva tra '), ...named(low), prose(' e '), ...named(high), prose('.')];
-  }
-  const where = spent < low.value ? 'sei sotto il più leggero' : spent > high.value ? 'sei sopra il più pesante' : 'sei dentro';
-  const lead = ` ${dayInSentence(day)} i mesi normali avevano speso `;
-  if (same) return [prose(lead), ...named(low), prose(spent < low.value ? ': sei sotto.' : spent > high.value ? ': sei sopra.' : '.')];
-  return [prose(`${lead}tra `), ...named(low), prose(' e '), ...named(high), prose(`: ${where}.`)];
-}
-
-/** The line under the plot naming the months the mean left out; null when none was. */
-export function describeExcludedMonths(excluded: readonly { month: number; total: number }[]): string | null {
-  if (excluded.length === 0) return null;
-  const list = excluded.map((m) => `${MONTH_NAMES[m.month - 1].toLowerCase()} (${euro(m.total)})`).join(', ');
-  return `Fuori dalla media ${excluded.length} ${excluded.length === 1 ? 'mese fuori scala' : 'mesi fuori scala'}: ${list}.`;
+export function describeMonthsAtDay(view: MonthsAtDay): Narrative {
+  const current = view.points[view.points.length - 1];
+  const monthName = monthInSentence(current.month);
+  const opening = view.day !== null ? `${dayInSentence(view.day)} ${monthName}` : capitalise(withPrepositionA(monthName));
+  const spent: Narrative = [prose(`${opening} hai speso `), figure(euro(current.value))];
+  if (!view.reference) return [...spent, prose('. Hai tolto tutti i mesi dal confronto.')];
+  const { mean, months } = view.reference;
+  const delta = current.value - mean;
+  const sign = trendDeltaSign(delta);
+  const against: Narrative = sign ? [prose(', '), signed(euro(delta), sign), prose(` ${delta > 0 ? 'in più' : 'in meno'} della tua media`)] : [prose(', come la tua media')];
+  if (months === 1) return [...spent, ...against, prose('.')];
+  const lower = view.points.filter((point) => !point.current && point.value < current.value).length;
+  const higher = view.points.filter((point) => !point.current && point.value > current.value).length;
+  if (higher === months) return [...spent, ...against, prose(`: è il più basso, contro ${months} mesi.`)];
+  if (lower === months) return [...spent, ...against, prose(`: è il più alto, contro ${months} mesi.`)];
+  return [...spent, ...against, prose(`: ${lower === 1 ? '1 mese era' : lower === 0 ? 'nessun mese era' : `${lower} mesi erano`} più ${lower === 1 || lower === 0 ? 'basso' : 'bassi'}, su ${months}.`)];
 }
 
 /** The closed row's answer in the landscape index: «7 € sopra la media», «come settembre»; null without a comparison. */

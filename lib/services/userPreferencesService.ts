@@ -22,6 +22,8 @@ export interface UserPreferences {
   viewPreset?: ViewPreset;
   /** The areas the viewer changed against the preset («Personalizzata» when one differs). */
   viewAreaOverrides?: ViewAreaOverrides;
+  /** The months ('YYYY-MM') the viewer took out of the mean in «Andamento del mese» (D-CF45). */
+  trendExcludedMonths?: string[];
 }
 
 export async function getUserPreferences(userId: string): Promise<UserPreferences> {

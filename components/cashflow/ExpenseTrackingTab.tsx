@@ -86,7 +86,6 @@ import { TileGridSkeleton } from '@/components/ui/tile-grid-skeleton';
 import { ErrorNotice } from '@/components/ui/error-notice';
 import { VerdictStrip } from '@/components/ui/verdict-strip';
 import { PageRest } from '@/components/ui/page-rest';
-import { NarrativeText } from '@/components/ui/narrative-text';
 import { useMobileSections, type SectionSpec } from '@/lib/hooks/useMobileSections';
 import { useTabletComposition, useTabletStage } from '@/lib/hooks/useTabletComposition';
 import {
@@ -99,26 +98,25 @@ import {
   STAGE_WRAPPER_CLASS,
   VERDICT_CELL_CLASS,
 } from '@/lib/utils/tabletComposition';
-import { liftedBlocks } from '@/lib/utils/verdictStrip';
 import { narrativeToText } from '@/lib/utils/narrative';
 import { describeReadFailure, resolveSurfaceState } from '@/lib/utils/statesNarrative';
 import { CategoryTile } from '@/components/dashboard/overview/CategoryTile';
-import { EntrateSpeseRisparmioTile, isCashflowPeriodoLiftedBlock, type FlowsView } from '@/components/cashflow/tiles/EntrateSpeseRisparmioTile';
+import { MealVoucherBadge } from '@/components/cashflow/MealVoucherBadge';
+import { PeriodFigures } from '@/components/cashflow/PeriodFigures';
+import { EntrateSpeseRisparmioTile, type FlowsView } from '@/components/cashflow/tiles/EntrateSpeseRisparmioTile';
 import { MovimentiTile } from '@/components/cashflow/tiles/MovimentiTile';
 import { MosaicoTile } from '@/components/cashflow/tiles/MosaicoTile';
 import { buildAnnualQuota } from '@/lib/utils/annualQuota';
 import { TettoEBudgetDialog, type BudgetWindowValues } from '@/components/cashflow/budget/TettoEBudgetDialog';
 import {
-  NO_SUBCATEGORY_ID,
   buildAnnualMosaic,
   buildBudgetMosaic,
+  buildCategoryEntries,
   buildBudgetRows,
   collectMosaicSpending,
-  type BudgetRow,
   type MosaicCell,
-  type MosaicScope,
 } from '@/lib/utils/budgetMosaic';
-import { describeBudgetMosaic, describeExcludedLine, describeMosaicAnswer, describeMosaicHead } from '@/lib/utils/budgetMosaicNarrative';
+import { describeBudgetMosaic, describeCategoryEntries, describeExcludedLine, describeMosaicAnswer, describeMosaicHead } from '@/lib/utils/budgetMosaicNarrative';
 import { countsTowardBudget, reconcileBudgetItems } from '@/lib/utils/budgetUtils';
 import { DaControllareTile } from '@/components/cashflow/tiles/DaControllareTile';
 import { useRecurringReminders } from '@/lib/hooks/useRecurringReminders';
@@ -132,14 +130,19 @@ import { cashAmountOf, coveredAmountOf } from '@/lib/utils/provisions';
 import { findAvoidedOverruns } from '@/lib/utils/provisionBudget';
 import { PROVISION_LABEL, describeAvoidedOverrun, displayAmountOf } from '@/lib/utils/provisionNarrative';
 import { describeWriteError } from '@/lib/utils/dialogNarrative';
+import { useTrendExcludedMonths } from '@/lib/hooks/useTrendExcludedMonths';
 import { AndamentoTile } from '@/components/cashflow/tiles/AndamentoTile';
 import {
   TREND_STORAGE_KEY,
+  TREND_VIEW_STORAGE_KEY,
+  buildMonthsAtDay,
   buildSpendingTrend,
   parseTrendChoice,
+  parseTrendView,
   readSpendingTrend,
   resolveTrendComparison,
   type TrendComparisonId,
+  type TrendView,
 } from '@/lib/utils/spendingTrend';
 
 import { format } from 'date-fns';
@@ -149,10 +152,11 @@ import { type Period } from '@/lib/utils/period';
 import { MultiSelect, type MultiSelectGroup } from '@/components/ui/multi-select';
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { cn } from '@/lib/utils';
-import { resolveTrackingBudget, selectNoCeilingStrip, selectTrackingBudgetStrip } from '@/lib/utils/trackingBudget';
+import { resolveTrackingBudget, selectTrackingBudgetStrip } from '@/lib/utils/trackingBudget';
 import {
   TRACKING_REST_ID,
   TRACKING_SECTION_IDS,
+  TRACKING_TRIO_BLOCK,
   buildTrailingMonthFlows,
   selectSavingsCells,
   computePeriodDelta,
@@ -165,7 +169,6 @@ import {
   resolvePeriodCalendar,
   FEED_PAGE_SIZE,
   growFeedWindow,
-  selectTracciamentoStrip,
   summarizeMovements,
   summarizePeriodCashflow,
   summarizeScheduled,
@@ -182,10 +185,10 @@ import {
   describeMovementsCount,
   describePreviousPeriodLabel,
   describeSavingsViewReading,
+  describeMonthsAtDay,
   describeSpendingTrend,
-  describeExcludedMonths,
   describeTrackingClosedAnswers,
-  describeTrackingScope,
+  describePeriodSubject,
   buildTrackingBudgetVerdict,
   describeCeilingClosing,
 } from '@/lib/utils/cashflowNarrative';
@@ -420,6 +423,17 @@ function writeStoredTrendChoice(choice: TrendComparisonId): void {
   }
 }
 
+function readStoredTrendView(): TrendView {
+  try {
+    return typeof window === 'undefined' ? 'giorni' : parseTrendView(window.localStorage.getItem(TREND_VIEW_STORAGE_KEY));
+  } catch {
+    return 'giorni';
+  }
+}
+
+/** What the head's three figures already print, when «Entrate, spese e risparmio» is THE tile. */
+const LIFTED_TRIO = [TRACKING_TRIO_BLOCK] as const;
+
 /** The view of «Entrate, spese e risparmio» the reader chose on this device (`cashflow.periodo.vista`). */
 const FLOWS_VIEW_STORAGE_KEY = 'cashflow.periodo.vista';
 
@@ -537,6 +551,7 @@ export function ExpenseTrackingTab({
   // The cash accounts: the detail names the account a row moves, and a series is linked to one.
   const { data: allAssets } = useAssets(ownerId ?? undefined);
   const cashAccounts = useMemo(() => (allAssets ?? []).filter((a) => a.type === 'cash' && a.assetClass === 'cash'), [allAssets]);
+  const voucherAccounts = useMemo(() => cashAccounts.filter((a) => (a.mealVouchers ?? []).length > 0), [cashAccounts]);
   // Every asset's name: a transfer can land on a property (a deposit on a house, 2026-10-10), not only on an account.
   const accountNames = useMemo(() => new Map((allAssets ?? []).map((a) => [a.id, a.name.trim()])), [allAssets]);
   // Loans an instalment can repay (lib/utils/mortgageRepayment.ts); the names cover every loan
@@ -555,10 +570,22 @@ export function ExpenseTrackingTab({
 
   // The comparison of «Andamento del mese»: written only when the reader touches the pill, so an
   // off comparison never erases what they chose (doc/andamento-spese/README.md § 5.4).
+  const { excluded: excludedTrendMonths, toggle: toggleTrendMonth } = useTrendExcludedMonths();
   const [trendChoice, setTrendChoice] = useState<TrendComparisonId | null>(() => readStoredTrendChoice());
   const chooseTrend = (id: TrendComparisonId) => {
     setTrendChoice(id);
     writeStoredTrendChoice(id);
+  };
+
+  // Which of its two drawings «Andamento del mese» shows, remembered on this device (D-CF48).
+  const [trendView, setTrendView] = useState<TrendView>(() => readStoredTrendView());
+  const chooseTrendView = (view: TrendView) => {
+    setTrendView(view);
+    try {
+      window.localStorage.setItem(TREND_VIEW_STORAGE_KEY, view);
+    } catch {
+      // Only the memory of the view is lost.
+    }
   };
 
   // Which view of «Entrate, spese e risparmio» is open, remembered on this device (D-CF12).
@@ -1035,8 +1062,9 @@ export function ExpenseTrackingTab({
   const currentYearView = currentYear !== null;
 
   // «Andamento del mese»: a month only, from the rows the tab already reads (no new read, D-AM10).
-  const trend = useMemo(() => (period.kind === 'month' ? buildSpendingTrend(windowExpenses, period, now) : null), [windowExpenses, period, now]);
+  const trend = useMemo(() => (period.kind === 'month' ? buildSpendingTrend(windowExpenses, period, now, excludedTrendMonths) : null), [windowExpenses, period, now, excludedTrendMonths]);
   const trendChosen = useMemo(() => (trend ? resolveTrendComparison(trend, trendChoice) : null), [trend, trendChoice]);
+  const monthsAtDay = useMemo(() => (trend ? buildMonthsAtDay(trend) : null), [trend]);
   // The monthly ceiling, drawn as the «oltre il tetto» zone in a running or future month (D-CF8, CF2).
   const { data: budgetConfig, isSuccess: budgetConfigRead } = useQuery({
     queryKey: ['budget-config', ownerId],
@@ -1069,19 +1097,15 @@ export function ExpenseTrackingTab({
     [budgetsOn, expenses, budgetItems, budgetConfig],
   );
   const rootMosaic = useMemo(
-    () => buildBudgetMosaic({ spending: mosaicSpending, items: budgetItems, ceiling: budgetConfig?.overallMonthlyAmount, budgetsOn, scope: { kind: 'all' } }),
+    () => buildBudgetMosaic({ spending: mosaicSpending, items: budgetItems, ceiling: budgetConfig?.overallMonthlyAmount, budgetsOn }),
     [mosaicSpending, budgetItems, budgetConfig, budgetsOn],
   );
-  const effectiveDrill = mosaicDrill && mosaicSpending.categories.some((c) => c.id === mosaicDrill) ? mosaicDrill : null;
-  const viewMosaic = useMemo(() => {
-    const scope: MosaicScope = effectiveDrill
-      ? { kind: 'category', categoryId: effectiveDrill }
-      : { kind: 'all' };
-    return scope.kind === 'all'
-      ? rootMosaic
-      : buildBudgetMosaic({ spending: mosaicSpending, items: budgetItems, ceiling: budgetConfig?.overallMonthlyAmount, budgetsOn, scope });
-  }, [rootMosaic, mosaicSpending, budgetItems, budgetConfig, budgetsOn, effectiveDrill]);
-  const budgetRows = useMemo(() => buildBudgetRows(rootMosaic, mosaicSpending), [rootMosaic, mosaicSpending]);
+  // The category opened from the mosaic: its entries, or none once the period no longer holds it.
+  const categoryEntries = useMemo(
+    () => (mosaicDrill ? buildCategoryEntries(expenses, { categoryId: mosaicDrill, items: budgetItems, budgetsOn, now }) : null),
+    [mosaicDrill, expenses, budgetItems, budgetsOn, now],
+  );
+  const budgetRows = useMemo(() => buildBudgetRows(rootMosaic), [rootMosaic]);
   // The year's budgets show while their year is open (D-CF40): a running or future month, or the running year's view.
   const annualYear = budgetsOn && period.kind === 'month' ? period.year : currentYear !== null && budgetConfigRead ? currentYear : null;
   const annualCells = useMemo(() => {
@@ -1103,10 +1127,6 @@ export function ExpenseTrackingTab({
     const today = getItalyMonthYear(now);
     return period.year === today.year && period.month === today.month;
   })());
-  const subRowsOf = (categoryId: string): BudgetRow[] => {
-    const sub = buildBudgetMosaic({ spending: mosaicSpending, items: budgetItems, ceiling: null, budgetsOn, scope: { kind: 'category', categoryId } });
-    return sub.cells.map((c) => ({ key: c.subCategoryId ?? c.key, label: c.label, categoryId, used: c.used, scheduled: c.scheduled, budget: c.budget, left: c.left, over: c.over, drillable: false }));
-  };
   const nothingSet = budgetsOn && !(budgetConfig?.overallMonthlyAmount && budgetConfig.overallMonthlyAmount > 0) && !budgetItems.some((i) => i.kind === 'expense');
   const mosaicFilterCategory = selectedTypes.length === 0 && selectedCatIds.length === 1 ? selectedCatIds[0] : null;
   const mosaicFilterSub = mosaicFilterCategory && selectedSubCategoryId !== 'all' ? selectedSubCategoryId : null;
@@ -1119,41 +1139,20 @@ export function ExpenseTrackingTab({
     : null;
   // The categories MultiSelect keeps its own state from `defaultValue`: a filter set by the mosaic remounts it.
   const [filterEpoch, setFilterEpoch] = useState(0);
-  const setCategoryFilter = (categoryId: string | null, subId: string | null = null) => {
+  const setCategoryFilter = (categoryId: string | null) => {
     forgetSavedRow();
+    setMosaicDrill(null);
     setSelectedTypes([]);
     setSelectedCatIds(categoryId ? [categoryId] : []);
-    setSelectedSubCategoryId(subId ?? 'all');
+    setSelectedSubCategoryId('all');
     setFilterEpoch((n) => n + 1);
   };
-  const selectMosaicCategory = (categoryId: string, drillable: boolean) => {
-    if (drillable) {
-      setMosaicDrill(categoryId);
-      setCategoryFilter(categoryId);
-      return;
-    }
-    setCategoryFilter(mosaicFilterCategory === categoryId && !mosaicFilterSub ? null : categoryId);
+  const openMosaicCategory = (categoryId: string) => {
+    setCategoryFilter(categoryId);
+    setMosaicDrill(categoryId);
   };
-  const selectMosaicSub = (categoryId: string, subId: string) => {
-    if (subId === NO_SUBCATEGORY_ID) return setCategoryFilter(categoryId);
-    setCategoryFilter(categoryId, mosaicFilterSub === subId ? null : subId);
-  };
-  const handleMosaicCell = (cell: MosaicCell) => {
-    if (!cell.categoryId) return;
-    if (effectiveDrill) return selectMosaicSub(cell.categoryId, cell.subCategoryId ?? NO_SUBCATEGORY_ID);
-    if (cell.subCategoryId) return selectMosaicSub(cell.categoryId, cell.subCategoryId);
-    selectMosaicCategory(cell.categoryId, cell.drillable);
-  };
-  const leaveMosaicDrill = () => {
-    setMosaicDrill(null);
-    setCategoryFilter(null);
-  };
-  const clearMosaicFilter = () => {
-    if (effectiveDrill) setMosaicDrill(null);
-    setCategoryFilter(null);
-  };
-  const mosaicSelectedKey = effectiveDrill ? (mosaicFilterSub ?? null) : mosaicFilterCategory;
-  const drilledCategory = effectiveDrill ? mosaicSpending.categories.find((c) => c.id === effectiveDrill) : null;
+  const handleMosaicCell = (cell: MosaicCell) => openMosaicCategory(cell.categoryId);
+  const clearMosaicFilter = () => setCategoryFilter(null);
 
   // «Tetto e budget» from the mosaic's pencil (D-CF11), the one place the budgets are edited, written on «Salva».
   const [budgetWindowOpen, setBudgetWindowOpen] = useState(false);
@@ -1180,7 +1179,11 @@ export function ExpenseTrackingTab({
     [period, expenses, now, budgetConfig, budgetConfigRead],
   );
   const verdict = useMemo(() => {
-    if (ceilingState.kind === 'budget' && period.kind === 'month') return buildTrackingBudgetVerdict(ceilingState.reading, period.month);
+    if (ceilingState.kind === 'budget' && period.kind === 'month') {
+      // Its headline is a fact of its own («A dicembre puoi spendere ancora 600 €.»): it opens the sentence.
+      const budget = buildTrackingBudgetVerdict(ceilingState.reading, period.month);
+      return { ...budget, sentence: [{ text: `${budget.headline} ` }, ...budget.sentence] };
+    }
     const generic = buildCashflowVerdict({ period, now, totals, delta, scheduled });
     const closing = describeCeilingClosing(ceilingState);
     return closing ? { ...generic, sentence: [...generic.sentence, ...closing] } : generic;
@@ -1213,21 +1216,11 @@ export function ExpenseTrackingTab({
   const movementsSummary = useMemo(() => summarizeMovements(filteredExpenses, now), [filteredExpenses, now]);
 
   // ─── The phone composition (2026-10-12) ───────────────────────────────────────────
-  // The strip is the trio of THE tile, lifted whole (doc/guide/cashflow-tracciamento.md § Composizione
-  // mobile): the PERIOD's totals, so the scope line under it says how much of them is still in the
-  // calendar (The Binding-Clause Rule, at every width). The cells open the two category rows and the
-  // savings history.
-  // With the ceiling leading the verdict the strip is the budget's (Restano · Al giorno · In calendario) and the
-  // scope line goes: its calendar clause is in the sentence. The trio then stays whole in THE tile, which
-  // lifts nothing; CF7 moves it.
-  const strip =
-    ceilingState.kind === 'budget'
-      ? selectTrackingBudgetStrip(ceilingState.reading)
-      : ceilingState.kind === 'no-ceiling'
-        ? selectNoCeilingStrip({ totals })
-        : selectTracciamentoStrip({ totals });
-  const scope = ceilingState.kind === 'budget' ? null : describeTrackingScope(period, now, scheduled);
-  const liftedFigures = liftedBlocks(strip, TRACKING_SECTION_IDS.periodo).filter(isCashflowPeriodoLiftedBlock);
+  // The head's three figures stand at every width (D-CF46); with the ceiling leading the sentence a phone adds the
+  // budget's strip (Restano · Al giorno · In calendario).
+  const strip = ceilingState.kind === 'budget' ? selectTrackingBudgetStrip(ceilingState.reading) : [];
+  // The head prints the trio's figures, so on a phone THE tile keeps its deltas and hides them (The Lifted-Figure Rule).
+  const liftedFigures = andamentoLeads ? [] : LIFTED_TRIO;
   // THE tile is no row: a strip cell that names it (Risparmio → Entrate, spese e risparmio
   // when no month leads) scrolls to it and lands on its first control, every other cell opens its row (CF10).
   const leadId = andamentoLeads ? TRACKING_SECTION_IDS.andamento : TRACKING_SECTION_IDS.periodo;
@@ -1419,6 +1412,10 @@ export function ExpenseTrackingTab({
       />
     ) : null;
 
+  // Two places, one on screen: under the period at the top right, under the figures on a phone.
+  const voucherBadges = () =>
+    voucherAccounts.map((account) => <MealVoucherBadge key={account.id} ownerId={ownerId ?? ''} account={account} named={voucherAccounts.length > 1} />);
+
   const periodRows = (
     // ── Verdict, with the one period axis beside it on desktop (a second instance of the same
     // control, `hidden desktop:block`, DESIGN.md → Page Verdict) ─────────────────────────────────
@@ -1430,15 +1427,17 @@ export function ExpenseTrackingTab({
           ariaLabel="Verdetto del periodo"
           axis={axis}
           pending={pending}
-          strip={pending ? undefined : <VerdictStrip figures={strip} onOpen={handleStripOpen} eyebrows={stripEyebrows} />}
-          scope={pending || !scope ? undefined : <NarrativeText segments={scope} className="text-[13px] leading-[1.45] text-muted-foreground" figureClassName="font-medium" />}
+          hero={<PeriodFigures subject={describePeriodSubject(period, now).subject} totals={totals} scheduled={scheduled} />}
+          strip={pending || strip.length === 0 ? undefined : <VerdictStrip figures={strip} onOpen={handleStripOpen} eyebrows={stripEyebrows} />}
           restCollapse={sections.collapse(TRACKING_REST_ID)}
         />
       </div>
       <div className="desktop:block hidden">
         <PeriodPicker value={period} onChange={handlePeriodChange} bounds={bounds} className="shrink-0" />
+        <div className="mt-3 flex flex-col items-end gap-2">{voucherBadges()}</div>
       </div>
     </div>
+    {voucherAccounts.length > 0 && <div className="mt-3 flex flex-wrap gap-2 desktop:hidden">{voucherBadges()}</div>}
     {/* «Da controllare»: under the verdict, before THE tile, only with something to answer (D-PR5). */}
     {reminderTile && <div className="mt-4">{reminderTile}</div>}
     </div>
@@ -1795,9 +1794,12 @@ export function ExpenseTrackingTab({
               trend={trend}
               chosen={trendChosen}
               onChoose={chooseTrend}
-              reading={describeSpendingTrend(trendReading)}
+              reading={trendView === 'mesi' && monthsAtDay ? describeMonthsAtDay(monthsAtDay) : describeSpendingTrend(trendReading)}
+              view={trendView}
+              onViewChange={chooseTrendView}
+              monthsAtDay={monthsAtDay}
               cap={trendReading.cap}
-              excludedLine={describeExcludedMonths(trend.excluded)}
+              onToggleMonth={toggleTrendMonth}
             />
           </div>
         ) : (
@@ -1838,11 +1840,12 @@ export function ExpenseTrackingTab({
           <MosaicoTile
             id={TRACKING_SECTION_IDS.spese}
             root={rootMosaic}
-            view={viewMosaic}
-            reading={describeBudgetMosaic(viewMosaic)}
-            aside={describeMosaicHead(viewMosaic)}
+            reading={categoryEntries ? describeCategoryEntries(categoryEntries, budgetsOn) : describeBudgetMosaic(rootMosaic)}
+            aside={describeMosaicHead(rootMosaic)}
             rows={budgetRows}
-            subRows={subRowsOf}
+            entries={categoryEntries}
+            onOpenEntry={isDemo ? undefined : handleEditExpense}
+            onCloseEntries={clearMosaicFilter}
             annual={annualCells}
             quota={annualQuota}
             quotaChosenIsToday={quotaChosenIsToday}
@@ -1850,21 +1853,10 @@ export function ExpenseTrackingTab({
             excludedLine={describeExcludedLine(mosaicSpending.excluded, rootMosaic.frame?.kind === 'ceiling')}
             provisionNotes={provisionNotes}
             invite={nothingSet ? 'Imposta un tetto per vedere quanto puoi ancora spendere.' : null}
-            drill={
-              drilledCategory
-                ? { back: 'Tetto', label: drilledCategory.name, onBack: leaveMosaicDrill }
-                : null
-            }
-            selectedKey={mosaicSelectedKey}
-            selectedCategoryId={mosaicFilterCategory}
-            selectedSubId={mosaicFilterSub}
+            selectedKey={mosaicFilterCategory}
+            selectedCategoryId={mosaicDrill}
             onSelectCell={handleMosaicCell}
-            onSelectCategory={(id) => {
-              const drillable = mosaicSpending.categories.find((c) => c.id === id)?.subs.some((x) => x.id !== NO_SUBCATEGORY_ID) ?? false;
-              if (!drillable) return selectMosaicCategory(id, false);
-              setCategoryFilter(mosaicFilterCategory === id ? null : id);
-            }}
-            onSelectSub={selectMosaicSub}
+            onSelectCategory={(id) => (mosaicDrill === id ? clearMosaicFilter() : openMosaicCategory(id))}
             onClearFilter={clearMosaicFilter}
             filterLabel={mosaicFilterLabel}
             onEdit={() => setBudgetWindowOpen(true)}

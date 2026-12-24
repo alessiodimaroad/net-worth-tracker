@@ -36,6 +36,8 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { Timestamp } from 'firebase/firestore';
+import { MealVoucherFields } from '@/components/assets/MealVoucherFields';
+import { voucherDraftFromValues, voucherDraftProblem, voucherValuesFromDraft } from '@/lib/utils/mealVouchers';
 import { Controller, useForm, useFieldArray, useWatch, type Control, type FieldErrors, type UseFormSetValue } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -252,6 +254,7 @@ function buildAssetFormDataFromValues(
         : undefined,
     // AL20: only an ETF carries the flag; unchecked = absent (the metadata save deletes the key).
     currencyHedge: data.type === 'etf' && data.currencyHedge ? ('EUR' as const) : undefined,
+    mealVouchers: data.type === 'cash' && data.isMealVoucher ? voucherValuesFromDraft(data.mealVouchers ?? []) : undefined,
     // A loan is no securities account: never in the stamp duty, whatever the switch says.
     stampDutyExempt: data.type === 'loan' ? true : data.stampDutyExempt || false,
     currentPrice,
@@ -360,7 +363,7 @@ const TYPE_CARDS: { type: AssetType; label: string; title: string; Icon: React.E
   { type: 'etf', label: 'ETF', title: 'Nuovo ETF', Icon: BarChart3, description: 'Fondi indicizzati diversificati' },
   { type: 'bond', label: 'Obbligazione', title: 'Nuova Obbligazione', Icon: Landmark, description: 'Titoli di debito con cedole' },
   { type: 'crypto', label: 'Criptovaluta', title: 'Nuova Criptovaluta', Icon: Bitcoin, description: 'Asset digitali decentralizzati' },
-  { type: 'cash', label: 'Liquidità', title: 'Nuova Liquidità', Icon: Wallet, description: 'Conti correnti e conti deposito' },
+  { type: 'cash', label: 'Liquidità', title: 'Nuova Liquidità', Icon: Wallet, description: 'Conti correnti, conti deposito, buoni pasto' },
   { type: 'realestate', label: 'Immobile', title: 'Nuovo Immobile', Icon: Home, description: 'Proprietà immobiliari' },
   { type: 'commodity', label: 'Materia Prima', title: 'Nuova Materia Prima', Icon: Package, description: 'Oro, argento, petrolio, ecc.' },
   { type: 'pensionFund', label: 'Fondo Pensione', title: 'Nuovo Fondo Pensione', Icon: PiggyBank, description: 'Previdenza complementare, valore da estratto conto' },
@@ -409,6 +412,8 @@ const assetSchema = z.object({
   // exposure), independent of quantity/PMC — so for ledger types it rides updateAssetMetadata.
   leverageRatio: z.number().min(1, 'La leva deve essere almeno 1').max(10, 'Leva massima 10').optional().or(z.nan()),
   currencyHedge: z.boolean().optional(),
+  isMealVoucher: z.boolean().optional(),
+  mealVouchers: z.array(z.object({ value: z.string(), from: z.string() })).optional(),
   stampDutyExempt: z.boolean().optional(),
   isLiquid: z.boolean().optional(),
   autoUpdatePrice: z.boolean().optional(),
@@ -467,6 +472,10 @@ const assetSchema = z.object({
   const tickerRequired = data.type !== 'cash' && data.type !== 'realestate' && data.type !== 'pensionFund' && data.type !== 'loan';
   if (tickerRequired && (!data.ticker || data.ticker.trim().length === 0)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Serve il ticker', path: ['ticker'] });
+  }
+  if (data.type === 'cash' && data.isMealVoucher) {
+    const problem = voucherDraftProblem(data.mealVouchers ?? []);
+    if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem, path: ['mealVouchers'] });
   }
   if (data.type !== 'cash' && data.quantity < 0) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'La quantità non può essere negativa', path: ['quantity'] });
@@ -551,6 +560,7 @@ const FIELD_LABELS: Partial<Record<keyof AssetFormValues, string>> = {
   taxRate: 'Aliquota fiscale',
   totalExpenseRatio: 'TER',
   leverageRatio: 'Leva',
+  mealVouchers: 'Valore dei buoni',
   debtInterestRate: 'TAN',
   financedAssetId: 'Immobile finanziato',
   openingDate: 'Data di acquisto',
@@ -1027,6 +1037,9 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
   const watchFinancedAssetId = useWatch({ control, name: 'financedAssetId' });
   const watchStampDutyExempt = useWatch({ control, name: 'stampDutyExempt' });
   const watchCurrencyHedge = useWatch({ control, name: 'currencyHedge' });
+  const watchIsMealVoucher = useWatch({ control, name: 'isMealVoucher' });
+  const watchMealVouchers = useWatch({ control, name: 'mealVouchers' });
+  const watchQuantity = useWatch({ control, name: 'quantity' });
   const watchOpeningCashAssetId = useWatch({ control, name: 'openingCashAssetId' });
   const watchDividendCashAssetId = useWatch({ control, name: 'dividendCashAssetId' });
   const watchPensionFamilyMemberId = useWatch({ control, name: 'pensionFamilyMemberId' });
@@ -1260,6 +1273,8 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
         totalExpenseRatio: asset.totalExpenseRatio || undefined,
         leverageRatio: asset.leverageRatio || undefined,
         currencyHedge: asset.currencyHedge === 'EUR',
+        isMealVoucher: (asset.mealVouchers ?? []).length > 0,
+        mealVouchers: voucherDraftFromValues(asset.mealVouchers),
         stampDutyExempt: asset.stampDutyExempt || false,
         isLiquid: defaultIsLiquid,
         autoUpdatePrice: asset.autoUpdatePrice !== undefined ? asset.autoUpdatePrice : shouldUpdatePrice(asset.type, asset.subCategory),
@@ -1317,6 +1332,8 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
         totalExpenseRatio: undefined,
         leverageRatio: undefined,
         currencyHedge: false,
+        isMealVoucher: false,
+        mealVouchers: [],
         stampDutyExempt: false,
         isLiquid: true,
         autoUpdatePrice: true,
@@ -3276,6 +3293,21 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
               Allocazione. Lascia vuoto per un ETF normale.
             </p>
           </div>
+          )}
+
+          {selectedType === 'cash' && (
+            <MealVoucherFields
+              enabled={!!watchIsMealVoucher}
+              drafts={watchMealVouchers ?? []}
+              balance={watchQuantity || 0}
+              error={errors.mealVouchers?.message}
+              today={todayIso}
+              onEnabledChange={(checked) => {
+                setValue('isMealVoucher', checked, { shouldDirty: true });
+                if (checked && (watchMealVouchers ?? []).length === 0) setValue('mealVouchers', [{ value: '', from: '' }], { shouldDirty: true });
+              }}
+              onDraftsChange={(drafts) => setValue('mealVouchers', drafts, { shouldDirty: true, shouldValidate: !!errors.mealVouchers })}
+            />
           )}
 
           {/* AL20: the instrument's own currency hedge, read by Esposizione › Valute and Simulazioni. */}

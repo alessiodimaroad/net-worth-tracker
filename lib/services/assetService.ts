@@ -244,6 +244,8 @@ export async function updateAsset(
     if ('currencyHedge' in updates && updates.currencyHedge === undefined) {
       cleanedUpdates.currencyHedge = deleteField();
     }
+    // «Sono buoni pasto» switched off: the account goes back to an ordinary one.
+    if ('mealVouchers' in updates && updates.mealVouchers === undefined) cleanedUpdates.mealVouchers = deleteField();
     // displayTicker is user-clearable (empty alias → fall back to ticker). The only real caller
     // is AssetDialog with a complete formData, so a bare undefined check is safe here (same
     // reasoning as averageCost/taxRate above, unlike leverageRatio's `in` guard).

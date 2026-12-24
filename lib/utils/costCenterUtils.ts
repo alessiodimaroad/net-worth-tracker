@@ -50,10 +50,10 @@ export function resolveLastActivityDate(expenses: Expense[]): Date | null {
 
 /**
  * Breaks the center's spend down by expense category, sorted by amount descending.
- * Categories past MAX_COMPOSITION_CATEGORIES collapse into a single "Altro" slice so
+ * Categories past `maxCategories` (five) collapse into a single "Altro" slice so
  * the breakdown stays readable.
  */
-export function buildCategoryComposition(expenses: Expense[]): CostCenterCategorySlice[] {
+export function buildCategoryComposition(expenses: Expense[], maxCategories = MAX_COMPOSITION_CATEGORIES): CostCenterCategorySlice[] {
   if (expenses.length === 0) return [];
 
   // Keyed by category id (name-fallback for legacy rows): two same-named categories
@@ -76,8 +76,8 @@ export function buildCategoryComposition(expenses: Expense[]): CostCenterCategor
   const grandTotal = [...byCategory.values()].reduce((sum, v) => sum + v.total, 0) || 1;
   const sorted = [...byCategory.entries()].sort((a, b) => b[1].total - a[1].total);
 
-  const head = sorted.slice(0, MAX_COMPOSITION_CATEGORIES);
-  const tail = sorted.slice(MAX_COMPOSITION_CATEGORIES);
+  const head = sorted.slice(0, maxCategories);
+  const tail = sorted.slice(maxCategories);
 
   const labels = resolveDisplayLabels(
     head.map(([key, v]) => ({ key, name: v.name, qualifier: v.qualifier }))
@@ -182,11 +182,12 @@ export function getLifecycleStatus(
 // ==================== Rows per center (2026-09-29) ====================
 
 /**
- * What a center shows: its spending rows (the math) and how many rows are linked to it at all,
+ * What a center shows: its spending rows (the math), its income ones (the charts and the list, since 2026-12-24) and how many rows are linked to it at all,
  * income included — the count a delete names (`deleteCostCenter` unlinks whatever is linked).
  */
 export interface CostCenterRows {
   spending: Expense[];
+  income: Expense[];
   linkedCount: number;
 }
 
@@ -213,7 +214,7 @@ export function groupExpensesByCostCenter(expenses: Expense[], centers: CostCent
   const rows: Record<string, CostCenterRows> = {};
   for (const [centerId, { linked }] of Object.entries(byCenter)) {
     const ordered = [...linked].sort((a, b) => toDate(a.date).getTime() - toDate(b.date).getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    rows[centerId] = { spending: ordered.filter((e) => e.amount < 0), linkedCount: ordered.length };
+    rows[centerId] = { spending: ordered.filter((e) => e.amount < 0), income: ordered.filter((e) => e.type === 'income' && e.amount > 0), linkedCount: ordered.length };
   }
   return rows;
 }

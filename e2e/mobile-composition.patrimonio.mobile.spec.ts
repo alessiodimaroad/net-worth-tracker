@@ -27,7 +27,7 @@ const STORAGE_KEY = 'mobile-sections:assets';
 /** The base account's rows (no loan), in DOM order. */
 // No Intestatari: the base fixture names ONE household member (its pension fund's), and one member
 // splits nothing (solo fork, 2026-10-20, `isOwnershipEnabled`).
-const ROW_IDS = ['patrimonio-movimenti', 'patrimonio-liquidita', 'patrimonio-classi', 'patrimonio-rendimento', 'patrimonio-strumenti'] as const;
+const ROW_IDS = ['patrimonio-movimenti', 'patrimonio-liquidita', 'patrimonio-classi', 'patrimonio-rendimento', 'patrimonio-strumenti', 'patrimonio-costi'] as const;
 const TOP_MOVER = { topInstrumentMovers: [{ id: 'fenicottero', name: 'Fenicottero ETF', delta: 1500 }] };
 
 const verdictOf = (page: Page) => page.getByRole('region', { name: 'Verdetto del patrimonio' });
@@ -94,7 +94,7 @@ test.describe('Patrimonio, composed for a phone', () => {
     await perche(page).click();
     const verdict = verdictOf(page);
     await expect(verdict.getByText(/Da inizio anno \+15,00% \(\+25\.000\s?€\)\./)).toBeVisible();
-    await expect(verdict.getByText(/Sul mercato ha spinto soprattutto Fenicottero ETF \(\+1500\s?€\)\./)).toBeVisible();
+    await expect(verdict.getByText(/Sul mercato ha spinto soprattutto Fenicottero ETF \(\+1\.500\s?€\)\./)).toBeVisible();
   });
 
   test('the G/P cell opens Guadagno sul costo, whose KPI is lifted and whose percentage stays', async ({ page }) => {
@@ -137,7 +137,7 @@ test.describe('Patrimonio, composed for a phone', () => {
         .filter((el) => el.checkVisibility())
         .map((el) => ({ name: el.getAttribute('aria-label'), top: Math.round(el.getBoundingClientRect().top) })),
     );
-    expect(order.map((s) => s.name)).toEqual(['Patrimonio', 'Operazioni del mese', 'Conti', 'Strumenti', 'Classi', 'Guadagno sul costo']);
+    expect(order.map((s) => s.name)).toEqual(['Patrimonio', 'Operazioni del mese', 'Conti', 'Strumenti', 'Classi', 'Guadagno sul costo', 'Costi']);
     expect(order.every((s, i) => i === 0 || s.top >= order[i - 1].top - 1), JSON.stringify(order)).toBe(true);
     expect(
       await page.evaluate(() => [...document.querySelector('main')!.querySelectorAll('*')].flatMap((el) => [...el.classList]).filter((name) => /^(?:[a-z-]+:)*order-/.test(name))),

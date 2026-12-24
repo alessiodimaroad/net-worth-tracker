@@ -454,6 +454,8 @@ describe('dashboardOverviewService', () => {
     expect(result.freshness.source).toBe('live_recompute');
     expect(result.metrics.totalValue).toBe(20000);
     expect(result.flags.assetCount).toBe(2);
+    // «Conti»: the cash accounts alone, never the instruments.
+    expect(result.cashAccounts).toMatchObject({ total: 10000, shareOfTotal: 50, accounts: [{ name: 'Liquidita', balance: 10000 }] });
     expect(result.flags.hasCostBasisTracking).toBe(true);
     expect(result.flags.hasTERTracking).toBe(true);
     // 44 old + Dec 2025 + Mar 2026 snapshots, plus the live point: nothing is cut.

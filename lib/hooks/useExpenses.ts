@@ -14,13 +14,13 @@
  * whole collection and is for the pages with no window to read, which share its one list: Storico
  * (the Driver spans every year), Analisi (the history from the floor on, measured too close to
  * everything to be worth a list of its own), Centri di Costo (a centre is lifetime) and its
- * «Collega spese…». Every key sits under `queryKeys.expenses.all`, so one invalidation reaches
+ * «Collega voci…». Every key sits under `queryKeys.expenses.all`, so one invalidation reaches
  * them all.
  */
 
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/query/queryKeys';
-import { getAllExpenses, getExpenseDateBounds, getExpensesByDateRange } from '@/lib/services/expenseService';
+import { getAccountMovements, getAllExpenses, getExpenseDateBounds, getExpensesByDateRange } from '@/lib/services/expenseService';
 import { getAllCategories } from '@/lib/services/expenseCategoryService';
 import type { ExpenseWindow } from '@/lib/utils/expenseWindows';
 
@@ -85,6 +85,15 @@ export function useExpenseBounds(userId: string | undefined) {
     queryKey: queryKeys.expenses.bounds(userId || ''),
     queryFn: () => getExpenseDateBounds(userId!),
     enabled: !!userId,
+  });
+}
+
+/** Every row that moves one account, for the count of its meal vouchers. */
+export function useAccountMovements(userId: string, cashAssetId: string, options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: queryKeys.expenses.account(userId, cashAssetId),
+    queryFn: () => getAccountMovements(userId, cashAssetId),
+    enabled: userId !== '' && (options?.enabled ?? true),
   });
 }
 

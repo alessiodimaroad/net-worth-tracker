@@ -121,7 +121,7 @@ test('a BTP€i and a zero-coupon bond write what the pure layer promises', asyn
     expect((await db.collection('assets').doc(ORNITORINCO_ID).get()).data()?.quantity).toBe(6000);
 
     // ── 3. Dividendi: «Imposta inflazione» asks for the coefficient and finalises the coupon ──
-    await page.goto('/dashboard/cashflow?tab=dividends', { waitUntil: 'load' });
+    await page.goto('/dashboard/dividends', { waitUntil: 'load' });
     await page.getByRole('button', { name: /Imposta il dato d'inflazione per ORNITORINCO/ }).click({ timeout: 90_000 });
     await expect(dialog.getByRole('heading', { name: 'Coefficiente di indicizzazione della cedola' })).toBeVisible();
     await dialog.locator('#inflationRate').fill('1.27');

@@ -129,7 +129,7 @@ Una tabella sola, `lib/constants/viewAreas.ts`, dice quali porte appartengono a 
 | Rendimenti (`rendimenti`) | voce di menu; P4 | — | spenta | accesa |
 | FIRE (`fire`) | voce di menu (schede Calcolatore, What If); «Si regola altrove» → Il mio piano; righe FIRE di P9 | — | spenta | accesa |
 | Simulazioni (`simulazioni`) | schede Coast FIRE, Dopo il FIRE, Proiezione; scheda Impostazioni › Avanzate | `fire` | spenta | accesa |
-| Dividendi (`dividendi`) | scheda Cashflow › Dividendi e le sue azioni (P7) | — | spenta | accesa |
+| Dividendi (`dividendi`) | voce di menu in Investimenti (scheda di Cashflow fino al 2026-12-24) e le sue azioni (P7) | — | spenta | accesa |
 | Previdenza (`previdenza`) | voce di menu | — | spenta (P5, P6 restano, D-ES10) | accesa |
 
 - **Sempre accese** (non sono aree): Panoramica, Cashflow › Tracciamento e Budget, Analisi spese, Patrimonio, Storico, Hall of

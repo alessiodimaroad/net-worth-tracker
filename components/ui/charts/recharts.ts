@@ -36,10 +36,6 @@ import {
   Tooltip as RechartsTooltip,
   XAxis as RechartsXAxis,
   YAxis as RechartsYAxis,
-  useActiveTooltipLabel as rechartsUseActiveTooltipLabel,
-  usePlotArea as rechartsUsePlotArea,
-  useXAxisScale as rechartsUseXAxisScale,
-  useYAxisScale as rechartsUseYAxisScale,
 } from 'recharts';
 
 export const Area = RechartsArea;
@@ -59,8 +55,3 @@ export const ResponsiveContainer = RechartsResponsiveContainer;
 export const Tooltip = RechartsTooltip;
 export const XAxis = RechartsXAxis;
 export const YAxis = RechartsYAxis;
-/** Hooks for a custom layer drawn inside a chart (Andamento's scissors, CF11). */
-export const useActiveTooltipLabel = rechartsUseActiveTooltipLabel;
-export const usePlotArea = rechartsUsePlotArea;
-export const useXAxisScale = rechartsUseXAxisScale;
-export const useYAxisScale = rechartsUseYAxisScale;

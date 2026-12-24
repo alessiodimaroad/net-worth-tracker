@@ -9,12 +9,13 @@
  *
  *   Desktop (12 col): Costo (5, 2 rows) | Per categoria (4) | Ciclo di vita (3)
  *                                       | Per sottocategoria (7)
- *                     Movimenti collegati (12)
+ *                     Le tue analisi (12) — the charts the reader adds, saved on the center (2026-12-24)
+ *                     Movimenti collegati (12), income included
  *   Below desktop:    ONE sequence, the desktop DOM (The First-Screen Rule; composed since
  *                     2026-10-12): ← Centri di costo → verdict (whole, no strip) →
  *                     [Collega · Modifica · Archivia · Elimina] at 44px → Costo, open → «Il resto
- *                     della pagina» → Per categoria, Ciclo di vita, Per sottocategoria, Movimenti
- *                     collegati as closed rows, remembered per PAGE (`cost-centers-center`), never
+ *                     della pagina» → Per categoria, Ciclo di vita, Per sottocategoria, Le tue
+ *                     analisi, Movimenti collegati as closed rows, remembered per PAGE (`cost-centers-center`), never
  *                     per centre.
  *
  * NO period axis: every figure is the center's whole cost, and the ones on another window
@@ -27,8 +28,8 @@
  * that opens it sits below the fold, and the detail used to mount 530px down its own length
  * with the title, the verdict and the actions out of sight (measured 2026-09-18).
  *
- * A center is filled AND corrected from here (2026-09-18): «Collega spese…» links many
- * expenses in one confirm (cost-centers/LinkExpensesDialog), a row of Movimenti opens its
+ * A center is filled AND corrected from here (2026-09-18): «Collega voci…» links many
+ * expenses and incomes in one confirm (cost-centers/LinkExpensesDialog), a row of Movimenti opens its
  * expense in the form Tracciamento uses, and «Scollega» takes it out of the center in place
  * — a row of a series through «solo questa o tutta?». Every write is a two-sided plan
  * (lib/utils/costCenterLinking.ts), so the outcome toast carries a real «Annulla».
@@ -44,9 +45,10 @@ import { ArrowLeft, Archive, ArchiveRestore, Link2, Pencil, Trash2 } from 'lucid
 import { toast } from 'sonner';
 import { useActiveAccount } from '@/contexts/ActiveAccountContext';
 import { queryKeys } from '@/lib/query/queryKeys';
-import type { CostCenter } from '@/types/costCenters';
+import type { CostCenter, CostCenterChartKind } from '@/types/costCenters';
 import type { Expense } from '@/types/expenses';
-import { assignExpensesToCostCenter } from '@/lib/services/costCenterService';
+import { assignExpensesToCostCenter, updateCostCenterCharts } from '@/lib/services/costCenterService';
+import { toggleCostCenterChart } from '@/lib/utils/costCenterCharts';
 import { buildUnlinkPlan, seriesKeyOf, seriesRowsOf, type LinkPlan } from '@/lib/utils/costCenterLinking';
 import { describeWriteError } from '@/lib/utils/dialogNarrative';
 import { buildCategoryComposition, buildSubCategoryComposition } from '@/lib/utils/costCenterUtils';
@@ -104,6 +106,7 @@ import { CostoTile } from './cost-centers/tiles/CostoTile';
 import { CategorieTile } from './cost-centers/tiles/CategorieTile';
 import { CicloTile } from './cost-centers/tiles/CicloTile';
 import { SottocategorieTile } from './cost-centers/tiles/SottocategorieTile';
+import { AnalisiCentroTile } from './cost-centers/tiles/AnalisiCentroTile';
 import { MovimentiTile, MOVEMENTS_PAGE_SIZE } from './cost-centers/tiles/MovimentiTile';
 import { LinkExpensesDialog } from './cost-centers/LinkExpensesDialog';
 import { UnlinkSeriesDialog, type UnlinkSeriesRequest } from './cost-centers/UnlinkSeriesDialog';
@@ -111,6 +114,7 @@ import { ExpenseDialog } from '@/components/expenses/ExpenseDialog';
 
 /** Stable identity for the empty case: a `= []` default would defeat every memo below. */
 const EMPTY_KEYS: ReadonlySet<string> = new Set();
+const NO_CHARTS: readonly CostCenterChartKind[] = [];
 const TRAILING_MONTHS = 12;
 
 /** The detail's rows below `desktop:`, in the DOM's order: every tile but Costo, THE tile, which never closes. */
@@ -118,6 +122,7 @@ const DETAIL_SECTIONS: readonly SectionSpec[] = [
   { id: COST_CENTER_SECTION_IDS.centroCategorie, eyebrow: 'Per categoria' },
   { id: COST_CENTER_SECTION_IDS.centroCiclo, eyebrow: 'Ciclo di vita' },
   { id: COST_CENTER_SECTION_IDS.centroSottocategorie, eyebrow: 'Per sottocategoria' },
+  { id: COST_CENTER_SECTION_IDS.centroAnalisi, eyebrow: 'Le tue analisi' },
   { id: COST_CENTER_SECTION_IDS.centroMovimenti, eyebrow: 'Movimenti collegati' },
 ];
 /** The same rows for a centre whose Per categoria is not drawn (one category: the hero said again). */
@@ -129,6 +134,8 @@ interface CostCenterDetailProps {
   linkedExpenseCount: number;
   /** The center's spending rows (`amount < 0`), grouped by the list from the one expenses key. */
   expenses: Expense[];
+  /** Its income rows: the charts and the list read them, the cost does not. */
+  income: Expense[];
   onBack: () => void;
   onEdit: (costCenter: CostCenter) => void;
   onDelete: (costCenter: CostCenter) => void;
@@ -142,6 +149,7 @@ export function CostCenterDetail({
   costCenter,
   linkedExpenseCount,
   expenses: allExpenses,
+  income,
   onBack,
   onEdit,
   onDelete,
@@ -176,7 +184,7 @@ export function CostCenterDetail({
   if (deletion.armed && !wasArmed) setWasArmed(true);
   const deleteAnnouncement = deletion.armed
     ? linkedExpenseCount > 0
-      ? `Eliminazione armata. Premi di nuovo per eliminare "${costCenter.name}" e scollegare ${linkedExpenseCount} spese.`
+      ? `Eliminazione armata. Premi di nuovo per eliminare "${costCenter.name}" e scollegare ${linkedExpenseCount} voci.`
       : `Eliminazione armata. Premi di nuovo per eliminare "${costCenter.name}".`
     : wasArmed
       ? 'Eliminazione annullata.'
@@ -229,14 +237,35 @@ export function CostCenterDetail({
       setUnlinkSeries(null);
     } catch (error) {
       console.error('Error unlinking expenses from cost center:', error);
-      toast.error(`${rows.length === 1 ? 'La spesa non è stata scollegata' : 'Le spese non sono state scollegate'}. ${describeWriteError(error)}`);
+      toast.error(`${rows.length === 1 ? 'La voce non è stata scollegata' : 'Le voci non sono state scollegate'}. ${describeWriteError(error)}`);
     }
     setUnlinking(false);
   };
 
+  // The charts of this center, saved on it: shown at once, taken back if the write fails.
+  const charts = costCenter.charts ?? NO_CHARTS;
+  const toggleChart = async (kind: CostCenterChartKind) => {
+    const key = queryKeys.costCenters.all(ownerId ?? '');
+    const write = (next: CostCenterChartKind[]) =>
+      queryClient.setQueryData<CostCenter[]>(key, (centers) => centers?.map((c) => (c.id === costCenter.id ? { ...c, charts: next } : c)));
+    // The list as it stands now, not as last drawn: two quick taps must both count, and a reread on its way must not land
+    // the old one over them.
+    await queryClient.cancelQueries({ queryKey: key, exact: true });
+    const before = queryClient.getQueryData<CostCenter[]>(key)?.find((c) => c.id === costCenter.id)?.charts ?? charts;
+    const next = toggleCostCenterChart(before, kind);
+    write(next);
+    try {
+      await updateCostCenterCharts(costCenter.id, next);
+    } catch (error) {
+      console.error('Error saving the charts of a cost center:', error);
+      write([...before]);
+      toast.error(`I grafici non sono stati salvati. ${describeWriteError(error)}`);
+    }
+  };
+
   const askUnlinkSeries = (expense: Expense) => {
     const series = seriesKeyOf(expense);
-    if (series) setUnlinkSeries({ expense, kind: series.kind, seriesRows: seriesRowsOf(expense, allExpenses) });
+    if (series) setUnlinkSeries({ expense, kind: series.kind, seriesRows: seriesRowsOf(expense, [...allExpenses, ...income]) });
   };
 
   // --- Session-only lenses, stored with the center they belong to ---
@@ -263,7 +292,7 @@ export function CostCenterDetail({
     () => subComposition.filter((s) => !excludedKeys.has(s.key)).reduce((sum, s) => sum + s.total, 0),
     [subComposition, excludedKeys],
   );
-  const sortedExpenses = useMemo(() => [...allExpenses].sort((a, b) => toDate(b.date).getTime() - toDate(a.date).getTime()), [allExpenses]);
+  const sortedExpenses = useMemo(() => [...allExpenses, ...income].sort((a, b) => toDate(b.date).getTime() - toDate(a.date).getTime()), [allExpenses, income]);
   const verdict = useMemo(() => buildCostCenterVerdict(summary, now), [summary, now]);
   // What the closed rows answer in the landscape index, from the figures the tiles already hold.
   const rowAnswers = useMemo(
@@ -294,7 +323,7 @@ export function CostCenterDetail({
     ? 'Elimina — non disponibile in modalità demo'
     : deletion.armed
       ? linkedExpenseCount > 0
-        ? `Conferma eliminazione — ${linkedExpenseCount} spese perderanno il collegamento`
+        ? `Conferma eliminazione — ${linkedExpenseCount} voci perderanno il collegamento`
         : 'Conferma eliminazione del centro di costo'
       : 'Elimina centro di costo';
 
@@ -330,10 +359,10 @@ export function CostCenterDetail({
                 className="basis-full desktop:basis-auto"
                 onClick={() => setLinkOpen(true)}
                 disabled={isDemo || isArchived}
-                aria-label={isDemo ? 'Collega spese — non disponibile in modalità demo' : isArchived ? 'Collega spese — il centro è archiviato' : 'Collega spese'}
+                aria-label={isDemo ? 'Collega voci — non disponibile in modalità demo' : isArchived ? 'Collega voci — il centro è archiviato' : 'Collega voci'}
               >
                 <Link2 className="h-3.5 w-3.5" />
-                Collega spese…
+                Collega voci…
               </Button>
               <Button
                 variant="outline"
@@ -375,10 +404,10 @@ export function CostCenterDetail({
                 (linkedExpenseCount > 0 ? (
                   <>
                     <span className="font-mono tabular-nums">{linkedExpenseCount}</span>{' '}
-                    {linkedExpenseCount === 1 ? 'spesa resta in Cashflow e perde solo il collegamento.' : 'spese restano in Cashflow e perdono solo il collegamento.'}
+                    {linkedExpenseCount === 1 ? 'voce resta in Cashflow e perde solo il collegamento.' : 'voci restano in Cashflow e perdono solo il collegamento.'}
                   </>
                 ) : (
-                  'Nessuna spesa è collegata: si elimina solo il centro.'
+                  'Nessuna voce è collegata: si elimina solo il centro.'
                 ))}
             </p>
           </div>
@@ -453,14 +482,27 @@ export function CostCenterDetail({
               asideWhenClosed={describeSottocategorieClosedAside(excludedKeys.size)}
             />
           </div>
+          <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(COST_CENTER_SECTION_IDS.centroAnalisi), 'desktop:col-span-12')}>
+            <AnalisiCentroTile
+              charts={charts}
+              spending={allExpenses}
+              income={income}
+              now={now}
+              palette={chartColors}
+              onToggle={(kind) => void toggleChart(kind)}
+              disabled={isDemo}
+              collapse={sections.collapse(COST_CENTER_SECTION_IDS.centroAnalisi)}
+              asideWhenClosed="i tuoi grafici"
+            />
+          </div>
           <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(COST_CENTER_SECTION_IDS.centroMovimenti), 'desktop:col-span-12')}>
             <MovimentiTile
               expenses={sortedExpenses}
               now={now}
-              aside={describeMovimentiAside(summary)}
-              reading={describeMovimenti(summary)}
+              aside={describeMovimentiAside(summary, income.length)}
+              reading={describeMovimenti(summary, income.length)}
               collapse={sections.collapse(COST_CENTER_SECTION_IDS.centroMovimenti)}
-              asideWhenClosed={narrativeToText(describeMovimentiAside(summary))}
+              asideWhenClosed={narrativeToText(describeMovimentiAside(summary, income.length))}
               visibleCount={visibleCount}
               onShowMore={() => setListWindow({ id: costCenter.id, count: visibleCount + MOVEMENTS_PAGE_SIZE })}
               onOpen={setEditingExpense}

@@ -1,24 +1,18 @@
 /**
  * «Nothing moves when a lazy Cashflow tab's chunk lands» (2026-10-06): the placeholder the page
  * draws while the chunk is on its way (`components/cashflow/CashflowTabSkeletons.tsx`) must have
- * the geometry of what the tab draws first — its own loading state. Until that day the fallback of
- * Dividendi lacked the phone's toolbar row and Divisione's lacked the period picker rows, so on a
- * deep link the grid jumped down when the tab mounted.
+ * the geometry of what the tab draws first — its own loading state. Until that day Divisione's fallback
+ * lacked the period picker rows, so on a deep link the grid jumped down when the tab mounted. (Dividendi had
+ * the same guard until it became a page, 2026-12-24.)
  *
- * Both routines hold the tab's chunk, measure the first cell of the placeholder grid, then put the
- * tab itself in its loading state and measure the same cell again. A helper, not a spec: the
- * FILENAME chooses the account (AGENTS.md § 5), so each spec that runs one sits on the right
- * fixture — Dividendi on the base account at 390 (`bundle.lazy.mobile.spec.ts`; at 1440 the
- * phone's axis row is not drawn — since 2026-10-12 the period pill and the «+» sit in the
- * verdict's `axis` slot, and the fallback draws them in `VerdictSkeleton.axis`), Divisione on the
- * split account at 390 and 1440 (`cashflow.split{,.mobile}.spec.ts`). Seen red on 2026-10-06 with
- * the old fallbacks put back.
+ * The routine holds the tab's chunk, measures the first cell of the placeholder grid, then puts the
+ * tab itself in its loading state and measures the same cell again. A helper, not a spec: the
+ * FILENAME chooses the account (AGENTS.md § 5), so the specs that run it are `cashflow.split{,.mobile}.spec.ts`.
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 import { holdChunks, holdRequests } from './chunkProbe';
 
 /** A function only the tab's own module defines (a dev chunk keeps the names; the page's chunk names only the path). */
-const DIVIDENDS_TAB_SIGNATURE = 'function DividendTrackingTab(';
 const SPLIT_TAB_SIGNATURE = 'function ExpenseSplitTab(';
 
 /** The first cell of the tile grid inside the panel's loading state (`TileGridSkeleton`). */
@@ -47,33 +41,6 @@ async function settledTopOf(locator: Locator): Promise<number> {
     previous = current;
   }
   throw new Error('the cell never stopped moving');
-}
-
-/**
- * Dividendi: the chunk is held, then its data (`/api/dividends/stats`), so once the chunk lands the
- * tab mounts in its loading state — which since 2026-10-06 IS the page's fallback element.
- */
-export async function expectDividendsTabLandsInPlace(page: Page): Promise<void> {
-  const stats = await holdRequests(page, '**/api/dividends/stats*');
-  const tabChunk = await holdChunks(page, DIVIDENDS_TAB_SIGNATURE);
-  // Not `load`: the held chunk is requested before the load event, which would then never fire.
-  await page.goto('/dashboard/cashflow?tab=dividends', { waitUntil: 'domcontentloaded' });
-
-  const panel = page.getByRole('tabpanel', { name: 'Dividendi' });
-  const cell = firstSkeletonCell(panel);
-  await expect(cell).toBeVisible({ timeout: 60_000 });
-  const placeholderTop = await settledTopOf(cell);
-
-  tabChunk.release();
-  // The chunk is fulfilled at once; evaluating it and mounting the tab is well inside this wait,
-  // and the tab cannot leave its loading state while the stats are held.
-  // Not the browser's layout-shift score: the tab REPLACES the fallback's nodes, and a node that
-  // appears is no shift — the score stayed 0 with the old fallback. The position of the cell is the check.
-  await page.waitForTimeout(1500);
-  expect(Math.abs((await settledTopOf(cell)) - placeholderTop)).toBeLessThan(1);
-
-  await stats.release();
-  await expect(cell).toHaveCount(0, { timeout: 30_000 });
 }
 
 /**

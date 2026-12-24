@@ -175,7 +175,7 @@ export default function SettingsPage() {
   const [mountedTabs, setMountedTabs] = useState<Set<SettingsTabId>>(new Set([initialTab]));
   const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
   const renderedPanels = new Set<string>(mountedTabs);
-  // `?focus=dividendi`: the old `?tab=dividendi` and the gear of Cashflow › Dividendi (a tab change drops it).
+  // `?focus=dividendi`: the old `?tab=dividendi` and the gear of Dividendi (a tab change drops it).
   const focusDividendi = searchParams.get('focus') === DIVIDENDI_TILE_ID;
 
   const handleTabChange = (value: string) => {

@@ -17,11 +17,11 @@ test.beforeEach(async () => {
   await resetToEssenziale();
 });
 
-test('the band holds Panoramica, Entrate e spese, Investimenti, Storia; Cashflow has two tabs', async ({ page }) => {
+test('the band holds Panoramica, Entrate e spese, Investimenti, Storia; Cashflow has no tab bar', async ({ page }) => {
   await page.goto('/dashboard/cashflow');
   await pageReady(page, 'Cashflow');
   await expect(bandGroups(page)).toHaveText(['Panoramica', 'Entrate e spese', 'Investimenti', 'Storia']);
-  await expect(visibleTabs(page)).toHaveText(['Tracciamento', 'Budget']);
+  await expect(visibleTabs(page)).toHaveCount(0);
 
   // Investimenti holds Patrimonio alone; the Altro-sheet rule (an empty group goes) is the mobile spec's.
   await page.goto('/dashboard/assets');
@@ -52,18 +52,15 @@ test('a hidden page opens with its line; «Mostrala nel menu» puts it back in t
   await expect(page.getByRole('radiogroup', { name: 'Vista' }).getByRole('radio', { checked: true })).toHaveCount(0);
 });
 
-test('a hidden tab asked for by ?tab= opens, with the line under the header', async ({ page }) => {
+test('the old address of Dividendi opens its page, with the line under the header', async ({ page }) => {
   await page.goto('/dashboard/cashflow?tab=dividends');
-  await pageReady(page, 'Cashflow');
+  await page.waitForURL('**/dashboard/dividends');
+  await pageReady(page, 'Dividendi');
   await expect(page.locator('[data-hidden-area="dividendi"]')).toContainText('Dividendi non è nel tuo menu.');
-  await expect(visibleTabs(page)).toHaveText(['Tracciamento', 'Budget', 'Dividendi']);
-  // Back on Tracciamento the line goes and the tab leaves the bar.
-  await visibleTabs(page).filter({ hasText: 'Tracciamento' }).click();
-  await expect(page.locator('[data-hidden-area]')).toHaveCount(0);
-  await expect(visibleTabs(page)).toHaveText(['Tracciamento', 'Budget']);
+  await expect(bandPages(page)).toHaveText(['Patrimonio', 'Dividendi']);
 });
 
-test('account menu › Completa restores the twelve entries; a reload in Essenziale never shows a hidden group', async ({ page }) => {
+test('account menu › Completa restores every entry; a reload in Essenziale never shows a hidden group', async ({ page }) => {
   await page.goto('/dashboard');
   await pageReady(page, 'Panoramica');
   await expect(bandGroups(page)).toHaveText(['Panoramica', 'Entrate e spese', 'Investimenti', 'Storia']);

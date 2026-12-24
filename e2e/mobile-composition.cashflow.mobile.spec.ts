@@ -186,7 +186,7 @@ async function openTracciamento(page: Page): Promise<void> {
 }
 
 async function openDividendi(page: Page): Promise<void> {
-  await page.goto('/dashboard/cashflow?tab=dividends');
+  await page.goto('/dashboard/dividends');
   await expect(page.getByRole('region', { name: 'Verdetto sui dividendi' })).toBeVisible({ timeout: 45_000 });
   await expect(page.locator('#dvd-incasso')).toBeVisible();
 }
@@ -195,7 +195,7 @@ test.describe('Cashflow › Tracciamento, composed for a phone', () => {
   test.beforeEach(removeDecoyExpenses);
   test.afterEach(removeDecoyExpenses);
 
-  test('the first screen: title, the strip, THE tile «Andamento del mese»; the four rows closed with their answers; the scope when a row is ahead', async ({ page }) => {
+  test('the first screen: title, the three figures, THE tile «Andamento del mese»; the four rows closed with their answers; the caption when a row is ahead', async ({ page }) => {
     await openTracciamento(page);
     const verdict = page.getByRole('region', { name: 'Verdetto del periodo' });
 
@@ -204,13 +204,9 @@ test.describe('Cashflow › Tracciamento, composed for a phone', () => {
     await expect(picker).toBeVisible();
     expect((await picker.boundingBox())!.height).toBeGreaterThanOrEqual(TOUCH_FLOOR);
 
-    // The strip, with no monthly ceiling set (CF4, § 5.4): Spese · Entrate.
-    const cells = strip(page, 'Tracciamento').getByRole('button');
-    await expect(cells).toHaveCount(2);
-    await expect(cells.nth(0)).toContainText(/Spese\s*1\.120(,00)?\s?€/);
-    await expect(cells.nth(1)).toContainText(/Entrate\s*2\.500(,00)?\s?€/);
-    await expect(cells.nth(0)).toHaveAccessibleName(/, apre Spese e budget per categoria$/);
-    for (let i = 0; i < 2; i++) expect((await cells.nth(i).boundingBox())!.height, `cell ${i}`).toBeGreaterThanOrEqual(TOUCH_FLOOR);
+    // The three figures of the month (D-CF46), and no strip without a ceiling.
+    await expect(strip(page, 'Tracciamento')).toHaveCount(0);
+    await expect(verdict).toContainText(/Entrate\s*2\.500\s?€\s*Uscite\s*1\.120\s?€\s*Risparmio\s*1\.380\s?€/);
 
     // THE tile is «Andamento del mese» (CF10, D-CF17): open, never a row, its pill and its plot drawn.
     const andamento = page.getByRole('region', { name: 'Andamento del mese' });
@@ -219,12 +215,12 @@ test.describe('Cashflow › Tracciamento, composed for a phone', () => {
     const options = andamento.getByRole('radiogroup', { name: 'Confronta con' }).getByRole('radio');
     for (let i = 0; i < (await options.count()); i++) expect((await options.nth(i).boundingBox())!.height, `option ${i}`).toBeGreaterThanOrEqual(TOUCH_FLOOR);
 
-    // Title, verdict and cells all above the pill: the first screen ends at it.
+    // Title and verdict above the pill: the first screen ends at it.
     const pillTop = await page.locator('nav[data-nav="pill"]').evaluate((el) => el.getBoundingClientRect().top);
     expect(pillTop).toBeGreaterThan(600);
     const bottomOf = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!.y + (await locator.boundingBox())!.height;
     expect(await bottomOf(page.locator('main h1').filter({ visible: true }).first()), 'title').toBeLessThanOrEqual(pillTop);
-    for (let i = 0; i < 2; i++) expect(await bottomOf(cells.nth(i)), `cell ${i}`).toBeLessThanOrEqual(pillTop);
+    expect(await bottomOf(verdict), 'verdict').toBeLessThanOrEqual(pillTop);
 
     // Then «Il resto della pagina» and the four rows in the sketch's order, closed, each with its answer.
     await expect(page.getByRole('heading', { level: 2, name: 'Il resto della pagina' })).toBeVisible();
@@ -238,17 +234,14 @@ test.describe('Cashflow › Tracciamento, composed for a phone', () => {
     await expect(trigger(page, 'trk-periodo')).toContainText(/risparmio\s1\.380\s?€/);
     await expect(trigger(page, 'trk-movimenti')).toContainText(/\d+ voci/);
     expect(await panel(page, 'trk-movimenti').evaluate((el) => ({ inert: el.hasAttribute('inert'), children: el.children.length }))).toEqual({ inert: true, children: 0 });
-    // No row in the calendar: no scope line.
-    await expect(page.getByText(/Nel totale c/)).toHaveCount(0);
+    // No row in the calendar: no caption.
+    await expect(verdict).not.toContainText('in calendario');
 
-    // A row still ahead in the month: the scope says what is in the calendar, under the strip, and the savings take their «~».
+    // A row still ahead in the month: the caption under Uscite says what is in the calendar, and the savings take their «~».
     await plantScheduledExpense();
     await page.reload({ waitUntil: 'load' });
     await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 45_000 });
-    const scope = page.getByText(/Nel totale c.*50\s?€ di spese già in calendario da qui a fine mese/).filter({ visible: true });
-    await expect(scope).toBeVisible();
-    const stripBox = (await strip(page, 'Tracciamento').boundingBox())!;
-    expect((await scope.boundingBox())!.y).toBeGreaterThanOrEqual(stripBox.y + stripBox.height - 1);
+    await expect(verdict).toContainText(/di cui 50\s?€ in calendario/);
     await expect(trigger(page, 'trk-periodo')).toContainText(/risparmio\s~1\.330\s?€/);
   });
 
@@ -337,15 +330,15 @@ test.describe('Cashflow › Tracciamento on a phone, with a ceiling of 2000 € 
     await expect(panel(page, 'trk-spese')).toContainText(/Tetto del mese/);
   });
 
-  test('a row opened stays open across a change of tab and a reload, and `?tab=budget` lands on Tracciamento', async ({ page }) => {
+  test('a row opened stays open across a change of page and a reload, and `?tab=budget` lands on Tracciamento', async ({ page }) => {
     test.setTimeout(120_000);
     await openTracciamento(page);
     await trigger(page, 'trk-spese').click();
     await expect(trigger(page, 'trk-spese')).toHaveAttribute('aria-expanded', 'true');
 
-    await page.getByRole('tab', { name: 'Dividendi' }).click();
-    await expect(page.getByRole('tabpanel', { name: 'Dividendi' })).toBeVisible();
-    await page.getByRole('tab', { name: 'Tracciamento' }).click();
+    await page.goto('/dashboard/dividends');
+    await expect(page.getByRole('region', { name: 'Verdetto sui dividendi' })).toBeVisible({ timeout: 45_000 });
+    await openTracciamento(page);
     await expect(trigger(page, 'trk-spese')).toHaveAttribute('aria-expanded', 'true');
     expect(await page.evaluate(() => localStorage.getItem('mobile-sections:cashflow:tracking'))).toBe('["trk-spese"]');
 
@@ -358,7 +351,7 @@ test.describe('Cashflow › Tracciamento on a phone, with a ceiling of 2000 € 
   });
 });
 
-test.describe('Cashflow › Dividendi, composed for a phone, with one coupon', () => {
+test.describe('Dividendi, composed for a phone, with one coupon', () => {
   test.beforeAll(plantCoupon);
   test.afterAll(removeCoupon);
 
@@ -373,7 +366,7 @@ test.describe('Cashflow › Dividendi, composed for a phone, with one coupon', (
     expect(tops.every((top, i) => i === 0 || top > tops[i - 1]), JSON.stringify(tops)).toBe(true);
     expect(tops[0]).toBeGreaterThan((await page.locator('#dvd-incasso').boundingBox())!.y);
 
-    const orderClasses = await page.getByRole('tabpanel', { name: 'Dividendi' }).evaluate((panelEl) =>
+    const orderClasses = await page.locator('main').evaluate((panelEl) =>
       [...panelEl.querySelectorAll('*')].flatMap((el) => [...el.classList]).filter((name) => /^(?:[a-z-]+:)*order-/.test(name)),
     );
     expect(orderClasses).toEqual([]);
@@ -397,7 +390,7 @@ test.describe('Cashflow › Dividendi, composed for a phone, with one coupon', (
     await expect(rendimento.locator('span.text-destructive')).toHaveCount(1);
 
     // ONE live node: `PageRest`'s sentence; the row and the Dettaglio's notice are silent here.
-    const alerts = page.getByRole('tabpanel', { name: 'Dividendi' }).locator('[role="alert"]');
+    const alerts = page.locator('main [role="alert"]');
     await expect(alerts).toHaveCount(1);
     await expect(alerts.first()).toContainText('Rendimento');
   });

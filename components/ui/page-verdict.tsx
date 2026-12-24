@@ -32,6 +32,11 @@ interface PageVerdictProps {
    * on the three Cashflow tabs, the same state prop), as `PageHeader` does with its `actions`.
    */
   axis?: ReactNode;
+  /**
+   * What stands in the headline's place (Tracciamento's three figures, D-CF46): it brings its own `h2`, and the
+   * verdict's headline is not printed.
+   */
+  hero?: ReactNode;
   /** `<VerdictStrip>`: the figures of the first screen, hidden from `desktop:` by the strip itself. */
   strip?: ReactNode;
   /**
@@ -85,7 +90,7 @@ const SENTENCE_CLASS = 'text-[14px] leading-[1.6] text-muted-foreground';
  * `pending` keeps the tree's shape: the `section`, then the headline's place, then the axis slot,
  * then the body — the axis is child number two in every state, so React keeps its element.
  */
-export function PageVerdict({ verdict, ariaLabel, axis, strip, scope, restCollapse, pending }: PageVerdictProps) {
+export function PageVerdict({ verdict, ariaLabel, axis, strip, scope, restCollapse, pending, hero }: PageVerdictProps) {
   const headline = verdict.headline.endsWith('.') ? verdict.headline.slice(0, -1) : verdict.headline;
   const split = restCollapse ? splitVerdict(verdict) : null;
   const restOpen = restCollapse?.open ?? false;
@@ -105,12 +110,14 @@ export function PageVerdict({ verdict, ariaLabel, axis, strip, scope, restCollap
     // `page-verdict` is the region a page scene morphs into the next page's verdict (globals.css →
     // Page scene); the loading skeleton reserves the same name so the morph has a target on landing.
     <section aria-label={ariaLabel} className="flex max-w-[920px] flex-col gap-2" style={{ viewTransitionName: 'page-verdict' }}>
-      <h2 className="text-[22px] font-semibold leading-[1.15] tracking-[-0.025em] text-foreground desktop:text-[30px]">
-        {headline}
-        <span className={TONE_DOT_CLASS[verdict.tone]} aria-hidden="true">
-          .
-        </span>
-      </h2>
+      {hero ?? (
+        <h2 className="text-[22px] font-semibold leading-[1.15] tracking-[-0.025em] text-foreground desktop:text-[30px]">
+          {headline}
+          <span className={TONE_DOT_CLASS[verdict.tone]} aria-hidden="true">
+            .
+          </span>
+        </h2>
+      )}
       {axis && <div className="desktop:hidden">{axis}</div>}
       {split === null ? (
         <>

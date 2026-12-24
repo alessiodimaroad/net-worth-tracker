@@ -1,5 +1,5 @@
 /**
- * Linking many expenses to a cost center at once — the pure half («Collega spese…», 2026-09-18).
+ * Linking many expenses to a cost center at once — the pure half («Collega voci…», 2026-09-18).
  *
  * A center is filled from the expense form, one row at a time; a center created AFTER its
  * expenses (the owner's car: created in April, first expense in January, 41 rows) meant 41
@@ -8,8 +8,9 @@
  * write together with its undo. No React, no Firestore.
  *
  * Three rules it owns:
- * - A candidate is SPENDING: by `type` first (incomes and transfers are never offered — a
- *   center measures a cost), and with an outgoing amount, the way a center reads its rows.
+ * - A candidate is SPENDING (by `type`, with an outgoing amount) or INCOME (since 2026-12-24: a
+ *   center can weigh what came in against what went out). A transfer is never offered, and the
+ *   center's COST still reads its spending alone.
  * - A recurring series or an instalment plan is ONE candidate that stands for every
  *   occurrence still to be linked, the future ones included. A center reads its future from
  *   the calendar (costCenterSummary.ts, header): linking only the rows already paid would
@@ -37,8 +38,9 @@ export interface LinkCandidate {
   categoryName: string;
   subCategoryName: string | null;
   notes: string | null;
-  /** Positive: the cost the tick adds to the center. */
+  /** A magnitude; `income` says which side it adds to. */
   total: number;
+  income: boolean;
   series: { kind: LinkSeriesKind; count: number; scheduledCount: number } | null;
   /** The OTHER centers these rows leave, with how many rows each loses; empty when none has a center. */
   leaves: Array<{ centerId: string; centerName: string; count: number }>;
@@ -51,6 +53,7 @@ export interface LinkCandidate {
  * positive amount: offered here, it would be linked and then appear nowhere on the page.
  */
 const isSpending = (expense: Expense) => expense.type !== 'income' && expense.type !== 'transfer' && expense.amount < 0;
+const isIncome = (expense: Expense) => expense.type === 'income' && expense.amount > 0;
 const cost = (expense: Expense) => Math.abs(expense.amount);
 
 /** The series a row belongs to: every occurrence carries the same parent id. */
@@ -85,6 +88,7 @@ function toCandidate(key: string, rows: Expense[], series: LinkCandidate['series
     subCategoryName: face.subCategoryName ?? null,
     notes: face.notes?.trim() || null,
     total: sorted.reduce((sum, row) => sum + cost(row), 0),
+    income: isIncome(face),
     series,
     leaves: leavesOf(sorted),
     years: [...new Set(sorted.map((row) => getItalyYear(toDate(row.date))))].sort((a, b) => b - a),
@@ -101,7 +105,7 @@ export function buildLinkCandidates(expenses: ReadonlyArray<Expense>, targetCent
   const bySeries = new Map<string, { kind: LinkSeriesKind; all: Expense[] }>();
 
   for (const expense of expenses) {
-    if (!isSpending(expense)) continue;
+    if (!isSpending(expense) && !isIncome(expense)) continue;
     const series = seriesKeyOf(expense);
     if (!series) {
       if (expense.costCenterId !== targetCenterId) plain.push(toCandidate(expense.id, [expense], null, now));
@@ -171,7 +175,10 @@ export function listLinkYears(candidates: ReadonlyArray<LinkCandidate>): number[
 export interface LinkSelectionSummary {
   /** Expense rows the confirm writes — a ticked series counts every occurrence. */
   rowCount: number;
+  /** Spending. */
   total: number;
+  /** Income. */
+  income: number;
   /** What the selection takes away from other centers, largest first. */
   moves: Array<{ centerId: string; centerName: string; count: number }>;
 }
@@ -180,10 +187,12 @@ export function summarizeLinkSelection(candidates: ReadonlyArray<LinkCandidate>,
   const moves = new Map<string, { centerName: string; count: number }>();
   let rowCount = 0;
   let total = 0;
+  let income = 0;
   for (const candidate of candidates) {
     if (!selectedKeys.has(candidate.key)) continue;
     rowCount += candidate.rows.length;
-    total += candidate.total;
+    if (candidate.income) income += candidate.total;
+    else total += candidate.total;
     for (const leave of candidate.leaves) {
       const entry = moves.get(leave.centerId) ?? { centerName: leave.centerName, count: 0 };
       entry.count += leave.count;
@@ -193,6 +202,7 @@ export function summarizeLinkSelection(candidates: ReadonlyArray<LinkCandidate>,
   return {
     rowCount,
     total,
+    income,
     moves: [...moves.entries()].map(([centerId, entry]) => ({ centerId, ...entry })).sort((a, b) => b.count - a.count),
   };
 }

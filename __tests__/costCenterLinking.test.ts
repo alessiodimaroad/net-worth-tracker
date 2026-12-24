@@ -62,8 +62,9 @@ describe('buildLinkCandidates', () => {
   const candidates = buildLinkCandidates(ROWS, TARGET.id, NOW);
   const byKey = new Map(candidates.map((c) => [c.key, c]));
 
-  it('offers what the center will SHOW once linked: spending by type, with an outgoing amount', () => {
-    expect(byKey.has('stipendio')).toBe(false);
+  it('offers what the center will SHOW once linked: spending with an outgoing amount, and income, never a transfer', () => {
+    expect(byKey.get('stipendio')).toMatchObject({ income: true, total: 2000 });
+    expect(byKey.get('benzina')?.income).toBe(false);
     // Negative amount, but a transfer: the type decides first.
     expect(byKey.has('giroconto')).toBe(false);
     expect(byKey.has('rimborso')).toBe(false);
@@ -99,7 +100,7 @@ describe('buildLinkCandidates', () => {
   });
 
   it('sorts newest first', () => {
-    expect(candidates.map((c) => c.key)).toEqual(['benzina', 'series:polizza', 'tagliando', 'autostrada']);
+    expect(candidates.map((c) => c.key)).toEqual(['benzina', 'series:polizza', 'stipendio', 'tagliando', 'autostrada']);
   });
 });
 
@@ -116,17 +117,17 @@ describe('filterLinkCandidates', () => {
     expect(keys({ query: 'q8' })).toEqual(['benzina']);
     expect(keys({ query: 'MANUTENZ' })).toEqual(['tagliando']);
     expect(keys({ query: 'assicurazione' })).toEqual(['series:polizza']);
-    expect(keys({ query: '   ' })).toHaveLength(3);
+    expect(keys({ query: '   ' })).toHaveLength(4);
   });
 
   it('filters by category key and by any year a series touches', () => {
     expect(keys({ categoryKey: 'c-ass' })).toEqual(['series:polizza']);
     expect(keys({ year: 2025, includeOtherCenters: true })).toEqual(['autostrada']);
-    expect(keys({ year: 2026 })).toHaveLength(3);
+    expect(keys({ year: 2026 })).toHaveLength(4);
   });
 
   it('lists the categories and the years the candidates hold', () => {
-    expect(listLinkCategories(candidates)).toEqual([{ key: 'c-ass', label: 'Assicurazione' }, { key: 'c-auto', label: 'Automobile' }]);
+    expect(listLinkCategories(candidates)).toEqual([{ key: 'c-ass', label: 'Assicurazione' }, { key: 'c-auto', label: 'Automobile' }, { key: 'c-stip', label: 'Stipendio' }]);
     expect(listLinkYears(candidates)).toEqual([2026, 2025]);
   });
 });
@@ -135,9 +136,11 @@ describe('summarizeLinkSelection', () => {
   const candidates = buildLinkCandidates(ROWS, TARGET.id, NOW);
 
   it('counts ROWS, so a ticked series weighs every occurrence', () => {
-    const summary = summarizeLinkSelection(candidates, new Set(['benzina', 'series:polizza']));
-    expect(summary.rowCount).toBe(13);
+    const summary = summarizeLinkSelection(candidates, new Set(['benzina', 'series:polizza', 'stipendio']));
+    expect(summary.rowCount).toBe(14);
+    // Spending and income are never one figure.
     expect(summary.total).toBe(670);
+    expect(summary.income).toBe(2000);
     expect(summary.moves).toEqual([]);
   });
 
@@ -147,7 +150,7 @@ describe('summarizeLinkSelection', () => {
   });
 
   it('is empty for an empty selection, and ignores a key the candidates no longer hold', () => {
-    expect(summarizeLinkSelection(candidates, new Set())).toEqual({ rowCount: 0, total: 0, moves: [] });
+    expect(summarizeLinkSelection(candidates, new Set())).toEqual({ rowCount: 0, total: 0, income: 0, moves: [] });
     expect(summarizeLinkSelection(candidates, new Set(['sparita'])).rowCount).toBe(0);
   });
 });

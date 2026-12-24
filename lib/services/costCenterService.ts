@@ -30,8 +30,9 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
-import { CostCenter, CostCenterFormData } from '@/types/costCenters';
+import { CostCenter, CostCenterChartKind, CostCenterFormData } from '@/types/costCenters';
 import type { CenterAssignment } from '@/lib/utils/costCenterLinking';
+import { parseCostCenterCharts } from '@/lib/utils/costCenterCharts';
 import { Expense } from '@/types/expenses';
 import { toDate } from '@/lib/utils/dateHelpers';
 import { withNormalizedType } from '@/lib/utils/expenseKind';
@@ -56,6 +57,7 @@ function docToCostCenter(id: string, data: Record<string, unknown>): CostCenter 
     budgetAmount: budgetAmount ?? undefined,
     budgetPeriod: (data.budgetPeriod as CostCenter['budgetPeriod']) ?? undefined,
     archivedAt: archivedAt ? toDate(archivedAt) : null,
+    charts: parseCostCenterCharts(data.charts),
     createdAt: toDate(data.createdAt as never),
     updatedAt: toDate(data.updatedAt as never),
   };
@@ -163,6 +165,11 @@ export async function updateCostCenter(
   }
 }
 
+/** Saves which charts the center shows; nothing else of it is touched. */
+export async function updateCostCenterCharts(costCenterId: string, charts: CostCenterChartKind[]): Promise<void> {
+  await updateDoc(doc(db, COST_CENTERS, costCenterId), { charts, updatedAt: serverTimestamp() });
+}
+
 /**
  * Archives or restores a cost center (lifecycle action, B4).
  *
@@ -222,7 +229,7 @@ export async function deleteCostCenter(
 const ASSIGNMENT_BATCH_SIZE = 400;
 
 /**
- * Writes the center fields of many expenses — «Collega spese…», «Scollega» and their undo.
+ * Writes the center fields of many expenses — «Collega voci…», «Scollega» and their undo.
  *
  * The plan comes from lib/utils/costCenterLinking.ts and always carries BOTH fields: the name
  * is denormalised on the row, and an id without its name prints a blank chip in Tracciamento.

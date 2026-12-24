@@ -98,7 +98,7 @@ export const STRATEGIA_TARGETS_HREF = '/dashboard/allocation?tab=strategia#targe
 
 /** The id of the Dividendi tile in Cashflow: what `focus=dividendi` lands on. */
 export const DIVIDENDI_TILE_ID = 'dividendi';
-/** Where the gear of Cashflow › Dividendi and the old `?tab=dividendi` land (D-RU21). */
+/** Where the gear of Dividendi and the old `?tab=dividendi` land (D-RU21). */
 export const DIVIDENDI_SETTINGS_HREF = `/dashboard/settings?tab=cashflow&focus=${DIVIDENDI_TILE_ID}`;
 
 export type RequestedSettingsTab =

@@ -3,7 +3,7 @@
  * The benchmark is plain `.mjs` and cannot import the `@/` alias, so the two are held equal here:
  * a page added to the shell and not to the benchmark,
  * or a route the benchmark visits that the shell no longer has (`/dashboard/dividends` never
- * existed — Dividendi is `?tab=dividends` of Cashflow), fails this file.
+ * existed — Dividendi was `?tab=dividends` of Cashflow until 2026-12-24), fails this file.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';

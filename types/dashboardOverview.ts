@@ -1,4 +1,5 @@
 import type { PortfolioPulse } from '@/lib/utils/portfolioPulse';
+import type { CashAccountsSummary } from '@/lib/utils/patrimonioSummary';
 import type { YearInvestments } from '@/lib/utils/yearInvestments';
 import { PieChartData } from '@/types/assets';
 import type { ExpenseType } from '@/types/expenses';
@@ -220,7 +221,10 @@ export interface DashboardOverviewPayload {
   // Each separate portfolio's value, gain and status (lib/utils/portfolioPulse.ts, since source version 30).
   // null without portfolios, or when they or the ledger were not read: no tile then.
   portfolioPulse?: PortfolioPulse | null;
-  // Held instruments with a TER, by annual cost — the Costi tile names the top few.
+  // Every cash account with its balance, largest first (`summarizeCashAccounts`, since source version 32): the
+  // Panoramica's «Conti». null without an account: no tile then.
+  cashAccounts?: CashAccountsSummary | null;
+  // Held instruments with a TER, by annual cost — the Costi tile (in Patrimonio since 2026-12-24) names the top few.
   // Optional so old cached docs degrade gracefully.
   costDrivers?: DashboardOverviewCostDriver[];
 }

@@ -260,6 +260,8 @@ test('«Andamento del mese» opens the page beside the mosaic for a month, remem
   const { Timestamp } = await import('firebase-admin/firestore');
   const ids = ['andamento-decoy-1', 'andamento-decoy-2'];
   const plant = async () => {
+    // Every month back in the mean, whatever an interrupted run left out.
+    await db.collection('userPreferences').doc(UID).set({ trendExcludedMonths: [] }, { merge: true });
     for (const [i, id] of ids.entries()) {
       const date = Timestamp.fromDate(monthsAgo(i + 1));
       await db.collection('expenses').doc(id).set({
@@ -304,6 +306,24 @@ test('«Andamento del mese» opens the page beside the mosaic for a month, remem
       await yearAgo.click({ force: true });
       await expect(pill.getByRole('radio', { name: lastMonth, exact: true })).toHaveAttribute('aria-checked', 'true');
     }
+
+    // «Mesi a confronto» (D-CF48): one exclusion for both views, kept across a reload; then everything back.
+    const views = tile.getByRole('radiogroup', { name: 'Vista del grafico' });
+    await views.getByRole('radio', { name: 'Mesi a confronto' }).click();
+    const months = tile.getByRole('group', { name: 'Mesi nella media' }).getByRole('button');
+    await expect(months.first()).toHaveAttribute('aria-pressed', 'true');
+    await months.first().click();
+    await expect(tile).toContainText('1 mese tolto dalla media');
+    await page.waitForTimeout(800);
+    await page.reload();
+    await expect(views.getByRole('radio', { name: 'Mesi a confronto' })).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
+    await expect(months.first()).toHaveAttribute('aria-pressed', 'false');
+    await views.getByRole('radio', { name: 'Giorno per giorno' }).click();
+    await pill.getByRole('radio', { name: /^Media / }).click();
+    await expect(months.first()).toHaveAttribute('aria-pressed', 'false');
+    await months.first().click();
+    await expect(months.first()).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForTimeout(800);
 
     // A year has no such tile (D-CF35): «Entrate, spese e risparmio» leads row 1, the mosaic takes the whole
     // width under it.
@@ -492,11 +512,8 @@ test('the page at 1440 (CF10, D-CF16): Andamento + mosaic, Entrate spese e rispa
   const row = (await movimenti.getByRole('button', { name: /Alimentari/ }).filter({ visible: true }).first().boundingBox())!;
   expect(row.width).toBeGreaterThan(m.width - 80 - 36);
 
-  // The tabs: Tracciamento first, Dividendi last, no Budget (D-CF1).
-  const tabs = await page.getByRole('tablist', { name: 'Sezioni di Cashflow' }).getByRole('tab').allInnerTexts();
-  expect(tabs[0]).toContain('Tracciamento');
-  expect(tabs.some((tab) => tab.includes('Budget'))).toBe(false);
-  expect(tabs[tabs.length - 1]).toContain('Dividendi');
+  // Tracciamento alone on this account (Dividendi is a page since 2026-12-24): one tab draws no bar.
+  await expect(page.getByRole('tablist', { name: 'Sezioni di Cashflow' }).getByRole('tab')).toHaveCount(0);
 
   // The gear on Tracciamento is «Categorie».
   await expect(page.getByRole('link', { name: 'Categorie', exact: true })).toHaveAttribute('href', '/dashboard/settings?tab=cashflow');

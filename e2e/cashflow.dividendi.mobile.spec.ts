@@ -1,5 +1,5 @@
 /**
- * Cashflow › Dividendi on a phone — what the 2026-09-14 critique measured at 390 and only a
+ * Dividendi on a phone — what the 2026-09-14 critique measured at 390 and only a
  * browser can pin:
  *
  * 1. An ANNOUNCED payment is said in words, not by the colour of its number: the row carries the
@@ -64,7 +64,7 @@ test.afterEach(async () => {
 });
 
 test('an announced coupon is chipped «Attesa» in the row, the totals and the calendar; the targets are 44px', async ({ page }) => {
-  await page.goto('/dashboard/cashflow?tab=dividends');
+  await page.goto('/dashboard/dividends');
   await expect(page.getByRole('region', { name: 'Verdetto sui dividendi' })).toBeVisible({ timeout: 30_000 });
 
   // The form is a drawer here, and refuses in its reading line like the dialog.

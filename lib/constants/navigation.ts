@@ -11,6 +11,7 @@ import {
   Target,
   PiggyBank,
   Bot,
+  Coins,
   Receipt,
 } from 'lucide-react';
 
@@ -57,6 +58,8 @@ export const navGroups: NavGroup[] = [
       // Allocazione is a rebalancing tool (action chips), not a read-only stat view.
       { name: 'Allocazione', href: '/dashboard/allocation', icon: PieChart },
       { name: 'Rendimenti', href: '/dashboard/performance', icon: TrendingUp },
+      // A tab of Cashflow until 2026-12-24.
+      { name: 'Dividendi', href: '/dashboard/dividends', icon: Coins },
     ],
   },
   {

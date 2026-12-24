@@ -58,6 +58,7 @@ import {
 import { calculateMonthlyChange, calculateYearlyChange } from '@/lib/services/snapshotService';
 import { getItalyDateIso, getItalyMonthYear, ITALY_TIMEZONE, toDate } from '@/lib/utils/dateHelpers';
 import { costBasisPerUnitEur } from '@/lib/utils/costBasisEur';
+import { isLiquidityRow, summarizeCashAccounts } from '@/lib/utils/patrimonioSummary';
 import { summarizeOwnership } from '@/lib/utils/assetOwnership';
 import {
   DASHBOARD_OVERVIEW_SOURCE_VERSION,
@@ -410,6 +411,9 @@ function buildLiveOverviewPayload(
       : [];
   const goalProgress = goalProgressList[0] ?? null;
   const costDrivers = rankCostDrivers(assets);
+  // The rows of Patrimonio's «Conti» (accounts and personal loans), from the same builder.
+  const liquidityRows = assets.filter(isLiquidityRow);
+  const cashAccounts = liquidityRows.length > 0 ? summarizeCashAccounts(liquidityRows, totalValue) : null;
   // The net worth by «Intestatario»: null when no held asset names a person (the tile is absent).
   const ownershipSummary = summarizeOwnership(assets, settings?.familyMembers ?? [], calculateAssetValue);
   const ownership = ownershipSummary.hasOwners ? ownershipSummary : null;
@@ -492,6 +496,7 @@ function buildLiveOverviewPayload(
     goalProgress,
     goalProgressList,
     costDrivers,
+    cashAccounts,
   };
 }
 

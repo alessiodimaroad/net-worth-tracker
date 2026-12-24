@@ -99,11 +99,12 @@ test.describe('Cashflow › Tracciamento, composed for a tablet', () => {
     await expectNoOverflow(page);
   });
 
+  // On Allocazione: this account's Cashflow has Tracciamento alone, and one tab draws no bar (2026-12-24).
   test('the tabs are 44×44; the «+» at 768, «Aggiungi» at 1024 is 44px tall and the «+» is gone', async ({ page }) => {
-    await open(page);
+    await page.goto('/dashboard/allocation');
     const tabs = page.getByRole('tab').filter({ visible: true });
     // The bar replaces a skeleton once the page's settings are read: wait for it, `count()` does not.
-    await expect(tabs.first()).toBeVisible();
+    await expect(tabs.first()).toBeVisible({ timeout: 45_000 });
     expect(await tabs.count()).toBeGreaterThanOrEqual(2);
     for (const tab of await tabs.all()) {
       const box = (await tab.boundingBox())!;
@@ -112,6 +113,7 @@ test.describe('Cashflow › Tracciamento, composed for a tablet', () => {
       expect(box.height, name).toBeGreaterThanOrEqual(TOUCH_FLOOR);
     }
 
+    await open(page);
     const fab = page.getByRole('button', { name: 'Aggiungi nuova voce' });
     const add = page.getByRole('button', { name: 'Aggiungi voce', exact: true });
     if (isLandscape(page)) {

@@ -252,7 +252,7 @@ describe('describeOverviewAsides', () => {
       [OVERVIEW_SECTION_IDS.sintesi]: 'cosa è liquidabile',
       [OVERVIEW_SECTION_IDS.cashflow]: 'entrate, spese e risparmio',
       [OVERVIEW_SECTION_IDS.composizione]: 'per asset class',
-      [OVERVIEW_SECTION_IDS.costi]: 'stima annua',
+      [OVERVIEW_SECTION_IDS.conti]: 'saldo di ogni conto',
       [OVERVIEW_SECTION_IDS.obiettivo]: 'in corso',
       [OVERVIEW_SECTION_IDS.fire]: 'a che punto sono',
       [OVERVIEW_SECTION_IDS.spese]: 'le prime del mese',
@@ -308,7 +308,7 @@ describe('describeOverviewClosedAnswers (the landscape index)', () => {
       [OVERVIEW_SECTION_IDS.sintesi]: 'liquidabile 78,9%',
       [OVERVIEW_SECTION_IDS.cashflow]: 'spesi 1.650 € finora',
       [OVERVIEW_SECTION_IDS.composizione]: 'Azioni 68,4%',
-      [OVERVIEW_SECTION_IDS.costi]: 'costo annuo 680 €',
+      [OVERVIEW_SECTION_IDS.conti]: null,
       [OVERVIEW_SECTION_IDS.obiettivo]: 'Casa 40%',
       // «Verso il FIRE» takes its figures from the FIRE hook inside the tile, not from the payload: the row keeps its aside.
       [OVERVIEW_SECTION_IDS.fire]: null,

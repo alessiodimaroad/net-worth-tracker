@@ -18,16 +18,11 @@ import {
   Tooltip,
   XAxis,
   YAxis,
-  useActiveTooltipLabel,
-  usePlotArea,
-  useXAxisScale,
-  useYAxisScale,
 } from '@/components/ui/charts/recharts';
 import { useChartMotion } from '@/lib/hooks/useChartMotion';
 import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
-import { DESKTOP_QUERY } from '@/lib/hooks/useCompactLayout';
 import { MONTH_NAMES_SHORT } from '@/lib/utils/period';
-import { scissorsAt, scissorsRestDay, type SpendingTrend, type TrendComparison } from '@/lib/utils/spendingTrend';
+import { type SpendingTrend, type TrendComparison } from '@/lib/utils/spendingTrend';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { MONTH_NAMES } from '@/lib/constants/months';
 import { CHART_TICK_STYLE } from '@/components/cashflow/costCenterStyles';
@@ -37,8 +32,6 @@ interface TrendDatum {
   spent: number | null;
   calendar: number | null;
   comparison: number | null;
-  /** The highest normal month at this day (the scissors' top, D-CF36): only for the y domain, never drawn as a series. */
-  high: number | null;
 }
 
 const TOOLTIP_STYLE = {
@@ -82,124 +75,22 @@ export function buildTrendData(trend: SpendingTrend, chosen: TrendComparison | n
       spent: day <= spentDays ? trend.spent[i] : null,
       calendar: showCalendar && day >= Math.max(spentDays, 1) ? trend.withCalendar[i] : null,
       comparison: chosen?.series?.[i] ?? null,
-      high: trend.envelope ? (trend.envelope.high[i]?.value ?? null) : null,
     };
   });
 }
 
 /**
  * The y domain's top: the highest value drawn, and always the ceiling with a margin above it so the «oltre il tetto»
- * zone has room (D-CF8); with the scissors drawn, their top on every day too, so the capsule never leaves the plot
- * (D-CF36). `null` = let the chart decide (no ceiling and no scissors to keep in view).
+ * zone has room (D-CF8). `null` = let the chart decide (no ceiling to keep in view).
  */
-export function trendYMax(data: readonly TrendDatum[], cap: number | null, withScissors = false): number | null {
-  if (!cap && !withScissors) return null;
-  let max = cap ?? 0;
+export function trendYMax(data: readonly TrendDatum[], cap: number | null): number | null {
+  if (!cap) return null;
+  let max = cap;
   for (const d of data) {
-    for (const v of [d.spent, d.calendar, d.comparison, withScissors ? d.high : null]) if (v !== null && v > max) max = v;
+    for (const v of [d.spent, d.calendar, d.comparison]) if (v !== null && v > max) max = v;
   }
-  if (max <= 0) return null;
-  const withRoom = cap && max === cap ? cap * 1.25 : max * 1.08;
+  const withRoom = max === cap ? cap * 1.25 : max * 1.08;
   return Math.ceil(withRoom / 100) * 100;
-}
-
-/** Where the two labels of the capsule sit: never clipped, never on each other (D-CF36). */
-export interface ScissorsLabelLayout {
-  /** The labels' x and anchor: right of the capsule, left of it in the last third of the month. */
-  x: number;
-  anchor: 'start' | 'end';
-  /** Baselines of the top («novembre 2.075 €») and the bottom («aprile 1.403 €») label. */
-  topY: number;
-  bottomY: number;
-}
-
-/** The two labels' line height and the gap between the capsule and the text. */
-const SCISSORS_LINE = 12;
-const SCISSORS_GAP = 8;
-
-/**
- * The labels of the capsule at `cx` from `yHigh` (top, smaller y) to `yLow`, inside the plot `[top, bottom]` and
- * `[left, right]`: beside the capsule's two ends, pushed apart when closer than a line, pushed back inside the plot
- * when they would leave it. Pure, so the geometry is tested without a chart.
- */
-export function layoutScissorsLabels(
-  cx: number,
-  yHigh: number,
-  yLow: number,
-  plot: { left: number; right: number; top: number; bottom: number },
-  inLastThird: boolean,
-): ScissorsLabelLayout {
-  const anchor = inLastThird ? 'end' : 'start';
-  const x = inLastThird ? Math.max(plot.left, cx - SCISSORS_GAP) : Math.min(plot.right, cx + SCISSORS_GAP);
-  let topY = yHigh - 3;
-  let bottomY = yLow + SCISSORS_LINE - 2;
-  if (bottomY - topY < SCISSORS_LINE + 2) {
-    const mid = (topY + bottomY) / 2;
-    topY = mid - (SCISSORS_LINE + 2) / 2;
-    bottomY = mid + (SCISSORS_LINE + 2) / 2;
-  }
-  const minTop = plot.top + SCISSORS_LINE - 2;
-  const maxBottom = plot.bottom - 3;
-  if (topY < minTop) {
-    bottomY += minTop - topY;
-    topY = minTop;
-  }
-  if (bottomY > maxBottom) {
-    topY -= bottomY - maxBottom;
-    bottomY = maxBottom;
-  }
-  return { x, anchor, topY, bottomY };
-}
-
-/**
- * «La forbice di oggi» (D-CF36): a vertical capsule from the lowest to the highest normal month at the day, with the
- * month and the figure at its two ends. At rest on `restDay` (today; a closed month's last day); with the pointer
- * on the plot it follows the day under it, and back on `restDay` when the pointer leaves. Drawn last, over the series.
- */
-function ScissorsCapsule({ trend, restDay }: { trend: SpendingTrend; restDay: number }) {
-  const plot = usePlotArea();
-  const xScale = useXAxisScale();
-  const yScale = useYAxisScale();
-  const active = useActiveTooltipLabel();
-  const hovered = typeof active === 'number' ? active : typeof active === 'string' && active !== '' ? Number(active) : null;
-  const day = hovered !== null && Number.isFinite(hovered) ? hovered : restDay;
-  const scissors = scissorsAt(trend, day);
-  if (!plot || !xScale || !yScale || !scissors) return null;
-  const cx = Number(xScale(day));
-  const yHigh = Number(yScale(scissors.high.value));
-  const yLow = Number(yScale(scissors.low.value));
-  if (![cx, yHigh, yLow].every(Number.isFinite)) return null;
-  const height = Math.max(yLow - yHigh, 8);
-  const top = yLow - yHigh < 8 ? (yHigh + yLow) / 2 - 4 : yHigh;
-  const labels = layoutScissorsLabels(
-    cx,
-    yHigh,
-    yLow,
-    { left: plot.x, right: plot.x + plot.width, top: plot.y, bottom: plot.y + plot.height },
-    day > (trend.daysInMonth * 2) / 3,
-  );
-  const text = (point: { month: number; value: number }) => `${MONTH_NAMES[point.month - 1].toLowerCase()} ${cachedFormatCurrencyEUR(point.value, true)}`;
-  const labelProps = {
-    x: labels.x,
-    textAnchor: labels.anchor,
-    fontSize: 10.5,
-    fill: 'var(--muted-foreground)',
-    stroke: 'var(--card)',
-    strokeWidth: 3,
-    paintOrder: 'stroke',
-    className: 'font-mono tabular-nums',
-  } as const;
-  return (
-    <g pointerEvents="none" data-scissors-day={day}>
-      <rect x={cx - 4} y={top} width={8} height={height} rx={4} fill="var(--capital-invested)" fillOpacity={0.5} />
-      <text {...labelProps} y={labels.topY}>
-        {text(scissors.high)}
-      </text>
-      <text {...labelProps} y={labels.bottomY}>
-        {text(scissors.low)}
-      </text>
-    </g>
-  );
 }
 
 interface TrendTooltipProps {
@@ -247,16 +138,12 @@ export function AndamentoChart({ trend, chosen, comparisonColor, ariaLabel, cap 
   const chartMotion = useChartMotion();
   const gradientId = useId().replace(/:/g, '');
   const finePointer = useMediaQuery('(pointer: fine)');
-  const desktop = useMediaQuery(DESKTOP_QUERY);
   const data = buildTrendData(trend, chosen);
   const monthName = MONTH_NAMES[trend.month - 1];
   const monthShort = MONTH_NAMES_SHORT[trend.month - 1];
   const showCalendar = trend.scheduledTotal > 0;
   const hasArea = trend.spent.length > 0;
-  // The scissors only from `desktop:` with a mouse (D-CF36): below it the plot keeps the curve, the mean and the zone.
-  const restDay = scissorsRestDay(trend);
-  const showScissors = finePointer && desktop && trend.envelope !== null && restDay !== null;
-  const yMax = trendYMax(data, cap, showScissors);
+  const yMax = trendYMax(data, cap);
 
   return (
     <ResponsiveContainer width="100%" height="100%">
@@ -338,7 +225,6 @@ export function AndamentoChart({ trend, chosen, comparisonColor, ariaLabel, cap 
             activeDot={{ r: 4, strokeWidth: 1.5, stroke: 'var(--foreground)', fill: 'var(--hero-series)' }}
           />
         )}
-        {showScissors && restDay !== null && <ScissorsCapsule trend={trend} restDay={restDay} />}
       </ComposedChart>
     </ResponsiveContainer>
   );
