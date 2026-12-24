@@ -12,11 +12,14 @@
  * ground takes Andamento's «oltre il tetto» shade (`--chart-3`, 24% at the bottom fading to 6%, D-CF34) with a
  * «+X €» chip in its head: the cells stay blue, so no category reads as the culprit. HTML positioned on the
  * squarified rectangles (`layoutReadableMosaic`: every cell shows name, figure and chip, D-CF44), no chart library.
+ * A click on a category opens its entries in the mosaic's place (`CategoryEntriesTable`, D-CF47).
  */
 
 import { useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { ChevronDown, Pencil, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import type { Expense } from '@/types/expenses';
+import { CategoryEntriesTable } from '@/components/cashflow/tiles/CategoryEntriesTable';
 import type { Narrative } from '@/lib/utils/narrative';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { Tile, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
@@ -29,10 +32,13 @@ import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import {
   fitMosaicLabel,
   layoutReadableMosaic,
+  summarizeMosaicTotals,
   type BudgetMosaic,
   type BudgetRow,
   type BudgetRows,
+  type CategoryEntries,
   type MosaicCell,
+  type MosaicTotals,
 } from '@/lib/utils/budgetMosaic';
 import {
   describeCellAria,
@@ -40,7 +46,8 @@ import {
   describeCellFigure,
   describeCellShort,
   describeFrameFigure,
-  describeOthers,
+  describeNoBudget,
+  describeUnbudgetedSpending,
 } from '@/lib/utils/budgetMosaicNarrative';
 
 // ─── The marks (the sketch's, § 6.3) ─────────────────────────────────────────
@@ -52,7 +59,6 @@ const OVER = 'color-mix(in oklab, var(--destructive) 62%, var(--card))';
 const EDGE = 'inset 0 0 0 1px color-mix(in oklab, var(--flow-out) 40%, var(--border))';
 const INK_SPENT = 'var(--flow-out)';
 const INK_CEILING = 'var(--chart-3)';
-const INK_BUDGET = 'var(--destructive)';
 /** The custom property the fills read; a module constant because the React Compiler skips a computed `as` key. */
 const INK_STYLE = { '--mosaic-ink': INK_SPENT } as CSSProperties;
 /** A frame past its amount: Andamento's «oltre il tetto» zone (AndamentoChart's gradient, D-CF8, D-CF34). */
@@ -63,8 +69,8 @@ const overEdge = (ink: string) => `inset 0 0 0 1px color-mix(in oklab, ${ink} 70
 const GAP = 4;
 const PAD = 4;
 const FRAME_HEAD = 24;
-/** How tall the mosaic may grow to show every label (D-CF44); beside it Andamento's chart follows up to 520px. */
-const MAX_HEIGHT = 520;
+/** How tall the mosaic may grow to show every label (D-CF44); beside it Andamento's chart stretches with it. */
+const MAX_HEIGHT = 640;
 
 const euro = (value: number) => cachedFormatCurrencyEUR(Math.abs(value), true);
 
@@ -99,30 +105,34 @@ function Fill({ cell }: { cell: MosaicCell }) {
   );
 }
 
-function CellLabel({ cell, fit }: { cell: MosaicCell; fit: LabelFit }) {
+const CHIP_INK = { over: 'destructive', left: 'positive', none: 'border' } as const;
+
+function CellLabel({ cell, fit, budgetsOn }: { cell: MosaicCell; fit: LabelFit; budgetsOn: boolean }) {
   if (fit === 'name')
     return (
-      <div className="relative px-1.5 py-1 text-[11px] leading-tight font-medium">{cell.label}</div>
+      <div className="relative px-1.5 py-1 text-[11px] leading-tight font-semibold">{cell.label}</div>
     );
   const fig = describeCellFigure(cell);
-  const chip = describeCellChip(cell);
+  const chip = describeCellChip(cell, budgetsOn);
   // Lines of `MOSAIC_LABEL.line` px: `fitsWholeLabel` counts on them.
   return (
     <div className="relative p-2">
-      <div className="text-[12px] leading-[15px] font-medium">{cell.label}</div>
-      <div className="font-mono text-[11.5px] leading-[15px] whitespace-nowrap tabular-nums">
+      <div className="text-[13px] leading-[16px] font-semibold">{cell.label}</div>
+      <div className="font-mono text-[12.5px] leading-[16px] font-semibold whitespace-nowrap tabular-nums">
         {fig.used}
-        {fig.of && <span className="opacity-60"> {fig.of}</span>}
+        {fig.of && <span className="opacity-75"> {fig.of}</span>}
       </div>
       {chip && (fit === 'whole' || chip.tone === 'over') && (
         <span
           data-cell-chip={chip.tone}
           className={cn(
-            'mt-1 inline-flex rounded-full border px-1.5 font-mono text-[10.5px] leading-[16px] whitespace-nowrap tabular-nums',
-            chip.tone === 'over' ? 'text-destructive' : 'text-positive',
+            'mt-1 inline-flex rounded-full border px-1.5 text-[10.5px] leading-[16px] whitespace-nowrap tabular-nums',
+            chip.tone === 'none' ? 'text-foreground' : 'font-mono font-medium',
+            chip.tone === 'over' && 'text-destructive',
+            chip.tone === 'left' && 'text-positive',
           )}
           style={{
-            borderColor: `color-mix(in oklab, var(--${chip.tone === 'over' ? 'destructive' : 'positive'}) 55%, transparent)`,
+            borderColor: `color-mix(in oklab, var(--${CHIP_INK[chip.tone]}) 55%, transparent)`,
             background: 'color-mix(in oklab, var(--card) 88%, transparent)',
           }}
         >
@@ -152,7 +162,7 @@ function mosaicGeometry(mosaic: BudgetMosaic, width: number, height: number, fra
   const frame = framed ? mosaic.frame : null;
   const pad = frame ? PAD : 0;
   const head = frame ? FRAME_HEAD : 0;
-  const overFrame = !!frame && frame.kind !== 'plain' && mosaic.overFrame > 0;
+  const overFrame = !!frame && mosaic.overFrame > 0;
   // Past its amount the frame keeps the whole width and holds every cell (D-CF34): only its ground changes.
   const innerW = Math.max(0, width - 2 * pad);
   const figureOf = (cell: MosaicCell) => {
@@ -162,7 +172,7 @@ function mosaicGeometry(mosaic: BudgetMosaic, width: number, height: number, fra
   const layout = layoutReadableMosaic(
     mosaic.cells.map((cell) => ({
       value: cell.size,
-      label: { name: cell.label, figure: figureOf(cell), chip: describeCellChip(cell) !== null },
+      label: { name: cell.label, figure: figureOf(cell), chip: describeCellChip(cell, mosaic.budgetsOn)?.text ?? null },
     })),
     mosaic.free,
     innerW,
@@ -193,7 +203,6 @@ export function MosaicCanvas({
     minHeight,
     framed,
   );
-  const overInk = frame?.kind === 'ceiling' ? INK_CEILING : INK_BUDGET;
   const frameFig = describeFrameFigure(mosaic);
 
   const cells = () =>
@@ -204,9 +213,9 @@ export function MosaicCanvas({
       const cw = Math.max(0, r.w - GAP);
       const ch = Math.max(0, r.h - GAP);
       const fit = r.fit;
-      const title = cell.kind === 'others' ? describeOthers(cell) : describeCellShort(cell);
-      const ariaCell = cell.kind === 'others' ? title : describeCellAria(cell);
-      const selectable = onSelect && cell.kind !== 'others';
+      const title = describeCellShort(cell);
+      const ariaCell = describeCellAria(cell, mosaic.budgetsOn);
+      const selectable = onSelect;
       const selected = selectedKey === cell.key;
       const style = {
         left: x,
@@ -224,7 +233,7 @@ export function MosaicCanvas({
       const inner = (
         <>
           <Fill cell={cell} />
-          {fit !== 'none' && <CellLabel cell={cell} fit={fit} />}
+          {fit !== 'none' && <CellLabel cell={cell} fit={fit} budgetsOn={mosaic.budgetsOn} />}
         </>
       );
       if (selectable) {
@@ -277,8 +286,8 @@ export function MosaicCanvas({
                   width: frameWidth,
                   height,
                   borderRadius: 16,
-                  background: overFrame ? overGround(overInk) : 'var(--card)',
-                  boxShadow: overFrame ? overEdge(overInk) : EDGE,
+                  background: overFrame ? overGround(INK_CEILING) : 'var(--card)',
+                  boxShadow: overFrame ? overEdge(INK_CEILING) : EDGE,
                 }}
                 data-mosaic-over={overFrame ? frame.kind : undefined}
               />
@@ -296,8 +305,8 @@ export function MosaicCanvas({
                     <span
                       className="rounded-full border px-1.5 text-[10.5px] leading-[16px] font-medium"
                       style={{
-                        borderColor: `color-mix(in oklab, ${overInk} 70%, var(--card))`,
-                        color: `color-mix(in oklab, ${overInk} 70%, var(--foreground))`,
+                        borderColor: `color-mix(in oklab, ${INK_CEILING} 70%, var(--card))`,
+                        color: `color-mix(in oklab, ${INK_CEILING} 70%, var(--foreground))`,
                       }}
                     >
                       +{euro(mosaic.overFrame)}
@@ -314,7 +323,7 @@ export function MosaicCanvas({
   );
 }
 
-/** The cells the mosaic could not label, and «Altre N» spelled out: the line under it (§ 5.5 rule 8). */
+/** The cells the mosaic could not label: the line under it (§ 5.5 rule 8). */
 export function unlabelledLine(
   mosaic: BudgetMosaic,
   width: number | null,
@@ -326,8 +335,7 @@ export function unlabelledLine(
   const parts: string[] = [];
   for (const r of [...rects].sort((a, b) => a.index - b.index)) {
     const cell = mosaic.cells[r.index];
-    if (cell.kind === 'others') parts.push(describeOthers(cell));
-    else if (r.fit === 'none') parts.push(describeCellShort(cell));
+    if (r.fit === 'none') parts.push(describeCellShort(cell));
   }
   return parts.length ? parts.join(' · ') : null;
 }
@@ -338,7 +346,7 @@ export function mosaicMarks(mosaics: readonly (BudgetMosaic | null)[]): { schedu
   return {
     scheduled: drawn.some((m) => m.cells.some((c) => c.scheduled > 0)),
     overBudget: drawn.some(
-      (m) => m.cells.some((c) => c.budget !== null && c.over > 0) || (m.frame?.kind === 'budget' && m.overFrame > 0),
+      (m) => m.cells.some((c) => c.budget !== null && c.over > 0),
     ),
     overCeiling: drawn.some((m) => m.frame?.kind === 'ceiling' && m.overFrame > 0),
   };
@@ -410,12 +418,14 @@ function RowButton({
   selected,
   onSelect,
   total,
+  budgetsOn,
   children,
 }: {
   row: BudgetRow;
   selected: boolean;
   onSelect?: () => void;
   total?: number;
+  budgetsOn: boolean;
   children?: ReactNode;
 }) {
   const fig =
@@ -438,7 +448,7 @@ function RowButton({
           selected && 'bg-muted/60 rounded-lg px-2',
         )}
       >
-        <span className="flex items-baseline justify-between text-[13px]">
+        <span className="flex items-baseline justify-between text-[13px] font-semibold">
           <span className="flex items-center gap-1">
             {row.label}
             {selected && <X className="text-muted-foreground h-3 w-3" aria-hidden="true" />}
@@ -458,6 +468,9 @@ function RowButton({
             {row.over > 0 ? `oltre di ${euro(row.over)}` : `restano ${euro(row.left)}`}
           </span>
         )}
+        {row.budget === null && budgetsOn && (
+          <span className="text-muted-foreground mt-1 block text-right text-[11px]">{describeNoBudget(row)}</span>
+        )}
       </button>
       {children}
     </div>
@@ -470,12 +483,11 @@ interface BudgetRowsViewProps {
   annual: MosaicCell[] | null;
   /** The quota of the annual budgets (CF6b): its row heads «Budget dell'anno». */
   quota?: AnnualQuota | null;
-  /** The sub-category rows of a category, for a row that opens on them. */
-  subRows: (categoryId: string) => BudgetRow[];
+  /** The entries of the open category, under its row. */
+  entries: CategoryEntries | null;
+  onOpenEntry?: (row: Expense) => void;
   selectedCategoryId: string | null;
-  selectedSubId: string | null;
   onSelectCategory: (categoryId: string) => void;
-  onSelectSub: (categoryId: string, subId: string) => void;
 }
 
 export function BudgetRowsView({
@@ -483,38 +495,28 @@ export function BudgetRowsView({
   rows,
   annual,
   quota = null,
-  subRows,
+  entries,
+  onOpenEntry,
   selectedCategoryId,
-  selectedSubId,
   onSelectCategory,
-  onSelectSub,
 }: BudgetRowsViewProps) {
   const [openUnbudgeted, setOpenUnbudgeted] = useState(false);
   const frame = mosaic.frame?.kind === 'ceiling' ? mosaic.frame : null;
   const scheduled = mosaic.cells.reduce((sum, c) => sum + c.scheduled, 0);
 
   const categoryRow = (row: BudgetRow, total?: number) => {
-    const selected = !!row.categoryId && row.categoryId === selectedCategoryId;
+    const selected = row.categoryId === selectedCategoryId;
     return (
       <RowButton
         key={row.key}
         row={row}
         total={total}
-        selected={selected && !selectedSubId}
-        onSelect={row.categoryId ? () => onSelectCategory(row.categoryId!) : undefined}
+        budgetsOn={mosaic.budgetsOn}
+        selected={selected}
+        onSelect={() => onSelectCategory(row.categoryId)}
       >
-        {selected && row.drillable && (
-          <div className="border-border mb-2 ml-3 border-l pl-3">
-            {subRows(row.categoryId!).map((sub) => (
-              <RowButton
-                key={sub.key}
-                row={sub}
-                total={row.used}
-                selected={selectedSubId === sub.key}
-                onSelect={() => onSelectSub(row.categoryId!, sub.key)}
-              />
-            ))}
-          </div>
+        {selected && entries?.categoryId === row.categoryId && (
+          <CategoryEntriesTable category={entries} onOpen={onOpenEntry} className="mb-3" />
         )}
       </RowButton>
     );
@@ -535,7 +537,6 @@ export function BudgetRowsView({
             budget: c.budget,
             left: c.left,
             over: c.over,
-            drillable: false,
           }),
         )}
       </div>
@@ -631,14 +632,14 @@ export function BudgetRowsView({
 // ─── The tile ────────────────────────────────────────────────────────────────
 
 export interface MosaicoTileProps {
-  /** The root mosaic: the head, the rows and the closed answer read it. */
+  /** The period's mosaic: the head, the rows and the closed answer read it. */
   root: BudgetMosaic;
-  /** The level on screen: the root, a type, a category. */
-  view: BudgetMosaic;
   reading: Narrative | null;
   aside: string;
   rows: BudgetRows;
-  subRows: (categoryId: string) => BudgetRow[];
+  /** The category opened: its entries stand in the mosaic's place (`tablet:` up) or under its row. */
+  entries: CategoryEntries | null;
+  onOpenEntry?: (row: Expense) => void;
   /** The year's containers; null outside a running or future month. */
   annual: MosaicCell[] | null;
   annualLabel: string;
@@ -651,14 +652,12 @@ export interface MosaicoTileProps {
   provisionNotes?: readonly string[];
   /** «Imposta un tetto…»: a running month with nothing set. */
   invite: string | null;
-  /** Inside a category: the crumb back and the label of the filter it set. */
-  drill: { back: string; label: string; onBack: () => void } | null;
+  /** Back from the open category. */
+  onCloseEntries: () => void;
   selectedKey: string | null;
   selectedCategoryId: string | null;
-  selectedSubId: string | null;
   onSelectCell: (cell: MosaicCell) => void;
   onSelectCategory: (categoryId: string) => void;
-  onSelectSub: (categoryId: string, subId: string) => void;
   onClearFilter: () => void;
   /** The filter the mosaic set, «Alimentari» — said beside the crumb. */
   filterLabel: string | null;
@@ -697,11 +696,11 @@ export function placeAnnualBudgets(width: number | null, count: number): { place
 
 export function MosaicoTile({
   root,
-  view,
   reading,
   aside,
   rows,
-  subRows,
+  entries,
+  onOpenEntry,
   annual,
   annualLabel,
   quota = null,
@@ -709,13 +708,11 @@ export function MosaicoTile({
   excludedLine,
   provisionNotes = NO_NOTES,
   invite,
-  drill,
+  onCloseEntries,
   selectedKey,
   selectedCategoryId,
-  selectedSubId,
   onSelectCell,
   onSelectCategory,
-  onSelectSub,
   onClearFilter,
   filterLabel,
   onEdit,
@@ -729,7 +726,8 @@ export function MosaicoTile({
   const [lineRef, lineWidth] = useElementWidth();
   const [yearRef, yearWidth] = useElementWidth();
   const [rowRef, rowWidth] = useElementWidth();
-  const hiddenLine = unlabelledLine(view, lineWidth, MONTH_HEIGHT, true);
+  const totals = entries ? null : summarizeMosaicTotals(root);
+  const hiddenLine = unlabelledLine(root, lineWidth, MONTH_HEIGHT, true);
   const yearMosaic: BudgetMosaic | null =
     annual && annual.length
       ? {
@@ -742,12 +740,12 @@ export function MosaicoTile({
           squeezed: false,
         }
       : null;
-  const place = yearMosaic && !drill ? placeAnnualBudgets(rowWidth, yearMosaic.cells.length) : ({ placement: 'below' } as const);
+  const place = yearMosaic && !entries ? placeAnnualBudgets(rowWidth, yearMosaic.cells.length) : ({ placement: 'below' } as const);
   const yearBeside = place.placement === 'side';
-  const monthHeight = lineWidth ? mosaicGeometry(view, lineWidth, MONTH_HEIGHT, true).height : MONTH_HEIGHT;
+  const monthHeight = lineWidth ? mosaicGeometry(root, lineWidth, MONTH_HEIGHT, true).height : MONTH_HEIGHT;
   const yearHeight = yearBeside ? monthHeight - SIDE_HEAD : YEAR_HEIGHT;
   const yearLine = yearMosaic ? unlabelledLine(yearMosaic, yearWidth, yearHeight, false) : null;
-  const marks = mosaicMarks([view, yearMosaic && !drill ? yearMosaic : null]);
+  const marks = mosaicMarks([root, yearMosaic && !entries ? yearMosaic : null]);
 
   const head = (
     <span className="flex items-center gap-2">
@@ -777,11 +775,11 @@ export function MosaicoTile({
       className={className}
       ariaLabel="Spese e budget per categoria"
     >
-      {drill && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12px]">
+      {entries && (
+        <div className="tablet:flex mt-3 hidden flex-wrap items-center justify-between gap-2 text-[12px]">
           <DrillBreadcrumb
             ariaLabel="Livello del mosaico"
-            steps={[{ label: `‹ ${drill.back}`, onClick: drill.onBack }, { label: drill.label }]}
+            steps={[{ label: '‹ Tutte le categorie', onClick: onCloseEntries }, { label: entries.name }]}
           />
           {filterLabel && <FilterChip label={filterLabel} onClear={onClearFilter} />}
         </div>
@@ -792,7 +790,8 @@ export function MosaicoTile({
           className="text-foreground mt-2 text-[13px] leading-[1.5]"
         />
       )}
-      {!drill && filterLabel && (
+      {totals && <Totals totals={totals} />}
+      {!entries && filterLabel && (
         <div className="mt-2 flex justify-end">
           <FilterChip label={filterLabel} onClear={onClearFilter} />
         </div>
@@ -803,20 +802,24 @@ export function MosaicoTile({
         <div ref={rowRef} className="flex items-start" style={{ gap: yearBeside ? SIDE_GAP : 0 }}>
           <div className="min-w-0 flex-1">
             <DrillSlide
-              levelKey={JSON.stringify(view.scope)}
-              depth={view.scope.kind === 'category' ? 1 : 0}
+              levelKey={entries?.categoryId ?? 'all'}
+              depth={entries ? 1 : 0}
             >
               <div ref={lineRef} className="mt-4">
-                <MosaicCanvas
-                  mosaic={view}
-                  height={MONTH_HEIGHT}
-                  framed
-                  selectedKey={selectedKey}
-                  onSelect={onSelectCell}
-                  ariaLabel={view.frame ? `${view.frame.label}: ${aside}` : 'Spese per categoria'}
-                />
+                {entries ? (
+                  <CategoryEntriesTable category={entries} onOpen={onOpenEntry} className="max-h-[520px] overflow-y-auto" />
+                ) : (
+                  <MosaicCanvas
+                    mosaic={root}
+                    height={MONTH_HEIGHT}
+                    framed
+                    selectedKey={selectedKey}
+                    onSelect={onSelectCell}
+                    ariaLabel={root.frame ? `${root.frame.label}: ${aside}` : 'Spese per categoria'}
+                  />
+                )}
               </div>
-              {hiddenLine && (
+              {hiddenLine && !entries && (
                 <p className="text-muted-foreground mt-2 text-[11px] leading-[1.5]">{hiddenLine}</p>
               )}
             </DrillSlide>
@@ -853,9 +856,9 @@ export function MosaicoTile({
           <p key={note} data-provision-note="" className="text-muted-foreground mt-2 text-[11px] leading-[1.5]">{note}</p>
         ))}
         {invite && <p className="text-muted-foreground mt-2 text-[11px] leading-[1.5]">{invite}</p>}
-        <Legend {...marks} />
+        {!entries && <Legend {...marks} />}
 
-        {yearMosaic && !drill && !yearBeside && (
+        {yearMosaic && !entries && !yearBeside && (
           <div className="border-border mt-5 border-t pt-3" data-mosaic-year data-year-placement="below">
             <div className="text-muted-foreground flex items-baseline justify-between text-[11px] font-medium">
               <span>Budget dell&apos;anno</span>
@@ -890,11 +893,10 @@ export function MosaicoTile({
           rows={rows}
           annual={annual}
           quota={quota}
-          subRows={subRows}
+          entries={entries}
+          onOpenEntry={onOpenEntry}
           selectedCategoryId={selectedCategoryId}
-          selectedSubId={selectedSubId}
           onSelectCategory={onSelectCategory}
-          onSelectSub={onSelectSub}
         />
         {excludedLine && (
           <p className="text-muted-foreground mt-2 text-[11px] leading-[1.5]">{excludedLine}</p>
@@ -910,6 +912,29 @@ export function MosaicoTile({
 
 /** A stable empty list for the default. */
 const NO_NOTES: readonly string[] = [];
+
+/** Spese · Budget · Oltre: the period's spending against the sum of its budgets (owner, 2026-12-24, D-CF47). */
+function Totals({ totals }: { totals: MosaicTotals }) {
+  const over = totals.difference >= 0.5;
+  const under = totals.difference <= -0.5;
+  const unbudgeted = describeUnbudgetedSpending(totals);
+  const cell = (label: string, value: string, tone?: string) => (
+    <div className="min-w-0">
+      <dt className="text-muted-foreground text-[11px]">{label}</dt>
+      <dd className={cn('font-mono text-[15px] leading-[20px] font-semibold tabular-nums', tone)}>{value}</dd>
+    </div>
+  );
+  return (
+    <div className="mt-2" data-mosaic-totals>
+      <dl className="flex flex-wrap gap-x-6 gap-y-1">
+        {cell('Spese totali', euro(totals.spent))}
+        {cell('Somma dei budget', euro(totals.budgets))}
+        {cell(under ? 'Sotto' : 'Oltre', `${over ? '+' : under ? '−' : ''}${euro(totals.difference)}`, over ? 'text-destructive' : under ? 'text-positive' : undefined)}
+      </dl>
+      {unbudgeted && <NarrativeText segments={unbudgeted} className="text-muted-foreground mt-1 text-[12px] leading-[1.45]" />}
+    </div>
+  );
+}
 
 function FilterChip({ label, onClear }: { label: string; onClear: () => void }) {
   return (

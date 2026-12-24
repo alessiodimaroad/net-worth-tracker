@@ -21,9 +21,6 @@ import { getItalyDate, getItalyDateIso, toDate } from '@/lib/utils/dateHelpers';
 /** A category's spending type. */
 type SpendingType = Exclude<ExpenseType, 'income' | 'transfer'>;
 
-/** A category's share of the base below which, with no budget and no calendar, it joins «Altre N» (§ 5.5 rule 8). */
-export const OTHERS_SHARE = 0.02;
-
 /** The id of a sub-category bucket for the rows that carry none. */
 export const NO_SUBCATEGORY_ID = '__none__';
 
@@ -131,26 +128,22 @@ export function collectMosaicSpending(rows: readonly Expense[], now: Date): Mosa
 
 // ─── The mosaic ──────────────────────────────────────────────────────────────
 
-/** Which level the mosaic shows: the ceiling or a category (the drill, D-CF18). */
-export type MosaicScope =
-  | { kind: 'all' }
-  | { kind: 'category'; categoryId: string };
-
-export type MosaicCellKind = 'budget' | 'category' | 'others';
+export type MosaicCellKind = 'budget' | 'category';
 
 export interface MosaicCell {
   key: string;
   kind: MosaicCellKind;
   label: string;
-  /** The category of the cell (the sub-category's parent inside a drill); absent on «Altre N». */
-  categoryId?: string;
-  /** Inside a drill, the sub-category (`NO_SUBCATEGORY_ID` for the rows without one). */
+  categoryId: string;
+  /** The year's mosaic alone: the sub-category an annual budget sits on. */
   subCategoryId?: string;
   spent: number;
   scheduled: number;
   used: number;
-  /** The container's budget; null for a full cell. */
+  /** The container's budget (the category's, or the sum of its sub-categories'); null for a full cell. */
   budget: number | null;
+  /** No monthly budget because the category's is annual: its cell says so instead of «senza budget». */
+  annualBudget?: boolean;
   /** What is left in the budget, `max(0, budget − used)`; 0 for a full cell. */
   left: number;
   /** The empty top as DRAWN: `left`, scaled down when the ceiling leaves less (P5), 0 past the frame. */
@@ -160,24 +153,17 @@ export interface MosaicCell {
   /** The cell's area in euro: `used + drawnLeft`. */
   size: number;
   scheduledDays: number[];
-  /** A category with sub-categories that spent: the tap enters it (D-CF18). */
-  drillable: boolean;
-  /** The categories merged into «Altre N», largest first. */
-  members?: { label: string; amount: number }[];
 }
 
-export type MosaicFrameKind = 'ceiling' | 'budget' | 'plain';
-
 export interface MosaicFrame {
-  /** «Tetto», the category's name. */
+  /** «Tetto». */
   label: string;
-  kind: MosaicFrameKind;
-  /** The frame's area: the ceiling, the budget, or — `plain`, a category without budget — what it used. */
+  kind: 'ceiling';
+  /** The frame's area in euro. */
   amount: number;
 }
 
 export interface BudgetMosaic {
-  scope: MosaicScope;
   /** Null without a ceiling (only budgets, nothing set, a closed period): the cells stand on their own. */
   frame: MosaicFrame | null;
   cells: MosaicCell[];
@@ -207,16 +193,36 @@ export interface BuildMosaicInput {
   ceiling: number | null | undefined;
   /** A running or a future month: budgets and the ceiling apply. Otherwise only where the money went. */
   budgetsOn: boolean;
-  scope: MosaicScope;
 }
 
 const isMonthlyExpense = (item: BudgetItem) => item.kind === 'expense' && item.period === 'monthly';
+
+/**
+ * The monthly budget of every category: its own, else the sum of its sub-categories' (owner, 2026-12-24, D-CF47:
+ * a category with budgets only inside read «300 €» and no budget at all). `subs` keeps each sub-category's.
+ */
+function monthlyBudgets(items: readonly BudgetItem[]) {
+  const byCategory = new Map<string, { name: string; amount: number }>();
+  const subs = new Map<string, { categoryId: string; name: string; amount: number }>();
+  const sums = new Map<string, { name: string; amount: number }>();
+  for (const item of items.filter(isMonthlyExpense)) {
+    if (!item.categoryId) continue;
+    const name = item.categoryName ?? 'Categoria';
+    if (item.scope === 'category') byCategory.set(item.categoryId, { name, amount: item.amount });
+    else if (item.scope === 'subcategory' && item.subCategoryId) {
+      subs.set(item.subCategoryId, { categoryId: item.categoryId, name: item.subCategoryName ?? 'Sottocategoria', amount: item.amount });
+      sums.set(item.categoryId, { name, amount: (sums.get(item.categoryId)?.amount ?? 0) + item.amount });
+    }
+  }
+  for (const [id, sum] of sums) if (!byCategory.has(id)) byCategory.set(id, sum);
+  return { byCategory, subs };
+}
 
 function bucketCell(
   bucket: MosaicBucket,
   key: string,
   budget: number | null,
-  extra: Partial<MosaicCell>,
+  extra: Partial<MosaicCell> & Pick<MosaicCell, 'categoryId'>,
 ): MosaicCell {
   const used = bucket.spent + bucket.scheduled;
   const left = budget !== null ? Math.max(0, budget - used) : 0;
@@ -233,46 +239,12 @@ function bucketCell(
     over: budget !== null ? Math.max(0, used - budget) : 0,
     size: used + left,
     scheduledDays: bucket.scheduledDays,
-    drillable: false,
     ...extra,
   };
 }
 
 /**
- * «Altre N» (§ 5.5 rule 8): a full cell with no calendar, under 2% of the base, joins it — but only when there
- * are at least two such cells: a single one stays itself.
- */
-function mergeOthers(cells: MosaicCell[], base: number): MosaicCell[] {
-  const small = cells.filter(
-    (c) => c.kind === 'category' && c.scheduled === 0 && c.used < OTHERS_SHARE * base,
-  );
-  if (small.length < 2) return cells;
-  const smallKeys = new Set(small.map((c) => c.key));
-  const spent = small.reduce((sum, c) => sum + c.spent, 0);
-  const members = [...small]
-    .sort((a, b) => b.used - a.used)
-    .map((c) => ({ label: c.label, amount: c.used }));
-  const others: MosaicCell = {
-    key: '__others__',
-    kind: 'others',
-    label: `Altre ${small.length}`,
-    spent,
-    scheduled: 0,
-    used: spent,
-    budget: null,
-    left: 0,
-    drawnLeft: 0,
-    over: 0,
-    size: spent,
-    scheduledDays: [],
-    drillable: false,
-    members,
-  };
-  return [...cells.filter((c) => !smallKeys.has(c.key)), others];
-}
-
-/**
- * The mosaic of one level. The rules of § 5.5, with P5 (D-CF33): when the containers' empty tops hold more
+ * The month's mosaic. The rules of § 5.5, with P5 (D-CF33): when the containers' empty tops hold more
  * than the frame leaves, each is scaled by `(frame − used) ÷ Σ left`, so the frame is worth its amount and
  * every white adds up to what can still be spent.
  */
@@ -281,87 +253,24 @@ export function buildBudgetMosaic({
   items,
   ceiling,
   budgetsOn,
-  scope,
 }: BuildMosaicInput): BudgetMosaic {
-  const monthly = budgetsOn ? items.filter(isMonthlyExpense) : [];
-  const categoryBudget = new Map<string, number>();
-  const subBudget = new Map<string, number>();
-  for (const item of monthly) {
-    if (item.scope === 'category' && item.categoryId)
-      categoryBudget.set(item.categoryId, item.amount);
-    else if (item.scope === 'subcategory' && item.categoryId && item.subCategoryId)
-      subBudget.set(`${item.categoryId}/${item.subCategoryId}`, item.amount);
+  const active = budgetsOn ? items : [];
+  const { byCategory } = monthlyBudgets(active);
+  const annual = new Set(active.filter((i) => i.kind === 'expense' && i.period === 'annual').map((i) => i.categoryId));
+  let cells = spending.categories.map((category) =>
+    bucketCell(category, category.id, byCategory.get(category.id)?.amount ?? null, {
+      categoryId: category.id,
+      annualBudget: annual.has(category.id),
+    }),
+  );
+  // A monthly budget with nothing spent yet: an empty container.
+  for (const [categoryId, { name, amount }] of byCategory) {
+    if (cells.some((c) => c.categoryId === categoryId)) continue;
+    cells.push(bucketCell({ id: categoryId, name, spent: 0, scheduled: 0, scheduledDays: [] }, categoryId, amount, { categoryId }));
   }
-
-  let frame: MosaicFrame | null = null;
-  let cells: MosaicCell[];
-
-  if (scope.kind === 'category') {
-    const category = spending.categories.find((c) => c.id === scope.categoryId);
-    const subs = category?.subs ?? [];
-    cells = subs.map((sub) =>
-      bucketCell(
-        sub,
-        sub.id,
-        sub.id !== NO_SUBCATEGORY_ID
-          ? (subBudget.get(`${scope.categoryId}/${sub.id}`) ?? null)
-          : null,
-        {
-          categoryId: scope.categoryId,
-          subCategoryId: sub.id,
-        },
-      ),
-    );
-    // A sub-category budget that spent nothing yet is still a container: all of it is left.
-    for (const [key, amount] of subBudget) {
-      const [catId, subId] = key.split('/');
-      if (catId !== scope.categoryId || cells.some((c) => c.subCategoryId === subId)) continue;
-      const name =
-        items.find((i) => i.scope === 'subcategory' && i.subCategoryId === subId)
-          ?.subCategoryName ?? 'Sottocategoria';
-      cells.push(
-        bucketCell({ id: subId, name, spent: 0, scheduled: 0, scheduledDays: [] }, subId, amount, {
-          categoryId: catId,
-          subCategoryId: subId,
-        }),
-      );
-    }
-    const budget = categoryBudget.get(scope.categoryId);
-    const used = cells.reduce((sum, c) => sum + c.used, 0);
-    frame = {
-      label: category?.name ?? '',
-      kind: budget !== undefined ? 'budget' : 'plain',
-      amount: budget ?? used,
-    };
-  } else {
-    cells = spending.categories.map((category) =>
-      bucketCell(category, category.id, categoryBudget.get(category.id) ?? null, {
-        categoryId: category.id,
-        drillable: category.subs.some((s) => s.id !== NO_SUBCATEGORY_ID),
-      }),
-    );
-    // A monthly category budget with nothing spent yet: an empty container.
-    for (const [catId, amount] of categoryBudget) {
-      if (cells.some((c) => c.categoryId === catId)) continue;
-      const name =
-        items.find((i) => i.scope === 'category' && i.categoryId === catId)?.categoryName ??
-        'Categoria';
-      cells.push(
-        bucketCell(
-          { id: catId, name, spent: 0, scheduled: 0, scheduledDays: [] },
-          catId,
-          amount,
-          { categoryId: catId },
-        ),
-      );
-    }
-    if (budgetsOn && ceiling && ceiling > 0)
-      frame = { label: 'Tetto', kind: 'ceiling', amount: ceiling };
-  }
+  const frame: MosaicFrame | null = budgetsOn && ceiling && ceiling > 0 ? { label: 'Tetto', kind: 'ceiling', amount: ceiling } : null;
 
   const used = cells.reduce((sum, c) => sum + c.used, 0);
-  const base = frame && frame.kind !== 'plain' ? frame.amount : used;
-  cells = mergeOthers(cells, base);
   const budgetsLeft = cells.reduce((sum, c) => sum + c.left, 0);
 
   let free = 0;
@@ -369,7 +278,7 @@ export function buildBudgetMosaic({
   let squeezed = false;
   const vanished: { label: string; amount: number }[] = [];
 
-  if (frame && frame.kind !== 'plain') {
+  if (frame) {
     if (used > frame.amount) {
       // Past the frame (§ 5.5 rule 5): the containers shrink to what they used, the frame stays its amount.
       overFrame = used - frame.amount;
@@ -399,7 +308,6 @@ export function buildBudgetMosaic({
   const remaining = free + cells.reduce((sum, c) => sum + c.drawnLeft, 0);
 
   return {
-    scope,
     frame,
     cells,
     used,
@@ -469,6 +377,109 @@ export function buildAnnualMosaic(
     }
   }
   return cells.filter((c) => c.size > 0).sort((a, b) => b.size - a.size);
+}
+
+// ─── The totals (D-CF47) ─────────────────────────────────────────────────────
+
+export interface MosaicTotals {
+  spent: number;
+  /** Σ of the monthly budgets. */
+  budgets: number;
+  /** `spent − budgets`: positive = over. */
+  difference: number;
+  /** The part of `spent` in categories without a monthly budget. */
+  unbudgeted: number;
+}
+
+/** «Quanto ho speso, quanto avevo messo a budget, di quanto sono oltre?» — null without a monthly budget. */
+export function summarizeMosaicTotals(mosaic: BudgetMosaic): MosaicTotals | null {
+  const budgets = mosaic.cells.reduce((sum, c) => sum + (c.budget ?? 0), 0);
+  if (!mosaic.budgetsOn || budgets <= 0) return null;
+  const unbudgeted = mosaic.cells.reduce((sum, c) => sum + (c.budget === null ? c.used : 0), 0);
+  return { spent: mosaic.used, budgets, difference: mosaic.used - budgets, unbudgeted };
+}
+
+// ─── A category opened: its entries (D-CF47) ─────────────────────────────────
+
+export interface CategoryEntry {
+  row: Expense;
+  /** A magnitude. */
+  amount: number;
+  /** Dated after today. */
+  ahead: boolean;
+  /** «Fuori dal budget»: listed, never in a total. */
+  excluded: boolean;
+}
+
+export interface CategoryEntryGroup {
+  /** The sub-category (`NO_SUBCATEGORY_ID` for the rows without one). */
+  id: string;
+  name: string;
+  used: number;
+  budget: number | null;
+  /** Newest first. */
+  entries: CategoryEntry[];
+}
+
+export interface CategoryEntries {
+  categoryId: string;
+  name: string;
+  used: number;
+  budget: number | null;
+  annualBudget: boolean;
+  /** The largest spending first; a sub-category budget with no entry yet comes last. */
+  groups: CategoryEntryGroup[];
+}
+
+/**
+ * Every spending entry of one category, per sub-category: what a click on its cell opens. The totals count the rows
+ * of the mosaic (`countsTowardBudget`), so the table adds up to the cell it was opened from. Null when the category
+ * has neither an entry nor a budget.
+ */
+export function buildCategoryEntries(
+  rows: readonly Expense[],
+  { categoryId, items, budgetsOn, now }: { categoryId: string; items: readonly BudgetItem[]; budgetsOn: boolean; now: Date },
+): CategoryEntries | null {
+  const todayIso = getItalyDateIso(now);
+  const active = budgetsOn ? items : [];
+  const { byCategory, subs } = monthlyBudgets(active);
+  const groups = new Map<string, CategoryEntryGroup>();
+  let name = byCategory.get(categoryId)?.name ?? null;
+  for (const row of rows) {
+    if (row.categoryId !== categoryId || row.type === 'income' || row.type === 'transfer' || row.amount >= 0) continue;
+    name = row.categoryName;
+    const id = row.subCategoryId || NO_SUBCATEGORY_ID;
+    let group = groups.get(id);
+    if (!group) {
+      group = {
+        id,
+        name: row.subCategoryId ? row.subCategoryName || 'Senza nome' : 'Senza sottocategoria',
+        used: 0,
+        budget: subs.get(id)?.amount ?? null,
+        entries: [],
+      };
+      groups.set(id, group);
+    }
+    const amount = Math.abs(row.amount);
+    const excluded = !countsTowardBudget(row);
+    if (!excluded) group.used += amount;
+    group.entries.push({ row, amount, excluded, ahead: getItalyDateIso(toDate(row.date)) > todayIso });
+  }
+  for (const [id, sub] of subs) {
+    if (sub.categoryId === categoryId && !groups.has(id)) groups.set(id, { id, name: sub.name, used: 0, budget: sub.amount, entries: [] });
+  }
+  if (name === null) return null;
+  const list = Array.from(groups.values());
+  for (const group of list) group.entries.sort((a, b) => toDate(b.row.date).getTime() - toDate(a.row.date).getTime());
+  list.sort((a, b) => b.used - a.used || a.name.localeCompare(b.name, 'it'));
+  return {
+    categoryId,
+    name,
+    used: list.reduce((sum, g) => sum + g.used, 0),
+    budget: byCategory.get(categoryId)?.amount ?? null,
+    annualBudget: active.some((i) => i.kind === 'expense' && i.period === 'annual' && i.categoryId === categoryId),
+    groups: list,
+  };
 }
 
 // ─── The squarified layout (Bruls, Huizing, van Wijk 2000) ───────────────────
@@ -573,11 +584,21 @@ export function fitMosaicLabel(
 // ─── Every cell readable (D-CF44) ────────────────────────────────────────────
 
 /** Line height of a cell's name and figure, the label's padding (both sides) and the chip with its gap, in px. */
-export const MOSAIC_LABEL = { line: 15, pad: 16, chip: 22 } as const;
+export const MOSAIC_LABEL = { line: 16, pad: 16, chip: 22 } as const;
+
+/** A cell's label as the layout measures it; `chip` is the chip's text, null without one. */
+export interface MosaicLabelText {
+  name: string;
+  figure: string;
+  chip: string | null;
+}
+
+/** Areas this much truer (share of the mosaic) are worth a taller one. */
+const PROPORTION_TOLERANCE = 0.02;
 
 /** The name on as many lines as `w` px need, words whole; null when a word alone is wider than the cell. */
 function nameLines(name: string, w: number): number | null {
-  const room = Math.floor((w - MOSAIC_LABEL.pad) / 6.6);
+  const room = Math.floor((w - MOSAIC_LABEL.pad) / 7.4);
   let lines = 1;
   let used = 0;
   for (const word of name.split(/\s+/).filter(Boolean)) {
@@ -591,22 +612,24 @@ function nameLines(name: string, w: number): number | null {
 }
 
 /** Whether a cell of `w × h` px holds its whole label: the name (wrapped), the figure on one line, the chip. */
-export function fitsWholeLabel(label: { name: string; figure: string; chip: boolean }, w: number, h: number): boolean {
-  if (w < 6.9 * label.figure.length + MOSAIC_LABEL.pad) return false;
+export function fitsWholeLabel(label: MosaicLabelText, w: number, h: number): boolean {
+  if (w < 7.6 * label.figure.length + MOSAIC_LABEL.pad) return false;
+  if (label.chip !== null && w < 6.4 * label.chip.length + 14 + MOSAIC_LABEL.pad) return false;
   const lines = nameLines(label.name, w);
   if (lines === null) return false;
-  return h >= MOSAIC_LABEL.pad + (lines + 1) * MOSAIC_LABEL.line + (label.chip ? MOSAIC_LABEL.chip : 0);
+  return h >= MOSAIC_LABEL.pad + (lines + 1) * MOSAIC_LABEL.line + (label.chip !== null ? MOSAIC_LABEL.chip : 0);
 }
 
 /**
- * The layout in which every cell shows its whole label. The areas stay in euro as long as the labels fit; a cell
+ * The layout in which every cell shows its whole label, as close to the euro as it can be (D-CF44, D-CF47): a cell
  * too small for its own is enlarged by the least that makes it readable (the fill inside keeps its proportions, the
- * figure is written), and the mosaic grows in height when enlarging is not enough. `whole` is false only when even
- * `maxHeight` cannot hold them: the caller then falls back on the line under the mosaic.
+ * figure is written), and of all the heights the mosaic takes the LOWEST whose areas are within
+ * `PROPORTION_TOLERANCE` of the truest ones — it grows before it lets a small category pass for a large one.
+ * `whole` is false only when even `height.max` cannot hold the labels: the caller falls back on the line under it.
  * `free` (the frame's own empty space) stays last, as in `layoutMosaic`.
  */
 export function layoutReadableMosaic(
-  cells: readonly { value: number; label: { name: string; figure: string; chip: boolean } }[],
+  cells: readonly { value: number; label: MosaicLabelText }[],
   free: number,
   w: number,
   height: { min: number; max: number },
@@ -622,15 +645,29 @@ export function layoutReadableMosaic(
   const STEP = 24;
   const GROWTH = 1.15;
   const TRIES = 30;
+  const naturalTotal = natural.reduce((sum, v) => sum + v, 0) + free;
+  /** How much of the mosaic sits in the wrong cell: 0 = every area in euro. */
+  const distortionOf = (values: readonly number[]) => {
+    const total = values.reduce((sum, v) => sum + v, 0) + free;
+    return values.reduce((sum, v, i) => sum + Math.max(0, v / total - natural[i] / naturalTotal), 0);
+  };
+  const readable: { rects: MosaicRect[]; height: number; distortion: number }[] = [];
   for (let h = height.min; h <= height.max && w > 0; h += STEP) {
     const values = [...natural];
     for (let i = 0; i < TRIES; i += 1) {
       const rects = at(values, h);
       const short = rects.filter((r) => !fitsWholeLabel(cells[r.index].label, r.w - gap, r.h - gap));
-      if (short.length === 0) return { rects, height: h, whole: true };
+      if (short.length === 0) {
+        readable.push({ rects, height: h, distortion: distortionOf(values) });
+        break;
+      }
       for (const r of short) values[r.index] *= GROWTH;
     }
+    if (readable.at(-1)?.distortion === 0) break;
   }
+  const truest = Math.min(...readable.map((r) => r.distortion));
+  const chosen = readable.find((r) => r.distortion <= truest + PROPORTION_TOLERANCE);
+  if (chosen) return { rects: chosen.rects, height: chosen.height, whole: true };
   return { rects: at(natural, height.min), height: height.min, whole: false };
 }
 
@@ -639,13 +676,13 @@ export function layoutReadableMosaic(
 export interface BudgetRow {
   key: string;
   label: string;
-  categoryId?: string;
+  categoryId: string;
   used: number;
   scheduled: number;
   budget: number | null;
+  annualBudget?: boolean;
   left: number;
   over: number;
-  drillable: boolean;
 }
 
 export interface BudgetRows {
@@ -660,47 +697,22 @@ export interface BudgetRows {
  * The phone's rows from the same mosaic figures: the month's budgets from the fullest
  * (`used ÷ budget`), then the categories without one (§ 5.5, «A 390»). `mosaic` is the root's.
  */
-export function buildBudgetRows(mosaic: BudgetMosaic, spending: MosaicSpending): BudgetRows {
-  const fromCell = (c: MosaicCell): BudgetRow => ({
+export function buildBudgetRows(mosaic: BudgetMosaic): BudgetRows {
+  const rowOf = (c: MosaicCell): BudgetRow => ({
     key: c.key,
     label: c.label,
     categoryId: c.categoryId,
     used: c.used,
     scheduled: c.scheduled,
     budget: c.budget,
+    annualBudget: c.annualBudget,
     left: c.left,
     over: c.over,
-    drillable: c.drillable,
   });
   const budgets = mosaic.cells
     .filter((c) => c.kind === 'budget')
-    .map(fromCell)
+    .map(rowOf)
     .sort((a, b) => b.used / (b.budget || 1) - a.used / (a.budget || 1));
-  // The phone lists every category: «Altre N» is the mosaic's way to keep small tiles legible, not the list's.
-  const unbudgeted: BudgetRow[] = [];
-  for (const c of mosaic.cells) {
-    if (c.kind === 'category') unbudgeted.push(fromCell(c));
-    if (c.kind === 'others') {
-      for (const m of c.members ?? []) {
-        const category = spending.categories.find((s) => s.name === m.label);
-        unbudgeted.push({
-          key: category?.id ?? m.label,
-          label: m.label,
-          categoryId: category?.id,
-          used: m.amount,
-          scheduled: 0,
-          budget: null,
-          left: 0,
-          over: 0,
-          drillable: category ? category.subs.some((s) => s.id !== NO_SUBCATEGORY_ID) : false,
-        });
-      }
-    }
-  }
-  unbudgeted.sort((a, b) => b.used - a.used);
-  return {
-    budgets,
-    unbudgeted,
-    unbudgetedTotal: unbudgeted.reduce((sum, r) => sum + r.used, 0),
-  };
+  const unbudgeted = mosaic.cells.filter((c) => c.kind === 'category').map(rowOf).sort((a, b) => b.used - a.used);
+  return { budgets, unbudgeted, unbudgetedTotal: unbudgeted.reduce((sum, r) => sum + r.used, 0) };
 }

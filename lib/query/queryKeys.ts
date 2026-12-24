@@ -20,6 +20,11 @@ export const queryKeys = {
     all: (userId: string) => ['settings', userId] as const,
   },
 
+  // The months the VIEWER took out of the mean of «Andamento del mese» (userPreferences/{uid}).
+  trendExcludedMonths: {
+    all: (userId: string) => ['trend-excluded-months', userId] as const,
+  },
+
   // Goal-based investing — the owner's goals and assignments (goalBasedInvesting/{uid}).
   goals: {
     all: (userId: string) => ['goal-data', userId] as const,
@@ -69,6 +74,8 @@ export const queryKeys = {
     // The dates of the oldest and of the newest row: what a page that reads a window still has to
     // know about the rest of the collection (the years a picker offers, an account with no rows).
     bounds: (userId: string) => ['expenses', userId, 'bounds'] as const,
+    // The rows that move one account (the count of the meal vouchers).
+    account: (userId: string, assetId: string) => ['expenses', userId, 'account', assetId] as const,
     // The movements as Storico, FIRE and Rendimenti read them: aggregated rows from the monthly
     // totals for the closed months, real rows for the others (doc/totali-mensili/README.md § 6).
     // Under `all` like every expense key, so a write's invalidation reaches it after the rebuild.

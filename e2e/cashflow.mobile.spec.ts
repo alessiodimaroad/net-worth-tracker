@@ -46,6 +46,9 @@ test.beforeEach(async ({ page }) => {
  * a 44×44 target: it measured 38×32 until then). Seen red with `min-h-11` removed from the tab.
  */
 test('every tab of the pill is at least 44×44', async ({ page }) => {
+  // On Allocazione: this account's Cashflow has Tracciamento alone, and one tab draws no bar (2026-12-24).
+  await page.goto('/dashboard/allocation');
+  await page.getByRole('tab', { name: 'Accumulo' }).filter({ visible: true }).waitFor({ timeout: 45_000 });
   const tabs = page.getByRole('tab').filter({ visible: true });
   expect(await tabs.count()).toBeGreaterThanOrEqual(2);
   for (const tab of await tabs.all()) {

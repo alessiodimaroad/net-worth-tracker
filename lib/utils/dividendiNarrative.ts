@@ -1,5 +1,5 @@
 /**
- * The words of Cashflow › Dividendi: the verdict that answers «quanto rendono i miei flussi?»
+ * The words of Dividendi: the verdict that answers «quanto rendono i miei flussi?»
  * before any number, and the one-line reading under each tile.
  *
  * Same design as `cashflowNarrative.ts` and `patrimonioNarrative.ts`: every function is pure

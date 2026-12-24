@@ -91,8 +91,8 @@ describe('resolveNavGroups (acceptance 2)', () => {
     const groups = resolveNavGroups(COMPLETA, { goalsEnabled: true });
     expect(names(groups)).toEqual(names(navGroups));
     expect(groups.flatMap((g) => g.items.map((i) => i.href))).toEqual(navGroups.flatMap((g) => g.items.map((i) => i.href)));
-    // 12 grouped entries + Assistente + Impostazioni = 14.
-    expect(countMenuEntries(groups, true)).toBe(14);
+    // 13 grouped entries + Assistente + Impostazioni = 15 (Dividendi is a page since 2026-12-24).
+    expect(countMenuEntries(groups, true)).toBe(15);
   });
 
   it('Completa with the goals off hides Traguardi alone, unless the reader is on its page', () => {
@@ -154,16 +154,15 @@ describe('tabs (§ 5.4)', () => {
   const FIRE_TABS = ['quando', 'ese', 'approfondimenti'].map((value) => ({ value }));
   const values = (tabs: { value: string }[]) => tabs.map((t) => t.value);
 
-  it('Essenziale: FIRE has no tab in the bar; Cashflow loses Dividendi; Impostazioni loses Avanzate; Allocazione loses Accumulo', () => {
+  it('Essenziale: FIRE has no tab in the bar; Impostazioni loses Avanzate; Allocazione loses Accumulo', () => {
     expect(values(filterTabsByArea('/dashboard/fire-simulations', FIRE_TABS, ESSENZIALE, 'quando'))).toEqual(['quando']);
-    expect(values(filterTabsByArea('/dashboard/cashflow', [{ value: 'tracking' }, { value: 'budget' }, { value: 'dividends' }], ESSENZIALE, 'tracking'))).toEqual(['tracking', 'budget']);
     expect(values(filterTabsByArea('/dashboard/settings', ['account', 'funzioni', 'cashflow', 'investimenti', 'avanzate'].map((value) => ({ value })), ESSENZIALE, 'account'))).toEqual(['account', 'funzioni', 'cashflow', 'investimenti']);
     const withAllocazione = resolveViewAreas({ viewPreset: 'essenziale', viewAreaOverrides: { allocazione: true } });
     expect(values(filterTabsByArea('/dashboard/allocation', ['bilanciamento', 'accumulo', 'strategia'].map((value) => ({ value })), withAllocazione, 'bilanciamento'))).toEqual(['bilanciamento', 'strategia']);
   });
 
   it('a hidden tab asked for by ?tab= opens anyway and keeps its place in the bar', () => {
-    expect(values(filterTabsByArea('/dashboard/cashflow', [{ value: 'tracking' }, { value: 'budget' }, { value: 'dividends' }], ESSENZIALE, 'dividends'))).toEqual(['tracking', 'budget', 'dividends']);
+    expect(values(filterTabsByArea('/dashboard/settings', [{ value: 'account' }, { value: 'avanzate' }], ESSENZIALE, 'avanzate'))).toEqual(['account', 'avanzate']);
   });
 
   it('Completa: every tab', () => {
@@ -176,7 +175,7 @@ describe('hiddenAreaAt — the «non è nel tuo menu» line (§ 5.6)', () => {
     expect(hiddenAreaAt('/dashboard/allocation', null, ESSENZIALE)).toBe('allocazione');
     expect(hiddenAreaAt('/dashboard/performance', null, ESSENZIALE)).toBe('rendimenti');
     expect(hiddenAreaAt('/dashboard/pension', null, ESSENZIALE)).toBe('previdenza');
-    expect(hiddenAreaAt('/dashboard/cashflow', 'dividends', ESSENZIALE)).toBe('dividendi');
+    expect(hiddenAreaAt('/dashboard/dividends', null, ESSENZIALE)).toBe('dividendi');
     expect(hiddenAreaAt('/dashboard/settings', 'avanzate', ESSENZIALE)).toBe('simulazioni');
     expect(hiddenAreaAt('/dashboard/fire-simulations', null, ESSENZIALE)).toBe('fire');
     expect(hiddenAreaAt('/dashboard/fire-simulations', 'approfondimenti', ESSENZIALE)).toBe('simulazioni');

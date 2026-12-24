@@ -147,12 +147,3 @@ export function selectTrackingBudgetStrip(reading: TrackingBudgetReading): Strip
   if (reading.scheduled > 0) figures.push({ label: 'In calendario', value: reading.scheduled, format: 'currency', decimals: 0, opens: TRACKING_SECTION_IDS.movimenti });
   return figures;
 }
-
-/** The running month with no ceiling: Spese · Entrate, the period's two totals. */
-export function selectNoCeilingStrip({ totals }: { totals: { income: number; expenses: number } }): StripFigure[] {
-  if (totals.income <= 0 && totals.expenses <= 0) return [];
-  return [
-    { label: 'Spese', value: totals.expenses, format: 'currency', decimals: 2, ...(totals.expenses > 0 ? { tone: 'negative' as const } : {}), opens: TRACKING_SECTION_IDS.spese },
-    { label: 'Entrate', value: totals.income, format: 'currency', decimals: 2, ...(totals.income > 0 ? { tone: 'positive' as const } : {}), opens: TRACKING_SECTION_IDS.entrate },
-  ];
-}

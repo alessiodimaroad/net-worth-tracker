@@ -19,9 +19,13 @@ export interface CostCenter {
   // A center with no spending for DORMANT_THRESHOLD_DAYS is "dormant" but NOT archived —
   // dormancy is derived at read time, archival is an explicit user action stored here.
   archivedAt?: Date | null;
+  /** The charts the reader added to this center, in their order (lib/utils/costCenterCharts.ts). */
+  charts?: CostCenterChartKind[];
   createdAt: Date;
   updatedAt: Date;
 }
+
+export type CostCenterChartKind = 'income-expenses' | 'expense-categories' | 'expense-subcategories' | 'income-categories';
 
 export type CostCenterBudgetPeriod = 'monthly' | 'annual';
 

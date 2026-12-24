@@ -149,7 +149,7 @@ test.describe('Centri di Costo — desktop', () => {
     const armed = page.getByRole('button', { name: /^Conferma eliminazione/ });
     await expect(armed).toHaveAttribute('aria-pressed', 'true');
     await expect(armed).toHaveText('Conferma');
-    await expect(page.locator('[role="tabpanel"][data-state="active"]')).toContainText('2 spese restano in Cashflow e perdono solo il collegamento.');
+    await expect(page.locator('[role="tabpanel"][data-state="active"]')).toContainText('2 voci restano in Cashflow e perdono solo il collegamento.');
     expect(await costo.evaluate((el) => el.getBoundingClientRect().top)).toBe(topBefore);
 
     await page.keyboard.press('Escape');
@@ -158,8 +158,29 @@ test.describe('Centri di Costo — desktop', () => {
   });
 });
 
+/** The charts of a center (2026-12-24): added from the menu, saved on the center, there after a reload, taken off. */
+test('«Aggiungi un grafico» saves the chart on the center', async ({ page }) => {
+  await openDetail(page, 'e2e-cc-fenicottero', 'Fenicottero');
+  const analisi = page.getByRole('region', { name: 'Le tue analisi' });
+  await analisi.getByRole('button', { name: 'Aggiungi un grafico' }).click();
+  await page.getByRole('menuitem', { name: /^Entrate e uscite/ }).click();
+  await analisi.getByRole('button', { name: 'Aggiungi un grafico' }).click();
+  await page.getByRole('menuitem', { name: /^Uscite per categoria/ }).click();
+  // Booked to today: the instalment still in the calendar is not in the figures.
+  await expect(analisi.locator('[data-center-chart="income-expenses"]')).toContainText(/800[\s\u00a0]*€/);
+  await expect(analisi.locator('[data-center-chart="expense-categories"]').getByRole('img')).toHaveAccessibleName(/Progetti 100%\. Totale 800/);
+
+  await page.waitForTimeout(800);
+  await page.reload({ waitUntil: 'load' });
+  await expect(analisi.locator('[data-center-chart]')).toHaveCount(2, { timeout: 60_000 });
+  await analisi.getByRole('button', { name: 'Togli Entrate e uscite' }).click();
+  await analisi.getByRole('button', { name: 'Togli Uscite per categoria' }).click();
+  await expect(analisi.locator('[data-center-chart]')).toHaveCount(0);
+  await page.waitForTimeout(800);
+});
+
 /**
- * «Collega spese…», «Scollega» and opening an expense from the detail (2026-09-18).
+ * «Collega voci…», «Scollega» and opening an expense from the detail (2026-09-18).
  *
  * Every outcome is read from the emulator: a link writes `costCenterId` AND the denormalised
  * `costCenterName`, «Annulla» puts each row back exactly as it was, and a refused confirm
@@ -199,11 +220,11 @@ test.describe('Centri di Costo — collegare e scollegare', () => {
     for (const id of [...FREE_ROWS, ...PLAN_ROWS]) expect(await centerOf(id)).toEqual(NONE);
 
     await openDetail(page, 'e2e-cc-ornitorinco', 'Ornitorinco');
-    await page.getByRole('button', { name: 'Collega spese', exact: true }).click();
+    await page.getByRole('button', { name: 'Collega voci', exact: true }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog.getByRole('heading', { name: 'Collega spese a Ornitorinco' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Collega voci a Ornitorinco' })).toBeVisible();
     const reading = dialog.getByRole('status');
-    await expect(reading).toContainText('Nessuna spesa selezionata');
+    await expect(reading).toContainText('Nessuna voce selezionata');
 
     // The submit is enabled on an empty selection, and pressing it says what is missing.
     await dialog.getByRole('button', { name: 'Collega', exact: true }).click();
@@ -217,7 +238,7 @@ test.describe('Centri di Costo — collegare e scollegare', () => {
     await dialog.getByRole('searchbox').fill('casuario');
     await dialog.getByRole('button', { name: /^Seleziona le 4 elencate$/ }).click();
     // 11 + 12 + 13 + three instalments of 20: six ROWS behind four ticks.
-    await expect(reading).toHaveText(/^6 spese, 96[\s  ]*€\.$/);
+    await expect(reading).toHaveText(/^6 voci, 96[\s  ]*€ di uscite\.$/);
     await expect(dialog.getByText(/^3 rate/)).toBeVisible();
 
     // A row of another center is hidden until asked for, and the reading names the move BEFORE the confirm.
@@ -228,11 +249,11 @@ test.describe('Centri di Costo — collegare e scollegare', () => {
     await foreign.getByRole('checkbox').click();
     await expect(reading).toContainText(/passa da Fenicottero a Ornitorinco/);
     await foreign.getByRole('checkbox').click();
-    await expect(reading).toHaveText(/^6 spese, 96[\s  ]*€\.$/);
+    await expect(reading).toHaveText(/^6 voci, 96[\s  ]*€ di uscite\.$/);
 
     await dialog.getByRole('button', { name: 'Collega 6', exact: true }).click();
     await expect(dialog).toBeHidden();
-    const toastEl = page.getByText('6 spese collegate a Ornitorinco');
+    const toastEl = page.getByText('6 voci collegate a Ornitorinco');
     await expect(toastEl).toBeVisible();
     for (const id of [...FREE_ROWS, ...PLAN_ROWS]) expect(await centerOf(id)).toEqual(ORNITORINCO);
     // Fenicottero's row was only ticked and unticked: it never moved.
@@ -240,7 +261,7 @@ test.describe('Centri di Costo — collegare e scollegare', () => {
     await expect(page.getByRole('region', { name: 'Movimenti collegati' })).toContainText('33 voci');
 
     await undoButton(page).click();
-    await expect(page.getByText(/^Annullato: 6 spese/)).toBeVisible();
+    await expect(page.getByText(/^Annullato: 6 voci/)).toBeVisible();
     for (const id of [...FREE_ROWS, ...PLAN_ROWS]) expect(await centerOf(id)).toEqual(NONE);
     await expect(page.getByRole('region', { name: 'Movimenti collegati' })).toContainText('27 voci');
   });
@@ -259,11 +280,11 @@ test.describe('Centri di Costo — collegare e scollegare', () => {
     await expect(dialog.getByRole('heading', { name: 'Scollega una voce o la serie' })).toBeVisible();
     await expect(dialog.getByRole('status')).toContainText('una serie di 3 occorrenze collegate a Ornitorinco');
     await dialog.getByRole('button', { name: 'Tutta la serie (3)', exact: true }).click();
-    await expect(page.getByText('3 spese scollegate da Ornitorinco')).toBeVisible();
+    await expect(page.getByText('3 voci scollegate da Ornitorinco')).toBeVisible();
     for (const id of SERIES_ROWS) expect(await centerOf(id)).toEqual(NONE);
 
     await undoButton(page).click();
-    await expect(page.getByText(/^Annullato: 3 spese/)).toBeVisible();
+    await expect(page.getByText(/^Annullato: 3 voci/)).toBeVisible();
     for (const id of SERIES_ROWS) expect(await centerOf(id)).toEqual(ORNITORINCO);
   });
 
@@ -276,7 +297,7 @@ test.describe('Centri di Costo — collegare e scollegare', () => {
     const armed = movimenti.getByRole('button', { name: `Conferma: scollega Progetti del 15/01/${year}`, exact: true }).filter({ visible: true });
     await expect(armed).toHaveText('Conferma');
     await expect(armed).toHaveAttribute('aria-pressed', 'true');
-    await expect(movimenti).toContainText('Scollegando, la spesa resta in Cashflow ed esce dal centro.');
+    await expect(movimenti).toContainText('Scollegando, la voce resta in Cashflow ed esce dal centro.');
     await page.keyboard.press('Escape');
     await expect(unlink).toBeVisible();
     expect((await centerOf('e2e-cc-exp-booked')).costCenterId).toBe('e2e-cc-fenicottero');

@@ -6,7 +6,7 @@
  * 4000 € received and 2000 € of expenses of which 350 € still in the calendar — 59% saved so far;
  * last month saved 12,5%, so the celebration badge (from the 5th, over 30%) never covers the pill;
  * a curve with last December, January and the running month, so the YTD window exists;
- * `hasTERTracking` on, so the Costi row renders (eight rows with «Investito nel {anno}»; `overview.tablet.spec.ts` reuses it). The tax
+ * two invented accounts for «Conti» (eight rows with «Investito nel {anno}»; `overview.tablet.spec.ts` reuses it). The tax
  * scenarios pass a tax of ≥ 10.000 €: the container's Chromium groups «1.100 €» where the pinned
  * one does not (doc/guide/e2e-emulatori.md § Browser-Driven E2E).
  *
@@ -68,6 +68,15 @@ export function baseOverviewPatch(): Json {
       sellCount: 0,
       classes: [{ assetClass: 'equity', label: 'Azioni', value: 4500, pct: 75 }, { assetClass: 'bonds', label: 'Obbligazioni', value: 1500, pct: 25 }],
       portfolios: [],
+    },
+    cashAccounts: {
+      accounts: [
+        { id: 'conto-uno', name: 'Conto Fenicottero', balance: 9000, shareOfCash: 75 },
+        { id: 'conto-due', name: 'Conto Ornitorinco', balance: 3000, shareOfCash: 25 },
+      ],
+      total: 12000,
+      shareOfTotal: 6.3,
+      largest: { id: 'conto-uno', name: 'Conto Fenicottero', balance: 9000, shareOfCash: 75 },
     },
     goalProgress: null,
     goalProgressList: [],

@@ -67,7 +67,8 @@ export const DASHBOARD_OVERVIEW_SUMMARY_COLLECTION = 'dashboardOverviewSummaries
 // Bumped from 28→29 (solo fork, 2026-12-23): `yearInvestments`, the «Investito nel {anno}» tile.
 // Bumped from 29→30 (solo fork, 2026-12-23): `portfolioPulse`, the «Portafogli» tile.
 // Bumped from 30→31 (solo fork, 2026-12-23): the pulse is measured from the first trade, not from the first snapshot.
-export const DASHBOARD_OVERVIEW_SOURCE_VERSION = 31;
+// Bumped from 31→32 (solo fork, 2026-12-24): `cashAccounts`, the «Conti» tile.
+export const DASHBOARD_OVERVIEW_SOURCE_VERSION = 32;
 // The materialized summary is stale when invalidated, of another source version, computed on an
 // earlier Italian DAY (the payload is the day's: the current/previous month and the month-end
 // projection are read from «today»), or older than this. Every mutation of an input already

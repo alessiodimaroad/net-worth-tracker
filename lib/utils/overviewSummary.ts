@@ -13,7 +13,6 @@
 import { answerPortfolioPulse } from '@/lib/utils/portfolioPulseNarrative';
 import { describeYearInvestmentsAnswer } from '@/lib/utils/yearInvestmentsNarrative';
 import {
-  annualPortfolioCostTotal,
   buildOverviewVerdict,
   describeLeadingClass,
   liquidityShare,
@@ -37,7 +36,8 @@ export const OVERVIEW_SECTION_IDS = {
   sintesi: 'panoramica-sintesi',
   cashflow: 'panoramica-cashflow',
   composizione: 'panoramica-composizione',
-  costi: 'panoramica-costi',
+  // «Conti» (owner, 2026-12-24): every account with its balance (`overview.cashAccounts`).
+  conti: 'panoramica-conti',
   obiettivo: 'panoramica-obiettivo',
   // «Verso il FIRE» (ES2, 2026-11-26): only for a viewer with FIRE off and a plan written (doc/essenziale/README.md § 5.7).
   fire: 'panoramica-fire',
@@ -157,7 +157,7 @@ export function describeOverviewAsides(overview: DashboardOverviewPayload): Reco
     [OVERVIEW_SECTION_IDS.sintesi]: 'cosa è liquidabile',
     [OVERVIEW_SECTION_IDS.cashflow]: stats ? 'entrate, spese e risparmio' : 'nessun dato questo mese',
     [OVERVIEW_SECTION_IDS.composizione]: classes.length > 0 ? 'per asset class' : 'nessun asset',
-    [OVERVIEW_SECTION_IDS.costi]: 'stima annua',
+    [OVERVIEW_SECTION_IDS.conti]: 'saldo di ogni conto',
     [OVERVIEW_SECTION_IDS.obiettivo]: goals.some((goal) => goal.currentValue < goal.targetAmount) ? 'in corso' : 'raggiunto',
     [OVERVIEW_SECTION_IDS.fire]: 'a che punto sono',
     [OVERVIEW_SECTION_IDS.spese]: stats && stats.topExpenseCategories.length > 0 ? 'le prime del mese' : 'nessuna spesa questo mese',
@@ -205,7 +205,7 @@ export function describeOverviewClosedAnswers(
 ): Record<OverviewSectionId, Narrative | null> {
   const stats = overview.expenseStats;
   const goals = overview.goalProgressList ?? (overview.goalProgress ? [overview.goalProgress] : []);
-  const { metrics, flags } = overview;
+  const { metrics } = overview;
 
   const liquid = liquidityShare(metrics.cashNetWorth, metrics.liquidInvestmentsNetWorth, metrics.totalValue);
   // Liquid can go below zero (cards and loans over the accounts): the typographic minus, never Intl's hyphen.
@@ -220,10 +220,9 @@ export function describeOverviewClosedAnswers(
 
   const composizione = describeLeadingClass(overview.charts.assetClassData);
 
-  const costi: Narrative | null =
-    flags.hasTERTracking || flags.hasStampDuty
-      ? [{ text: 'costo annuo ' }, { text: cachedFormatCurrencyEUR(annualPortfolioCostTotal(metrics), true), mono: true }]
-      : null;
+  const conti: Narrative | null = overview.cashAccounts
+    ? [{ text: 'sui conti ' }, { text: withTypographicMinus(overview.cashAccounts.total, cachedFormatCurrencyEUR(Math.abs(overview.cashAccounts.total), true)), mono: true }]
+    : null;
 
   const featuredGoal = goals[0];
   const obiettivo: Narrative | null = featuredGoal
@@ -240,7 +239,7 @@ export function describeOverviewClosedAnswers(
     [OVERVIEW_SECTION_IDS.sintesi]: sintesi,
     [OVERVIEW_SECTION_IDS.cashflow]: cashflow,
     [OVERVIEW_SECTION_IDS.composizione]: composizione,
-    [OVERVIEW_SECTION_IDS.costi]: costi,
+    [OVERVIEW_SECTION_IDS.conti]: conti,
     [OVERVIEW_SECTION_IDS.obiettivo]: obiettivo,
     // The figures come from the FIRE hook inside the tile, not from the payload: the row keeps its aside.
     [OVERVIEW_SECTION_IDS.fire]: null,

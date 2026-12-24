@@ -324,6 +324,8 @@ export const PATRIMONIO_SECTION_IDS = {
   strumenti: 'patrimonio-strumenti',
   // «Investito nel {anno}» (2026-12-23): present only when the ledger holds a trade.
   investito: 'patrimonio-investito',
+  // «Costi» (owner, 2026-12-24): moved here from the Panoramica, the page's last tile.
+  costi: 'patrimonio-costi',
 } as const;
 
 /** The row of one loan's «Mutuo» tile: a row opened before the first-visit migration closes after it (its id changes). */
@@ -400,6 +402,8 @@ export interface PatrimonioClosedAnswersInput {
   ownership?: OwnershipSummary | null;
   /** The year's purchases; null when the tile is absent. */
   investments?: YearInvestments | null;
+  /** The estimated yearly cost; null when the tile is absent. */
+  annualCost?: number | null;
 }
 
 /**
@@ -457,6 +461,8 @@ export function describePatrimonioClosedAnswers(input: PatrimonioClosedAnswersIn
   // The largest owner and its share (2026-10-17) — printed by no cell, no hero and no other row.
   answers[PATRIMONIO_SECTION_IDS.intestatari] = input.ownership ? describeOwnershipAnswer(input.ownership) : null;
   answers[PATRIMONIO_SECTION_IDS.investito] = input.investments ? describeYearInvestmentsAnswer(input.investments) : null;
+  answers[PATRIMONIO_SECTION_IDS.costi] =
+    input.annualCost == null ? null : [{ text: 'costo annuo ' }, { text: cachedFormatCurrencyEUR(input.annualCost, true), mono: true }];
 
   return answers;
 }

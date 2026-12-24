@@ -29,13 +29,6 @@ export const TREND_COMPARISON_IDS: readonly TrendComparisonId[] = ['media', 'pre
 export const TREND_MAX_AVERAGE_MONTHS = 12;
 /** A mean of one month is not a mean. */
 export const TREND_MIN_AVERAGE_MONTHS = 2;
-/** Below this many closed months no month is judged out of scale (D-CF6). */
-export const TREND_MIN_MONTHS_FOR_OUTLIERS = 6;
-/** The MAD never falls below this share of the median: near-identical months stay in (D-CF6). */
-export const TREND_MAD_FLOOR_SHARE = 0.05;
-/** Iglewicz–Hoaglin modified z-score threshold (NIST/SEMATECH e-Handbook § 1.3.5.17). */
-export const TREND_OUTLIER_Z = 3.5;
-
 /** Where the comparison is remembered on the device (`'media' | 'precedente' | 'annoPrima'`). */
 export const TREND_STORAGE_KEY = 'cashflow.andamento.confronto';
 
@@ -69,30 +62,16 @@ export interface TrendComparison {
   phrases: TrendComparisonPhrases;
 }
 
-/** A closed month with its whole spending (the unit of the normal-months mean). */
-export interface TrendMonthTotal {
+/** One closed month the mean can read, with its whole spending and whether the reader keeps it in. */
+export interface TrendAverageMonth {
+  /** 'YYYY-MM', the form `trendExcludedMonths` stores. */
+  key: string;
   year: number;
   month: number;
   total: number;
-}
-
-/** One end of the scissors on one day: the month that had spent the least (or the most) by then, and how much. */
-export interface TrendEnvelopePoint {
-  year: number;
-  month: number;
-  value: number;
-}
-
-/**
- * «La forbice di oggi» (D-CF36, § 5.2 point 5): for each day `d` of the axis the lowest and the highest cumulative
- * spending, among the months behind the mean, read at `d` (`readAt`), each with its month. Not the curves of the two
- * months with the smallest and the largest total: a light month can be the heaviest on the 10th.
- */
-export interface TrendEnvelope {
-  /** `daysInMonth` values: `low[d - 1]` is `basso(d)`. */
-  low: TrendEnvelopePoint[];
-  /** `daysInMonth` values: `high[d - 1]` is `alto(d)`. */
-  high: TrendEnvelopePoint[];
+  /** Its spending up to the period's own day (today in the running month), else the whole month. */
+  atDay: number;
+  included: boolean;
 }
 
 export interface SpendingTrend {
@@ -110,42 +89,16 @@ export interface SpendingTrend {
   scheduledTotal: number;
   /** The three comparisons, in the pill's order. */
   comparisons: TrendComparison[];
-  /** The scissors of the months behind the mean, day by day; null while the mean is off. */
-  envelope: TrendEnvelope | null;
-  /** The closed months left out of the mean as out of scale, in calendar order (empty: none). */
-  excluded: TrendMonthTotal[];
+  /** The closed months the mean can read, oldest first; the reader takes each one out or back in. */
+  averageMonths: TrendAverageMonth[];
 }
 
-export interface NormalMonthsSplit {
-  kept: number[];
-  excluded: number[];
-}
+/** 'YYYY-MM' of a month. */
+export const trendMonthKey = (year: number, month: number): string => `${year}-${String(month).padStart(2, '0')}`;
 
-/**
- * Which of the closed months' totals are «normal» (D-CF6, doc/cashflow-revisione/README.md § 5.2): with at
- * least 6 months, the modified z-score of Iglewicz and Hoaglin on the median and the MAD (the MAD floored at 5% of
- * the median); a month with |z| > 3.5 — in either direction — is left out WHOLE. Under 6 months nothing is
- * excluded. Returns indexes into `totals`.
- */
-export function splitNormalMonths(totals: readonly number[]): NormalMonthsSplit {
-  const all = totals.map((_, i) => i);
-  if (totals.length < TREND_MIN_MONTHS_FOR_OUTLIERS) return { kept: all, excluded: [] };
-  const median = (values: number[]): number => {
-    const sorted = [...values].sort((a, b) => a - b);
-    const mid = sorted.length >> 1;
-    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-  };
-  const m = median([...totals]);
-  const mad = median(totals.map((t) => Math.abs(t - m)));
-  const madStar = Math.max(mad, TREND_MAD_FLOOR_SHARE * m);
-  if (madStar <= 0) return { kept: all, excluded: [] };
-  const kept: number[] = [];
-  const excluded: number[] = [];
-  totals.forEach((total, i) => {
-    const z = (0.6745 * (total - m)) / madStar;
-    (Math.abs(z) > TREND_OUTLIER_Z ? excluded : kept).push(i);
-  });
-  return { kept, excluded };
+/** The stored list with `key` taken out of the mean, or put back. Sorted, so the same choice is stored one way. */
+export function toggleExcludedMonth(excluded: readonly string[], key: string): string[] {
+  return excluded.includes(key) ? excluded.filter((item) => item !== key) : [...excluded, key].sort();
 }
 
 // ─── Calendar helpers ─────────────────────────────────────────────────────────
@@ -218,8 +171,11 @@ const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 
 // ─── The trend ────────────────────────────────────────────────────────────────
 
-/** Builds every figure of the tile for `period` (a month) from the rows of the tab's window. */
-export function buildSpendingTrend(rows: readonly Expense[], period: TrendMonthPeriod, now: Date): SpendingTrend {
+/**
+ * Builds every figure of the tile for `period` (a month) from the rows of the tab's window. `excludedMonths`
+ * ('YYYY-MM') are the months the reader took out of the mean: nothing is left out on its own (owner, 2026-12-24).
+ */
+export function buildSpendingTrend(rows: readonly Expense[], period: TrendMonthPeriod, now: Date, excludedMonths: readonly string[] = []): SpendingTrend {
   const { year, month } = period;
   const daysInMonth = daysIn(year, month);
   const buckets = bucketRows(rows);
@@ -244,52 +200,36 @@ export function buildSpendingTrend(rows: readonly Expense[], period: TrendMonthP
   const averageIndexes: number[] = [];
   for (let index = averageStart; index <= lastClosed; index++) averageIndexes.push(index);
 
-  // The closed months, whole: the out-of-scale ones are left out of the mean (D-CF6), kept for the sentence.
   const closedMonths = averageIndexes.map((index) => {
     const monthly = cumulativeOf(buckets, Math.floor(index / 12), (index % 12) + 1);
     return { year: Math.floor(index / 12), month: (index % 12) + 1, total: monthly[monthly.length - 1] ?? 0, monthly };
   });
   const enough = closedMonths.length >= TREND_MIN_AVERAGE_MONTHS;
-  const split = splitNormalMonths(closedMonths.map((m) => m.total));
-  const keptMonths = enough ? split.kept.map((i) => closedMonths[i]) : [];
-  const excluded: TrendMonthTotal[] = enough ? split.excluded.map((i) => ({ year: closedMonths[i].year, month: closedMonths[i].month, total: closedMonths[i].total })) : [];
+  const averageMonths: TrendAverageMonth[] = enough
+    ? closedMonths.map(({ year: y, month: m, total, monthly }) => ({ key: trendMonthKey(y, m), year: y, month: m, total, atDay: today === null ? total : readAt(monthly, today), included: !excludedMonths.includes(trendMonthKey(y, m)) }))
+    : [];
+  const keptMonths = closedMonths.filter((_, i) => averageMonths[i]?.included);
   const meanSeries = new Array<number>(daysInMonth).fill(0);
   let meanTotal = 0;
   for (const kept of keptMonths) {
     for (let d = 1; d <= daysInMonth; d++) meanSeries[d - 1] += readAt(kept.monthly, d) / keptMonths.length;
     meanTotal += kept.total / keptMonths.length;
   }
-  const envelope: TrendEnvelope | null = (() => {
-    if (keptMonths.length === 0) return null;
-    const low: TrendEnvelopePoint[] = [];
-    const high: TrendEnvelopePoint[] = [];
-    for (let d = 1; d <= daysInMonth; d++) {
-      // Ties go to the earlier month for both ends: any pick is as good, and the same input always names the same month.
-      let lo: TrendEnvelopePoint | null = null;
-      let hi: TrendEnvelopePoint | null = null;
-      for (const kept of keptMonths) {
-        const value = readAt(kept.monthly, d);
-        if (lo === null || value < lo.value) lo = { year: kept.year, month: kept.month, value };
-        if (hi === null || value > hi.value) hi = { year: kept.year, month: kept.month, value };
-      }
-      low.push(lo as TrendEnvelopePoint);
-      high.push(hi as TrendEnvelopePoint);
-    }
-    return { low, high };
-  })();
-
   const average: TrendComparison = (() => {
     const months = keptMonths.length;
     const phrases: TrendComparisonPhrases = {
-      than: 'di un mese normale',
-      like: 'un mese normale',
-      short: 'un mese normale',
-      closes: 'Un mese normale chiude a',
+      than: 'della tua media',
+      like: 'la tua media',
+      short: 'la media',
+      closes: 'La media chiude a',
     };
     if (!enough) {
       return { id: 'media', label: 'Media', available: false, reason: 'Servono almeno 2 mesi chiusi', months: 0, series: null, total: null, phrases };
     }
-    return { id: 'media', label: `Media ${months} mesi`, available: true, reason: null, months, series: meanSeries, total: meanTotal, phrases };
+    if (months === 0) {
+      return { id: 'media', label: 'Media', available: false, reason: 'Hai tolto tutti i mesi dalla media', months: 0, series: null, total: null, phrases };
+    }
+    return { id: 'media', label: `Media ${months} ${months === 1 ? 'mese' : 'mesi'}`, available: true, reason: null, months, series: meanSeries, total: meanTotal, phrases };
   })();
 
   const single = (id: 'precedente' | 'annoPrima', target: { year: number; month: number }): TrendComparison => {
@@ -327,8 +267,7 @@ export function buildSpendingTrend(rows: readonly Expense[], period: TrendMonthP
     withCalendar,
     scheduledTotal,
     comparisons: [average, single('precedente', previous), single('annoPrima', yearAgo)],
-    envelope,
-    excluded,
+    averageMonths,
   };
 }
 
@@ -365,28 +304,6 @@ export function resolveTrendComparison(trend: SpendingTrend, stored: TrendCompar
   return remembered ?? available[0] ?? null;
 }
 
-/** The scissors on one day, both ends with their month. */
-export interface TrendScissors {
-  day: number;
-  low: TrendEnvelopePoint;
-  high: TrendEnvelopePoint;
-}
-
-/**
- * The scissors on `day` (1 … `daysInMonth`); null without an envelope or a day. Where the capsule stands at rest
- * (`scissorsRestDay`) and what the reading says both come from here.
- */
-export function scissorsAt(trend: SpendingTrend, day: number | null): TrendScissors | null {
-  if (!trend.envelope || day === null || day < 1 || day > trend.daysInMonth) return null;
-  return { day, low: trend.envelope.low[day - 1], high: trend.envelope.high[day - 1] };
-}
-
-/** Where the capsule rests (D-CF36): today in the running month, the last day in a closed one, nowhere ahead of today. */
-export function scissorsRestDay(trend: SpendingTrend): number | null {
-  if (trend.relation === 'current') return trend.today;
-  return trend.relation === 'past' ? trend.daysInMonth : null;
-}
-
 /** What the tile reads: the figures behind the sentence, unrounded. */
 export interface TrendReading {
   relation: SpendingTrend['relation'];
@@ -397,11 +314,6 @@ export interface TrendReading {
   spent: number;
   /** The month's spending dated after today (a future month: everything). */
   scheduled: number;
-  /**
-   * The scissors at the reading's day (today, or the last day of a closed month) — only while the mean is the
-   * comparison drawn and the month is not ahead of today (D-CF36).
-   */
-  scissors: TrendScissors | null;
   /** The monthly ceiling, only for a running or a future month (D-CF8); null otherwise. */
   cap: number | null;
   comparison: {
@@ -417,14 +329,12 @@ export interface TrendReading {
 
 export function readSpendingTrend(trend: SpendingTrend, chosen: TrendComparison | null, cap: number | null = null): TrendReading {
   const spent = trend.spent[trend.spent.length - 1] ?? 0;
-  const scissors = chosen?.id === 'media' ? scissorsAt(trend, scissorsRestDay(trend)) : null;
   const base = {
     relation: trend.relation,
     month: trend.month,
     day: trend.today,
     spent,
     scheduled: trend.scheduledTotal,
-    scissors,
     cap: trend.relation === 'past' || !cap || cap <= 0 ? null : cap,
   };
   if (!chosen || !chosen.series || chosen.total === null) return { ...base, comparison: null };
@@ -432,4 +342,54 @@ export function readSpendingTrend(trend: SpendingTrend, chosen: TrendComparison 
   // A past month is judged whole, a month in progress at the same day: the 31st against a 30-day month reads flat.
   const reference = trend.relation === 'past' ? chosen.total : readAt(chosen.series, trend.today ?? trend.daysInMonth);
   return { ...base, comparison: { comparison: chosen, reference, delta: spent - reference, total: chosen.total } };
+}
+
+// ─── The months one beside the other (owner, 2026-12-24; D-CF48) ──────────────
+
+/** The tile's two drawings: the month day by day, or every month at the same day. */
+export type TrendView = 'giorni' | 'mesi';
+
+/** Where the view is remembered on the device. */
+export const TREND_VIEW_STORAGE_KEY = 'cashflow.andamento.vista';
+
+export const parseTrendView = (raw: string | null | undefined): TrendView => (raw === 'mesi' ? 'mesi' : 'giorni');
+
+export interface MonthAtDay {
+  key: string;
+  year: number;
+  month: number;
+  value: number;
+  /** The period's own month, always the last point. */
+  current: boolean;
+}
+
+export interface MonthsAtDay {
+  /** The day every month is read at; null when each is read whole (a month already closed). */
+  day: number | null;
+  /** The kept closed months, oldest first, then the period's own. */
+  points: MonthAtDay[];
+  /** Over the kept CLOSED months only, so the month under way is read against them; null when none is kept. */
+  reference: { mean: number; min: number; max: number; months: number } | null;
+}
+
+/**
+ * Every month's spending up to the same day of the month. The months taken out of the mean are out of here too, one
+ * choice for both drawings; the mean is the very one the day-by-day chart draws at today. `null` when there is nothing
+ * to set side by side: a month not begun, or fewer than two closed ones.
+ */
+export function buildMonthsAtDay(trend: SpendingTrend): MonthsAtDay | null {
+  if (trend.relation === 'future' || trend.averageMonths.length === 0) return null;
+  const kept = trend.averageMonths.filter((item) => item.included);
+  const values = kept.map((item) => item.atDay);
+  return {
+    day: trend.today,
+    points: [
+      ...kept.map(({ key, year, month, atDay }) => ({ key, year, month, value: atDay, current: false })),
+      { key: trendMonthKey(trend.year, trend.month), year: trend.year, month: trend.month, value: trend.spent[trend.spent.length - 1] ?? 0, current: true },
+    ],
+    reference:
+      values.length === 0
+        ? null
+        : { mean: values.reduce((sum, value) => sum + value, 0) / values.length, min: Math.min(...values), max: Math.max(...values), months: values.length },
+  };
 }

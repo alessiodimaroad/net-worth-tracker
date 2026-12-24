@@ -1,5 +1,5 @@
 /**
- * «Dettaglio» — the two genuinely tabular server blocks of Cashflow › Dividendi, below the
+ * «Dettaglio» — the two genuinely tabular server blocks of Dividendi, below the
  * tile grid and behind a disclosure: DPS growth per instrument (one column per calendar year)
  * and total return per instrument.
  *

@@ -495,7 +495,7 @@ export function CashflowTab({
   const [syncAnnouncement, setSyncAnnouncement] = useState('');
   const announceSync = useCallback((text: string) => setSyncAnnouncement(text), []);
 
-  // `?tab=dividendi` (the old address) and the gear of Cashflow › Dividendi arrive with
+  // `?tab=dividendi` (the old address) and the gear of Dividendi arrive with
   // `focus=dividendi`: the tab opens on the Dividendi tile, the focus on its first control. Once,
   // when the tab mounts with the request (a tab change drops it from the URL).
   useEffect(() => {
@@ -1033,8 +1033,8 @@ export function CashflowTab({
           >
             <span>
               Le cedole indicizzate attendono il FOI del periodo: lo annunci dal calendario di{' '}
-              <Link href="/dashboard/cashflow?tab=dividends" className="text-foreground underline underline-offset-2">
-                Cashflow › Dividendi
+              <Link href="/dashboard/dividends" className="text-foreground underline underline-offset-2">
+                Dividendi
               </Link>
               , cedola per cedola.
             </span>

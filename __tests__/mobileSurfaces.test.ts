@@ -3,7 +3,7 @@
  * routes in `lib/constants/navigation.ts`. The census is plain `.mjs` and reads the JSON, so the two
  * are held equal here (as `perfRoutes.test.ts` holds `perf/routes.json`): a page added to the shell
  * and not to the census, or a surface the shell no longer has (`/dashboard/dividends` never
- * existed — Dividendi is `?tab=dividends` of Cashflow), fails this file. And every surface has a
+ * existed — Dividendi was `?tab=dividends` of Cashflow until 2026-12-24), fails this file. And every surface has a
  * budget at each of the three viewports, with no budget for a surface that is not listed.
  *
  * Seen red on 2026-10-10 with a surface on `/dashboard/dividends` added to the JSON (three cases)

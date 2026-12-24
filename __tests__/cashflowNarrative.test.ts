@@ -26,8 +26,6 @@ import {
   TRACKING_CLOSED_ASIDES,
   TRACKING_REST_LABEL_CLOSING,
   TRACKING_REST_LABEL_FIGURES,
-  describeTrackingScope,
-  scheduledScope,
   buildCashflowVerdict,
   describeCategoryShare,
   describeComparisonPhrase,
@@ -361,10 +359,9 @@ describe('buildCashflowVerdict', () => {
 
 /**
  * Where a phone cuts the verdict (since 2026-10-12; The Binding-Clause Rule, and with no strip the
- * sentence whole) and the scope line under the strip. Seen red on 2026-10-12 with `leadLength` set to the
+ * sentence whole). Seen red on 2026-10-12 with `leadLength` set to the
  * first sentence in every branch (the no-calendar case then kept «Ad agosto hai messo da parte…»
- * on the first screen beside the three cells that restate it), and with `describeTrackingScope`
- * returning `null` whatever the slice.
+ * on the first screen beside the three cells that restate it).
  */
 describe('the phone cut of the verdict and the scope line', () => {
   const CALENDAR: ScheduledSlice = { count: 3, expenses: 1850, income: 500, throughMonth: 12 };
@@ -405,17 +402,6 @@ describe('the phone cut of the verdict and the scope line', () => {
     expect(splitVerdict(empty).rest).toEqual([]);
     const transfers = buildCashflowVerdict({ ...INPUT, totals: { income: 0, expenses: 0, net: 0, savingsRate: null, coverageRatio: null, transferCount: 2 } });
     expect(transfers.leadLength).toBeUndefined();
-  });
-
-  it('should write the scope line without the leading space, and none without a calendar', () => {
-    const scope = describeTrackingScope(AUGUST, NOW, CALENDAR)!;
-    expect(plain(scope)).toBe('Nel totale ci sono ancora 1.850 € di spese e 500 € di entrate già in calendario da qui a fine mese.');
-    expect(scope[0].text).not.toMatch(/^\s/);
-    expect(describeTrackingScope(AUGUST, NOW, NOTHING_SCHEDULED)).toBeNull();
-    // A slice with a count and no amount (transfers ahead) is no calendar either.
-    expect(describeTrackingScope(AUGUST, NOW, { count: 1, expenses: 0, income: 0, throughMonth: 9 })).toBeNull();
-    // The scope is `scheduledSentence` trimmed, and nothing else: the two say the same words.
-    expect(plain(scheduledScope(CALENDAR, 'a fine mese'))).toBe(plain(scheduledSentence(CALENDAR, 'a fine mese'))!.trimStart());
   });
 
   it('should keep the closed rows in words', () => {

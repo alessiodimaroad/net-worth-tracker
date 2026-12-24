@@ -172,17 +172,20 @@ describe('groupExpensesByCostCenter', () => {
       expense({ id: 'b', date: new Date(2026, 2, 5), amount: -50, costCenterId: 'vacanze' }),
       expense({ id: 'a', date: new Date(2026, 1, 1), amount: -20, costCenterId: 'vacanze' }),
       expense({ id: 'r', date: new Date(2026, 3, 1), amount: 15, costCenterId: 'vacanze' }), // a refund: linked, not spending
+      expense({ id: 'i', date: new Date(2026, 3, 1), amount: 40, type: 'income', costCenterId: 'vacanze' }),
       expense({ id: 'n', date: new Date(2026, 3, 2), amount: -9 }), // no center at all
     ];
     const grouped = groupExpensesByCostCenter(rows, centers);
     expect(grouped.vacanze.spending.map((e) => e.id)).toEqual(['a', 'b']);
-    expect(grouped.vacanze.linkedCount).toBe(3);
+    // The refund (spending with a positive amount) is neither: only a row of type income is.
+    expect(grouped.vacanze.income.map((e) => e.id)).toEqual(['i']);
+    expect(grouped.vacanze.linkedCount).toBe(4);
   });
 
   it('returns an EMPTY entry for a center without rows, never undefined', () => {
     const grouped = groupExpensesByCostCenter([], centers);
-    expect(grouped.auto).toEqual({ spending: [], linkedCount: 0 });
-    expect(grouped.vacanze).toEqual({ spending: [], linkedCount: 0 });
+    expect(grouped.auto).toEqual({ spending: [], income: [], linkedCount: 0 });
+    expect(grouped.vacanze).toEqual({ spending: [], income: [], linkedCount: 0 });
   });
 
   it('drops a row naming a center the list does not hold — it lands in NO entry', () => {

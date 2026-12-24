@@ -7,6 +7,7 @@
     { "name": "Analisi spese", "href": "/dashboard/analisi" },
     { "name": "Buste paga", "href": "/dashboard/buste-paga" },
     { "name": "Rendimenti", "href": "/dashboard/performance" },
+    { "name": "Dividendi", "href": "/dashboard/dividends" },
     { "name": "Storico", "href": "/dashboard/history" },
     { "name": "Hall of Fame", "href": "/dashboard/hall-of-fame" },
     { "name": "Allocazione", "href": "/dashboard/allocation" },

@@ -60,7 +60,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   oldest and of the newest row (two one-document reads, `['expenses', uid, 'bounds']`). The period pickers take their
   years from it (`listExpenseYears`), CONTIGUOUS from the oldest to the newest — a year with no row in between is
   offered too, and opens on an empty period.
-- **Who has NO window, by declared need**: Centri di Costo and «Collega spese…» (a centre is lifetime), and Analisi's
+- **Who has NO window, by declared need**: Centri di Costo and «Collega voci…» (a centre is lifetime), and Analisi's
   «Storico» mode (D-TM19: Spese maggiori sums a series over the whole history). Analisi's three modes on a year read
   their year's rows and the monthly totals since 2026-11-23 (§ Monthly totals below); until then the page read the
   whole collection by the owner's decision of 2026-09-30. **Measure before giving a page a window**: a window pays
@@ -370,7 +370,7 @@ On a row that uses one, `amount` is what counts in the month and `cashAmount` wh
   reads, so the fallback can only copy its size: change `periodRows` or `PeriodPicker`'s height, change it too).
   Until that day the two fallbacks were cells alone and a deep link jumped 52 px (Dividendi at 390), 56 (Divisione at
   390) and 4 (Divisione at 1440); `e2e/lazyTabLanding.ts` holds the geometry. A value imported from a tab module into
-  the page puts it back in the initial graph — types only. A deep link (`?tab=dividends`) pays one chunk request
+  the page puts it back in the initial graph — types only. A deep link (`?tab=split`) pays one chunk request
   before the tab's own reads.
 - **Five composed tabs in ONE DOM** (2026-10-12): every panel is `forceMount`, so the five verdicts and their
   rows live together. Each tab owns a `useMobileSections` controller with its `tab` — the memory is per tab

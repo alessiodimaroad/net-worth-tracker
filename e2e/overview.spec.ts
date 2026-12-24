@@ -100,6 +100,11 @@ test('lays the page on two columns at 1440: «Quanto ho» on the left, «Come va
   // The expenses' eyebrow starts inside the first screen (934 px before the reorder).
   expect(expenses.y).toBeLessThan(900);
 
+  // Every account with its balance, and the total (owner, 2026-12-24); Costi is Patrimonio's.
+  const conti = page.getByRole('region', { name: 'Conti', exact: true });
+  await expect(conti).toContainText(/Conto Fenicottero[\s\S]*9\.000,00[\s\S]*Conto Ornitorinco[\s\S]*3\.000,00[\s\S]*Totale[\s\S]*12\.000,00/);
+  await expect(page.getByRole('region', { name: 'Costi', exact: true })).toHaveCount(0);
+
   // Intestatari: a closed row at 1440 too, open on a click.
   const trigger = page.locator('#panoramica-intestatari-trigger');
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');

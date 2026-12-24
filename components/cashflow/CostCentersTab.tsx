@@ -243,7 +243,7 @@ export function CostCentersTab({ active }: CostCentersTabProps) {
     // refuses a conditional expression inside a try/catch.
     const deletedMessage =
       unlinkedCount > 0
-        ? `"${center.name}" eliminato · ${unlinkedCount} ${unlinkedCount === 1 ? 'spesa scollegata resta' : 'spese scollegate restano'} in Cashflow`
+        ? `"${center.name}" eliminato · ${unlinkedCount} ${unlinkedCount === 1 ? 'voce scollegata resta' : 'voci scollegate restano'} in Cashflow`
         : `"${center.name}" eliminato`;
     try {
       await deleteCostCenter(ownerId, center.id);
@@ -254,7 +254,7 @@ export function CostCentersTab({ active }: CostCentersTabProps) {
     } catch (error) {
       console.error('Error deleting cost center:', error);
       // What did NOT happen first (the user's doubt after a failed delete), then the cause.
-      toast.error(`"${center.name}" non è stato eliminato, e nessuna spesa è stata scollegata. ${describeWriteError(error)}`);
+      toast.error(`"${center.name}" non è stato eliminato, e nessuna voce è stata scollegata. ${describeWriteError(error)}`);
     }
   };
 
@@ -281,6 +281,7 @@ export function CostCentersTab({ active }: CostCentersTabProps) {
           costCenter={selectedCenter}
           linkedExpenseCount={byCenter[selectedCenter.id]?.linkedCount ?? 0}
           expenses={byCenter[selectedCenter.id]?.spending ?? EMPTY_EXPENSES}
+          income={byCenter[selectedCenter.id]?.income ?? EMPTY_EXPENSES}
           onBack={backToList}
           onEdit={openEdit}
           onDelete={handleDelete}

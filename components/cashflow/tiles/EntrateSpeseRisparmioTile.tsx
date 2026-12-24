@@ -9,8 +9,8 @@ import {
   type PeriodDelta,
   type SavingsCell,
 } from '@/lib/utils/tracciamentoSummary';
-import { formatPercentageIt, withTypographicMinus } from '@/lib/utils/formatters';
-import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
+import { useElementWidth } from '@/lib/hooks/useElementWidth';
+import { cachedFormatCurrencyEUR, formatEuroMinus, formatPercentageIt, withTypographicMinus } from '@/lib/utils/formatters';
 import { cn } from '@/lib/utils';
 import { Tile, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
@@ -20,11 +20,6 @@ import { FlowBarsChart } from './FlowBarsChart';
 
 /** The one block of this tile a phone's strip lifts: the trio's three values (doc/guide/cashflow-tracciamento.md). */
 export type CashflowPeriodoLiftedBlock = typeof TRACKING_TRIO_BLOCK;
-
-/** Narrows `liftedBlocks(strip, id)` at the call site (the convention of `LIFTED_FIGURE_CLASS`). */
-export function isCashflowPeriodoLiftedBlock(block: string): block is CashflowPeriodoLiftedBlock {
-  return block === TRACKING_TRIO_BLOCK;
-}
 
 export type FlowsView = 'flussi' | 'risparmio';
 
@@ -64,7 +59,7 @@ interface EntrateSpeseRisparmioTileProps {
   /** The Risparmio view's three figures (`selectSavingsCells`). */
   savingsCells: SavingsCell[];
   /**
-   * The blocks the phone's strip already prints (`liftedBlocks(strip, id).filter(isCashflowPeriodoLiftedBlock)`):
+   * The blocks the page's head already prints (D-CF46):
    * the trio's three values hide below `desktop:`, its rate and deltas stay (The Lifted-Figure Rule).
    */
   liftedFigures?: readonly CashflowPeriodoLiftedBlock[];
@@ -77,22 +72,30 @@ const VIEW_W = 600;
 const VIEW_H = 140;
 const BAR_SHARE = 0.62;
 
+/** «1.650 €», and «1,7k» where a slot is a phone's: the amount over its bar. */
+const compactThousands = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 1, useGrouping: 'always' });
+function barAmount(net: number, narrow: boolean): string {
+  const size = Math.abs(net);
+  return withTypographicMinus(net, narrow ? (size >= 1000 ? `${compactThousands.format(size / 1000)}k` : compactThousands.format(Math.round(size))) : cachedFormatCurrencyEUR(size, true));
+}
+
 /**
- * The savings rate per month: a surplus above the zero line, a deficit below it (the loss colour). Months
- * without income draw no bar (a missing denominator is not a zero); a month still in the calendar is drawn
- * lighter. NO line for the mean: it is a figure of the tile (D-CF12). Hand-written SVG like `FlowBarsChart`.
+ * The euro put aside per month (owner, 2026-12-24): a surplus above the zero line, a deficit below it (the loss
+ * colour), the amount printed at the bar's end, the rate on hover. A month still in the calendar is drawn lighter. NO line for the mean: it is a figure of the tile (D-CF12). Hand-written SVG like `FlowBarsChart`.
  */
 function SavingsBars({ months, highlightKey, onSelectMonth }: { months: MonthFlow[]; highlightKey: string | null; onSelectMonth?: EntrateSpeseRisparmioTileProps['onSelectMonth'] }) {
-  const rates = months.map((m) => m.savingsRate ?? 0);
-  const top = Math.max(...rates, 1);
-  const bottom = Math.min(...rates, 0);
+  const amounts = months.map((m) => m.net);
+  const top = Math.max(...amounts, 1);
+  const bottom = Math.min(...amounts, 0);
   const span = top - bottom;
-  const yOf = (rate: number) => ((top - rate) / span) * VIEW_H;
+  const yOf = (value: number) => ((top - value) / span) * VIEW_H;
+  const [widthRef, width] = useElementWidth();
+  const narrow = width === null || width / months.length < 58;
   const baseline = yOf(0);
   const slot = VIEW_W / months.length;
   const barWidth = slot * BAR_SHARE;
   const rateText = (rate: number) => withTypographicMinus(rate, formatPercentageIt(Math.abs(rate), 0));
-  const label = months.map((m) => `${m.label}: ${m.savingsRate === null ? 'nessuna entrata' : rateText(m.savingsRate)}`).join('; ');
+  const label = months.map((m) => `${m.label}: ${formatEuroMinus(m.net)}`).join('; ');
 
   const hover = useChartHover(months.length, 'slot');
   const hovered = hover.index !== null ? months[hover.index] : null;
@@ -101,7 +104,9 @@ function SavingsBars({ months, highlightKey, onSelectMonth }: { months: MonthFlo
   return (
     <div className="flex flex-1 flex-col">
       <div
-        className={cn('relative min-h-[88px] flex-1 desktop:min-h-[120px]', onSelectMonth && 'cursor-pointer')}
+        ref={widthRef}
+        // The amounts live in the padding above the tallest bar and, with a deficit, below the deepest one.
+        className={cn('relative min-h-[112px] flex-1 pt-4 desktop:min-h-[144px]', bottom < 0 && 'pb-4', onSelectMonth && 'cursor-pointer')}
         onClick={
           onSelectMonth
             ? (event) => {
@@ -114,24 +119,46 @@ function SavingsBars({ months, highlightKey, onSelectMonth }: { months: MonthFlo
         }
         {...(hover.enabled ? hover.handlers : {})}
       >
-        <svg viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full" role="img" aria-label={`Tasso di risparmio per mese. ${label}`}>
+        <div className="relative h-full">
+        <svg viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full" role="img" aria-label={`Risparmio per mese. ${label}`}>
           <CurrentSlotBand index={months.findIndex((m) => m.key === highlightKey)} slot={slot} height={VIEW_H} />
           {hover.index !== null && <rect x={hover.index * slot} y={0} width={slot} height={VIEW_H} fill="var(--foreground)" opacity={0.06} />}
           {months.map((month, i) => {
-            if (month.savingsRate === null) return null;
-            const rate = month.savingsRate;
-            const y = rate >= 0 ? yOf(rate) : baseline;
-            const height = Math.max(Math.abs(yOf(rate) - baseline), 1);
+            if (month.net === 0) return null;
+            const y = month.net >= 0 ? yOf(month.net) : baseline;
+            const height = Math.max(Math.abs(yOf(month.net) - baseline), 1);
             const dim = month.scheduled ? 0.45 : highlightKey !== null && month.key !== highlightKey ? 0.6 : 1;
             return (
               <g key={month.key}>
-                <title>{`${month.label}: ${rateText(rate)}`}</title>
-                <rect x={i * slot + (slot - barWidth) / 2} y={y} width={barWidth} height={height} fill={rate < 0 ? 'var(--sign-chart-loss)' : 'var(--flow-in)'} fillOpacity={dim} />
+                <title>{`${month.label}: ${formatEuroMinus(month.net)}`}</title>
+                <rect x={i * slot + (slot - barWidth) / 2} y={y} width={barWidth} height={height} fill={month.net < 0 ? 'var(--sign-chart-loss)' : 'var(--flow-in)'} fillOpacity={dim} />
               </g>
             );
           })}
           <line x1={0} y1={baseline} x2={VIEW_W} y2={baseline} stroke="var(--border)" vectorEffect="non-scaling-stroke" />
         </svg>
+          {months.map((month, i) => {
+            const text = barAmount(month.net, narrow);
+            if (Math.abs(month.net) < 0.5) return null;
+            const edge = (yOf(month.net) / VIEW_H) * 100;
+            return (
+              <span
+                key={month.key}
+                aria-hidden="true"
+                data-savings-amount
+                className={cn(
+                  'pointer-events-none absolute -translate-x-1/2 whitespace-nowrap font-mono font-semibold leading-none tabular-nums',
+                  narrow ? 'text-[10px]' : 'text-[12px]',
+                  month.net < 0 ? 'text-destructive' : 'text-positive',
+                  month.scheduled && 'opacity-70',
+                )}
+                style={{ left: `${((i + 0.5) / months.length) * 100}%`, ...(month.net < 0 ? { top: `calc(${edge}% + 4px)` } : { bottom: `calc(${100 - edge}% + 4px)` }) }}
+              >
+                {text}
+              </span>
+            );
+          })}
+        </div>
         {hovered && hover.index !== null && (
           <ChartHoverTip x={(hover.index + 0.5) / months.length} label={`${hovered.label} ${hovered.year}${hovered.scheduled ? ' · in calendario' : ''}`}>
             <span className={cn('font-mono text-[13px] font-semibold tabular-nums', hovered.savingsRate === null ? 'text-muted-foreground' : hovered.savingsRate < 0 ? 'text-destructive' : 'text-positive')}>

@@ -1,4 +1,4 @@
-# Cashflow › Dividendi e cedole
+# Dividendi e cedole
 
 > **Quando aprire questa guida** — chi tocca `components/dividends/*` (la tab, le tessere, la
 > tabella, il calendario), le pure `lib/utils/{dividendAnalytics,dividendiNarrative,couponUtils}.ts`,
@@ -11,9 +11,16 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 
 - **Dividendi**: `components/dividends/DividendTrackingTab.tsx` + `tiles/*` + `DividendiDettaglio.tsx`, pure `lib/utils/{dividendAnalytics,dividendiNarrative,dividendEligibility}.ts` (`resolveDividendFloor` = the ONE floor under a scraped dividend), `lib/hooks/useDividendStats.ts` (`useDividendRegistry` for the page's list, `useDividendStats` for the tab's measures: ONE request) → `app/api/dividends/stats/route.ts`; registry and coupons `components/dividends/{DividendTable,DividendCalendar,DividendDialog,DividendDetailsDialog,DividendRecordDetailsDialog,InflationRateDialog,ProvisionalCouponBanner}.tsx`, `lib/utils/couponUtils.ts` (`resolveCoupon` for both mechanisms, `resolveInflationIndexation`, `hasCouponPayments`, the coefficient lookups), `lib/services/couponScheduling.ts`, `lib/utils/{dividendEntitlement,couponRecord}.ts`, `lib/server/dividendLedgerSync.ts`, `types/dividend.ts`
 - **Suites to run after a change here — Dividendi / cron** (moved from `AGENTS.md` § Commands on 2026-09-30): `dividendUseCase`, `dividendProcessor`, `dividendEntitlement`, `dividendLedgerSync`, `dividendScrapeRoute`, `dividendManualCorrectionRoute`, `dividendAccount`, `dividendIncomeService`, `floatNoise` · **Email** `monthlyEmailService`
-- **Suites to run after a change here — Cashflow › Dividendi** (moved from `AGENTS.md` § Commands on 2026-09-30): `dividendAnalytics`, `dividendiNarrative` (with `describeDividendiClosedAnswers`, the landscape index), `tabletComposition` (+ `patrimonioNarrative` for the articles) · **The stats route** `dividendStatsRoute` (its answer pinned on a fixture, 2026-10-05)
+- **Suites to run after a change here — Dividendi** (moved from `AGENTS.md` § Commands on 2026-09-30): `dividendAnalytics`, `dividendiNarrative` (with `describeDividendiClosedAnswers`, the landscape index), `tabletComposition` (+ `patrimonioNarrative` for the articles) · **The stats route** `dividendStatsRoute` (its answer pinned on a fixture, 2026-10-05)
 
-## Cashflow › Dividendi (`components/dividends/DividendTrackingTab.tsx`, `components/dividends/tiles/*`)
+## Dove sta (2026-12-24)
+
+`/dashboard/dividends`, the last entry of Investimenti (area of the view `dividendi`); until then a tab of Cashflow, whose old
+address `?tab=dividends` is a `replace` redirect. No figure and no read changed: a payment received still writes its income
+row in Cashflow. Its memory is `mobile-sections:dividendi`, its settings stay in Impostazioni › Cashflow (the gear).
+Where this guide still says «tab» read «page».
+
+## Dividendi (`app/dashboard/dividends/page.tsx`, `components/dividends/DividendTrackingTab.tsx`, `components/dividends/tiles/*`)
 - **RECEIVED AND ANNOUNCED ARE NEVER ONE FIGURE.** A dividend whose `paymentDate` is in the future is
   a promise, not income: it is counted, totalled and coloured apart on every surface — its own chip in
   the hero, two `tfoot` rows in the table, a muted amount and an «Attesa» badge in the row, a fainter
@@ -277,7 +284,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   seen red on the page that made two).
 - **The date bounds of that route only ever narrowed `periodStats`.** `yieldOnCostAssets`,
   `totalReturnAssets` and `dividendGrowthData` are TTM/all-time whatever is passed — do not add a
-  range expecting them to move (§ Cashflow › Dividendi).
+  range expecting them to move (§ Dividendi).
 - **Per-type badge colours are gone** (`dividendTypeBadgeColor` deleted): six literal Tailwind palettes
   stayed the same hue on every theme and made the type the loudest thing in a list about money. Type is
   plain text on a neutral outline; only `--warning*` colours anything there (announced / provisional).

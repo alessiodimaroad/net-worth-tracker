@@ -20,7 +20,6 @@ import { endOfMonthBound, getItalyDate, getItalyDateIso, getItalyMonth, getItaly
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { getCategoryKey, getCategoryName, resolveDisplayLabels } from '@/lib/utils/expenseGrouping';
 import { MONTH_NAMES } from '@/lib/constants/months';
-import type { StripFigure } from '@/lib/utils/verdictStrip';
 
 // ─── The phone composition: the ids and the strip (since 2026-10-12) ──────────
 
@@ -59,42 +58,6 @@ export const FEED_PAGE_SIZE = 20;
  */
 export function growFeedWindow({ stored, shown, page = FEED_PAGE_SIZE }: { stored: number; shown: number; page?: number }): number {
   return Math.max(stored, shown) + page;
-}
-
-/**
- * The three figures under the title on a phone — the trio of THE tile, lifted whole (the
- * PERIOD's totals, calendar included, which is why the page passes `describeTrackingScope` as
- * the verdict's `scope`): Entrate opens the income categories, Spese the spending ones, Risparmio
- * the savings history. Each prints EXACTLY what `CashflowKpiTrio` prints (`__tests__/
- * tracciamentoSummary.test.ts` holds the identity): the compact euro, `text-positive` on an income
- * above zero, `text-destructive` on spending above zero, the «−» of the trio on a negative net and
- * no colour on it. Nothing in, nothing out: `[]` with income and spending at zero (the verdict
- * then says «Nessun movimento registrato.» whole).
- */
-export function selectTracciamentoStrip({ totals }: { totals: PeriodCashflowTotals }): StripFigure[] {
-  if (totals.income <= 0 && totals.expenses <= 0) return [];
-  const lifts = { section: TRACKING_SECTION_IDS.periodo, block: TRACKING_TRIO_BLOCK };
-  return [
-    {
-      label: 'Entrate',
-      value: totals.income,
-      format: 'currency',
-      decimals: 2,
-      ...(totals.income > 0 ? { tone: 'positive' as const } : {}),
-      opens: TRACKING_SECTION_IDS.entrate,
-      lifts,
-    },
-    {
-      label: 'Spese',
-      value: totals.expenses,
-      format: 'currency',
-      decimals: 2,
-      ...(totals.expenses > 0 ? { tone: 'negative' as const } : {}),
-      opens: TRACKING_SECTION_IDS.spese,
-      lifts,
-    },
-    { label: 'Risparmio', value: totals.net, format: 'currency', decimals: 2, opens: TRACKING_SECTION_IDS.periodo, lifts },
-  ];
 }
 
 // ─── Period totals ────────────────────────────────────────────────────────────

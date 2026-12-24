@@ -66,7 +66,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   NEW center's idle reading teaches the feature's entry point — the expense form's «Centro di Costo» field under
   «Impostazioni avanzate» (`LINK_FIELD`, said once in the narrative and reused by the empty verdicts and the
   empty Centri tile). The ceiling's hint promises NO notification: nothing sends one.
-- **A center is filled AND corrected from its detail** (2026-09-18). «Collega spese…» (`LinkExpensesDialog`, `lg`)
+- **A center is filled AND corrected from its detail** (2026-09-18). «Collega voci…» (`LinkExpensesDialog`, `lg`)
   links many expenses in ONE confirm; a row of «Movimenti collegati» opens its expense in `ExpenseDialog` (the form
   Tracciamento uses, with its own reconciliation and invalidations) and «Scollega» takes it out of the center in
   place (`useArmedDelete`, the consequence in the row, ONE live region for the tile); a row of a series asks «solo
@@ -141,6 +141,16 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   a center sits in Centri AND in Dormienti when idle, so a spec scopes the locator to the tile
   (`getByRole('region', { name: 'Centri', exact: true })`) or `.first()` trips strict mode.
 
+## Entrate e «Le tue analisi» (2026-12-24)
+
+- **A center takes income too**: «Collega voci…» lists incomes beside expenses (a green «+»), and so does Movimenti. The
+  COST never nets them: verdict, ceiling, ranking and Totale read the expenses alone (`CostCenterRows.income` is kept apart).
+- **«Le tue analisi»** (`tiles/AnalisiCentroTile.tsx`, pure `lib/utils/costCenterCharts.ts`): the reader adds the charts they
+  want, saved on the center (`CostCenter.charts`, `updateCostCenterCharts`): «Entrate e uscite» with the difference, and three
+  pies with the total in the middle (Uscite per categoria, Uscite per sottocategoria, Entrate per categoria). Booked rows up to
+  today, like the cost; a pie shows up to eight slices, the rest is «Altre N». An unknown id read from Firestore is ignored.
+- Suites: `costCenterCharts`, `costCenterLinking`; browser «Aggiungi un grafico» in `e2e/cashflow.centri.spec.ts`.
+
 ## Composizione mobile
 
 Composed on 2026-10-12 (PR #454; its spec, retired the same day, is in `git log -- doc/mobile/`; the primitives in doc/guide/hall-of-fame.md § Composizione mobile): the list and the detail are each one sequence, the desktop DOM (the `order-*` of both went that day — DESIGN.md → The First-Screen Rule). The rules are DESIGN.md's (§ 5 → Small-Screen Composition: The First-Screen, Lifted-Figure, Closed-Row and Binding-Clause Rules); here is what this page does with them. Not reached, and declared: the spec's «≤ 1,5 screens» at 390 — the fixture measures 1,55 (doc/guide/prima-schermata-misure.md § Il fixture).
@@ -167,4 +177,4 @@ Composed on 2026-10-12 (PR #454; its spec, retired the same day, is in `git log 
 ## Per-page blind spots
 
 - **The detail's rows are remembered for every centre at once** (2026-10-12): a Movimenti collegati opened on one centre is open on the next, because the memory is the page's (`cost-centers-center`), not the centre's — the list keeps its own.
-- **Centri di Costo**: **habitual spending typed by hand (fuel) is not foreseen** — a window's end is booked + calendar, by decision; two centers saved with the same colour before 2026-09-18 stay the same colour until one is edited (no backfill); «Per categoria» is not rendered for a center with one category (it would repeat the hero) and Ciclo di vita takes its columns; the expense form lists an archived center only on the expense already linked to it; «Collega spese…» is disabled on an archived center and offers no refund (a positive amount — see above) and no income; its list is the account's WHOLE expense history read once per open (`useExpenses`, ~1500 rows on the real account, 50 shown at a time); «Annulla» lives as long as its toast; the list's «Media 12 mesi» and the detail's «Al mese» are two magnitudes on purpose (trailing year / 12 vs whole cost / months since the first expense); an annual ceiling has no crossing day (`crossedOn` is monthly only); «Al mese» divides by the calendar months since the first expense (an idle project reads as a lower monthly cost, by design); «in totale» counts rows dated up to today (a future row is «in calendario»); the subcategory lens and the movements window (25 + «Mostra altre») are per-center, session-only state.
+- **Centri di Costo**: **habitual spending typed by hand (fuel) is not foreseen** — a window's end is booked + calendar, by decision; two centers saved with the same colour before 2026-09-18 stay the same colour until one is edited (no backfill); «Per categoria» is not rendered for a center with one category (it would repeat the hero) and Ciclo di vita takes its columns; the expense form lists an archived center only on the expense already linked to it; «Collega voci…» is disabled on an archived center and offers no refund (a positive amount — see above) and no income; its list is the account's WHOLE expense history read once per open (`useExpenses`, ~1500 rows on the real account, 50 shown at a time); «Annulla» lives as long as its toast; the list's «Media 12 mesi» and the detail's «Al mese» are two magnitudes on purpose (trailing year / 12 vs whole cost / months since the first expense); an annual ceiling has no crossing day (`crossedOn` is monthly only); «Al mese» divides by the calendar months since the first expense (an idle project reads as a lower monthly cost, by design); «in totale» counts rows dated up to today (a future row is «in calendario»); the subcategory lens and the movements window (25 + «Mostra altre») are per-center, session-only state.

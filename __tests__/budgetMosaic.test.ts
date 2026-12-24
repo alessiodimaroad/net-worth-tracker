@@ -25,9 +25,10 @@ import {
   layoutMosaic,
   layoutReadableMosaic,
   worstAspect,
-  type MosaicScope,
+  buildCategoryEntries,
+  summarizeMosaicTotals,
 } from '@/lib/utils/budgetMosaic';
-import { describeCellAria, describeCellChip, describeBudgetMosaic, describeExcludedLine, describeMosaicAnswer } from '@/lib/utils/budgetMosaicNarrative';
+import { describeCategoryEntries, describeCellAria, describeCellChip, describeBudgetMosaic, describeExcludedLine, describeMosaicAnswer, describeUnbudgetedSpending } from '@/lib/utils/budgetMosaicNarrative';
 import { narrativeToText as rawText } from '@/lib/utils/narrative';
 import { resolveTrackingBudget } from '@/lib/utils/trackingBudget';
 
@@ -75,8 +76,8 @@ const ITEMS: BudgetItem[] = [
   budget({ scope: 'category', categoryId: 'ris', categoryName: 'Ristoranti', amount: 150 }),
 ];
 
-function mosaic(rows: Expense[], scope: MosaicScope = { kind: 'all' }, items = ITEMS, ceiling: number | null = 2000) {
-  return buildBudgetMosaic({ spending: collectMosaicSpending(rows, NOW), items, ceiling, budgetsOn: true, scope });
+function mosaic(rows: Expense[], items = ITEMS, ceiling: number | null = 2000) {
+  return buildBudgetMosaic({ spending: collectMosaicSpending(rows, NOW), items, ceiling, budgetsOn: true });
 }
 
 const cell = (m: ReturnType<typeof mosaic>, label: string) => {
@@ -125,34 +126,74 @@ describe('«Fuori dal budget» (criterion 2)', () => {
   });
 });
 
-describe('the drill into a category (criterion 3)', () => {
-  const m = mosaic(fixture(), { kind: 'category', categoryId: 'ali' });
+describe('a category opened on its entries (D-CF47)', () => {
+  const open = (categoryId: string, rows = fixture(), items = ITEMS, budgetsOn = true) => buildCategoryEntries(rows, { categoryId, items, budgetsOn, now: NOW });
 
-  it('makes the category budget the frame, the sub-category budget a container and the others full', () => {
-    expect(m.frame).toEqual({ label: 'Alimentari', kind: 'budget', amount: 450 });
-    expect(cell(m, 'Supermercato')).toMatchObject({ kind: 'budget', size: 300, left: 200 });
-    expect(cell(m, 'Mercato')).toMatchObject({ kind: 'category', size: 20 });
-    // 450 − 300 − 20 = 130 for the sub-categories without a budget; 200 + 130 = 330 left in Alimentari.
-    expect(m.free).toBeCloseTo(130, 6);
-    expect(m.remaining).toBeCloseTo(330, 6);
+  it('lists every entry per sub-category, the largest first, and adds up to its cell', () => {
+    const alimentari = open('ali')!;
+    expect(alimentari).toMatchObject({ name: 'Alimentari', used: 120, budget: 450 });
+    expect(alimentari.groups.map((g) => [g.name, g.used, g.budget, g.entries.length])).toEqual([['Supermercato', 100, 300, 1], ['Mercato', 20, null, 1]]);
+    expect(alimentari.used).toBe(cell(mosaic(fixture()), 'Alimentari').used);
+    expect(narrativeToText(describeCategoryEntries(alimentari, true))).toBe('Alimentari: 120 € di 450 €, restano 330 €.');
   });
 
-  it('reads the category', () => {
-    expect(narrativeToText(describeBudgetMosaic(m)!)).toBe('Alimentari: 120 € di 450 €, restano 330 €. Supermercato ne ha 200 €; per le sottocategorie senza budget 130 €.');
+  it('puts the newest entry first, marks what is ahead, and lists «fuori dal budget» out of the total', () => {
+    const rows = fixture([
+      row({ amount: -10, date: day(25), categoryId: 'ali', categoryName: 'Alimentari', subCategoryId: 'mer', subCategoryName: 'Mercato' }),
+      row({ amount: -40, date: day(5), categoryId: 'ali', categoryName: 'Alimentari', excludeFromBudget: true }),
+    ]);
+    const alimentari = open('ali', rows)!;
+    expect(alimentari.used).toBe(130);
+    const market = alimentari.groups.find((g) => g.name === 'Mercato')!;
+    expect(market.entries.map((e) => [e.amount, e.ahead])).toEqual([[10, true], [20, false]]);
+    const loose = alimentari.groups.find((g) => g.id === NO_SUBCATEGORY_ID)!;
+    expect(loose).toMatchObject({ name: 'Senza sottocategoria', used: 0 });
+    expect(loose.entries[0].excluded).toBe(true);
   });
 
-  it('marks a category with sub-categories as drillable, one without as not', () => {
-    const root = mosaic(fixture());
-    expect(cell(root, 'Alimentari').drillable).toBe(true);
-    expect(cell(root, 'Ristoranti').drillable).toBe(false);
+  it('keeps a sub-category budget with no entry, and has nothing to open for an unknown category', () => {
+    const items = [budget({ scope: 'subcategory', categoryId: 'cas', categoryName: 'Casa', subCategoryId: 'luc', subCategoryName: 'Luce', amount: 60 })];
+    expect(open('cas', fixture(), items)).toMatchObject({ name: 'Casa', used: 0, budget: 60, groups: [{ name: 'Luce', budget: 60, entries: [] }] });
+    expect(open('nope')).toBeNull();
   });
 
-  it('frames a category without budget on what it used, with no empty space', () => {
-    const rows = fixture([row({ amount: -30, date: day(7), categoryId: 'ris', categoryName: 'Ristoranti', subCategoryId: 'pra', subCategoryName: 'Pranzo' })]);
-    const d = mosaic(rows, { kind: 'category', categoryId: 'ris' }, ITEMS.filter((i) => i.categoryId !== 'ris'));
-    expect(d.frame).toEqual({ label: 'Ristoranti', kind: 'plain', amount: 210 });
-    expect(d.remaining).toBe(0);
-    expect(d.cells.find((c) => c.subCategoryId === NO_SUBCATEGORY_ID)?.label).toBe('Senza sottocategoria');
+  it('says a category without a budget, and nothing of budgets in a closed period', () => {
+    expect(narrativeToText(describeCategoryEntries(open('aff')!, true))).toBe('Affitto: 900 €, senza budget.');
+    expect(narrativeToText(describeCategoryEntries(open('ali', fixture(), ITEMS, false)!, false))).toBe('Alimentari: 120 €.');
+  });
+});
+
+describe('budgets only on the sub-categories (D-CF47)', () => {
+  // Alimentari without a budget of its own: Supermercato 300 + Mercato 50 = 350, used 120.
+  const items = [
+    budget({ scope: 'subcategory', categoryId: 'ali', categoryName: 'Alimentari', subCategoryId: 'sup', subCategoryName: 'Supermercato', amount: 300 }),
+    budget({ scope: 'subcategory', categoryId: 'ali', categoryName: 'Alimentari', subCategoryId: 'mer', subCategoryName: 'Mercato', amount: 50 }),
+    budget({ scope: 'category', categoryId: 'bol', categoryName: 'Bollette', amount: 1200, period: 'annual' }),
+  ];
+  const m = mosaic(fixture(), items);
+
+  it('reads their sum as the category budget', () => {
+    expect(cell(m, 'Alimentari')).toMatchObject({ kind: 'budget', budget: 350, left: 230 });
+  });
+
+  it('says «senza budget», and «budget annuale» where the budget is the year\'s', () => {
+    expect(describeCellChip(cell(m, 'Affitto'))).toEqual({ text: 'senza budget', tone: 'none' });
+    expect(describeCellChip(cell(m, 'Bollette'))?.text).toBe('budget annuale');
+    expect(describeCellChip(cell(m, 'Affitto'), false)).toBeNull();
+    expect(plain(describeCellAria(cell(m, 'Affitto')))).toBe('Affitto 900 €, senza budget');
+  });
+});
+
+describe('the totals (D-CF47)', () => {
+  it('measures the spending against the sum of the budgets, and says what has none', () => {
+    // Used 1.300; budgets 450 + 150 = 600; over 700; Affitto 900 + Bollette 100 = 1.000 without a budget.
+    const totals = summarizeMosaicTotals(mosaic(fixture()))!;
+    expect(totals).toEqual({ spent: 1300, budgets: 600, difference: 700, unbudgeted: 1000 });
+    expect(narrativeToText(describeUnbudgetedSpending(totals)!)).toBe('Nel conto ci sono 1.000 € di categorie senza un budget mensile.');
+  });
+
+  it('has none without a monthly budget', () => {
+    expect(summarizeMosaicTotals(mosaic(fixture(), []))).toBeNull();
   });
 });
 
@@ -176,28 +217,10 @@ describe('the ceiling exceeded (criterion 4)', () => {
   });
 });
 
-describe('«Altre N» (criterion 5)', () => {
+it('keeps every small category on its own (D-CF47, no «Altre N»)', () => {
   const small = (id: string, amount: number) => row({ amount: -amount, date: day(7), categoryId: id, categoryName: id.toUpperCase() });
-
-  it('keeps one small category (39 € < 2% of 2.000 = 40) on its own', () => {
-    const m = mosaic(fixture([small('x', 39)]));
-    expect(m.cells.some((c) => c.label === 'X')).toBe(true);
-    expect(m.cells.some((c) => c.kind === 'others')).toBe(false);
-  });
-
-  it('merges two small ones into «Altre 2», but never one of 40 €', () => {
-    const m = mosaic(fixture([small('x', 39), small('y', 10), small('z', 40)]));
-    const others = m.cells.find((c) => c.kind === 'others')!;
-    expect(others.label).toBe('Altre 2');
-    expect(others.used).toBe(49);
-    expect(others.members).toEqual([{ label: 'X', amount: 39 }, { label: 'Y', amount: 10 }]);
-    expect(m.cells.some((c) => c.label === 'Z')).toBe(true);
-  });
-
-  it('never merges a cell in the calendar, nor a budget', () => {
-    const m = mosaic(fixture([small('x', 5), row({ amount: -5, date: day(25), categoryId: 'w', categoryName: 'W' })]));
-    expect(m.cells.some((c) => c.kind === 'others')).toBe(false);
-  });
+  const m = mosaic(fixture([small('x', 39), small('y', 10)]));
+  expect(m.cells.map((c) => c.label)).toEqual(['Affitto', 'Alimentari', 'Ristoranti', 'Bollette', 'X', 'Y']);
 });
 
 describe('the squarified layout (criterion 6)', () => {
@@ -271,14 +294,14 @@ describe('P5: budgets with more room than the ceiling leaves (D-CF33)', () => {
 
 describe('scenarios (§ 5.5 rule 6)', () => {
   it('only budgets: no frame, room only in the budgets', () => {
-    const m = mosaic(fixture(), { kind: 'all' }, ITEMS, null);
+    const m = mosaic(fixture(), ITEMS, null);
     expect(m.frame).toBeNull();
     expect(m.remaining).toBe(330);
     expect(narrativeToText(describeBudgetMosaic(m)!)).toBe('Nei budget restano 330 € ad Alimentari.');
   });
 
   it('nothing set, or a closed month: only where the money went', () => {
-    const closed = buildBudgetMosaic({ spending: collectMosaicSpending(fixture(), NOW), items: ITEMS, ceiling: 2000, budgetsOn: false, scope: { kind: 'all' } });
+    const closed = buildBudgetMosaic({ spending: collectMosaicSpending(fixture(), NOW), items: ITEMS, ceiling: 2000, budgetsOn: false });
     expect(closed.frame).toBeNull();
     expect(closed.cells.every((c) => c.kind !== 'budget')).toBe(true);
     // 900 of 1.300 = 69%; the first three (900 + 180 + 120) = 92%.
@@ -300,7 +323,7 @@ describe('the year mosaic and the rows at 390', () => {
 
   it('lists the budgets from the fullest and the rest without budget', () => {
     const m = mosaic(fixture());
-    const rows = buildBudgetRows(m, collectMosaicSpending(fixture(), NOW));
+    const rows = buildBudgetRows(m);
     // Ristoranti 180/150 = 1,2 before Alimentari 120/450.
     expect(rows.budgets.map((r) => r.label)).toEqual(['Ristoranti', 'Alimentari']);
     expect(rows.unbudgeted.map((r) => r.label)).toEqual(['Affitto', 'Bollette']);
@@ -317,20 +340,20 @@ describe('the label fit', () => {
 });
 
 describe('every cell readable (D-CF44)', () => {
-  const item = (name: string, value: number, figure: string, chip: boolean) => ({ value, label: { name, figure, chip } });
+  const item = (name: string, value: number, figure: string, chip: string | null) => ({ value, label: { name, figure, chip } });
   /** Invented figures in the shape of the report: eight categories, the last one worth 1% of the whole. */
   const MONTH = [
-    item('Casa', 820, '810 di 820 €', true),
-    item('Altro', 300, '300 €', false),
-    item('Tempo Libero & Svaghi', 290, '290 di 200 €', true),
-    item('Spesa Alimentare', 270, '130 di 270 €', true),
-    item('Abbonamenti & Trasporti', 130, '130 di 120 €', true),
-    item('Shopping Personale', 70, '40 di 70 €', true),
-    item('Salute', 20, '0 di 20 €', true),
+    item('Casa', 820, '810 di 820 €', '−144 €'),
+    item('Altro', 300, '300 €', 'senza budget'),
+    item('Tempo Libero & Svaghi', 290, '290 di 200 €', '−144 €'),
+    item('Spesa Alimentare', 270, '130 di 270 €', '−144 €'),
+    item('Abbonamenti & Trasporti', 130, '130 di 120 €', '−144 €'),
+    item('Shopping Personale', 70, '40 di 70 €', '−144 €'),
+    item('Salute', 20, '0 di 20 €', '−144 €'),
   ];
 
   it.each([300, 420, 640, 1340])('shows every whole label at %i px, inside the mosaic and with no overlap', (w) => {
-    const { rects, height, whole } = layoutReadableMosaic(MONTH, 0, w, { min: 250, max: 520 }, 4);
+    const { rects, height, whole } = layoutReadableMosaic(MONTH, 0, w, { min: 250, max: 640 }, 4);
     expect(whole).toBe(true);
     expect(rects).toHaveLength(MONTH.length);
     for (const r of rects) {
@@ -342,21 +365,32 @@ describe('every cell readable (D-CF44)', () => {
   });
 
   it('leaves the areas in euro, and the height alone, when every label already fits', () => {
-    const cells = [item('Casa', 600, '600 €', false), item('Svago', 400, '400 €', false)];
-    const { rects, height } = layoutReadableMosaic(cells, 0, 600, { min: 250, max: 520 }, 4);
+    const cells = [item('Casa', 600, '600 €', null), item('Svago', 400, '400 €', null)];
+    const { rects, height } = layoutReadableMosaic(cells, 0, 600, { min: 250, max: 640 }, 4);
     expect(height).toBe(250);
     expect(rects.map((r) => Math.round(r.w * r.h))).toEqual([90000, 60000]);
   });
 
+  it('grows before it lets the smallest category pass for a larger one (D-CF47)', () => {
+    // At 640 px Salute is 1% of the month: the taller mosaic gives it less of the whole than the lowest one would.
+    const share = (max: number) => {
+      const { rects, height } = layoutReadableMosaic(MONTH, 0, 640, { min: 250, max }, 4);
+      const r = rects.find((x) => MONTH[x.index].label.name === 'Salute')!;
+      return { share: (r.w * r.h) / (640 * height), height };
+    };
+    expect(share(640).height).toBeGreaterThan(share(250).height);
+    expect(share(640).share).toBeLessThan(share(250).share);
+  });
+
   it('keeps the frame\'s empty space and says when nothing can hold the labels', () => {
-    const { rects } = layoutReadableMosaic([item('Casa', 500, '500 €', false)], 500, 600, { min: 250, max: 520 }, 4);
+    const { rects } = layoutReadableMosaic([item('Casa', 500, '500 €', null)], 500, 600, { min: 250, max: 640 }, 4);
     expect(rects).toHaveLength(1);
     expect(Math.round(rects[0].w * rects[0].h)).toBe(75000);
-    expect(layoutReadableMosaic(MONTH, 0, 60, { min: 250, max: 520 }, 4)).toMatchObject({ whole: false, height: 250 });
+    expect(layoutReadableMosaic(MONTH, 0, 60, { min: 250, max: 640 }, 4)).toMatchObject({ whole: false, height: 250 });
   });
 
   it('names what is past a budget with «+» and what is left with «−», in words for a screen reader', () => {
-    const base = { key: 'c', kind: 'budget', label: 'Svago', spent: 0, scheduled: 0, used: 126, budget: 270, left: 144, drawnLeft: 144, over: 0, size: 270, scheduledDays: [], drillable: false } as const;
+    const base = { key: 'c', kind: 'budget', label: 'Svago', spent: 0, scheduled: 0, used: 126, budget: 270, left: 144, drawnLeft: 144, over: 0, size: 270, scheduledDays: [], categoryId: 'c' } as const;
     const cell = { ...base, scheduledDays: [] as number[] };
     const chipText = (c: typeof cell | object) => plain(describeCellChip({ ...cell, ...c })?.text ?? null);
     expect(describeCellChip(cell)?.tone).toBe('left');
@@ -364,6 +398,6 @@ describe('every cell readable (D-CF44)', () => {
     expect(plain(describeCellAria(cell))).toBe('Svago 126 di 270 €, restano 144 €');
     expect(chipText({ used: 286, budget: 200, left: 0, over: 86 })).toBe('+86 €');
     expect(chipText({ used: 270, left: 0 })).toBeNull();
-    expect(chipText({ budget: null, left: 0 })).toBeNull();
+    expect(chipText({ budget: null, left: 0 })).toBe('senza budget');
   });
 });

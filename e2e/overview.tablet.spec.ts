@@ -3,8 +3,8 @@
  * one spec, two projects — `tablet` (768×1024, two columns, the pill) and `tablet-landscape`
  * (1024×768, the stage: the answer on the left, the index on the right, the folder row) — branching on
  * the width. Base account with the overview response patched on the wire (`e2e/overviewFixture.ts`:
- * `hasTERTracking` on and no goal, so SEVEN closed rows — Sintesi, Cashflow, Composizione, Costi,
- * Spese, Entrate, Asset; no Intestatari, since the fixture names one household member only and one
+ * no goal, so EIGHT closed rows — Cashflow, Entrate, Investito, Spese, Composizione, Asset, Conti,
+ * Sintesi; no Intestatari, since the fixture names one household member only and one
  * member splits nothing (solo fork, 2026-10-20, `isOwnershipEnabled`).
  *
  * What a browser alone can prove: the columns at 768 and the landscape stage (the verdict and THE tile
@@ -46,14 +46,14 @@ import {
 const LEAD_ID = 'panoramica-patrimonio';
 /** The eight rows of the patched payload (no goal), in DOM order — no Intestatari with one household member (2026-10-20). */
 const ROW_IDS = [
-  'panoramica-sintesi',
   'panoramica-cashflow',
-  'panoramica-composizione',
-  'panoramica-costi',
-  'panoramica-spese',
   'panoramica-entrate',
-  'panoramica-asset',
   'panoramica-investito',
+  'panoramica-spese',
+  'panoramica-composizione',
+  'panoramica-asset',
+  'panoramica-conti',
+  'panoramica-sintesi',
 ] as const;
 
 // Framer's entrance and the panels' spring off: every box is read where it lands.
@@ -100,7 +100,7 @@ test.describe('Panoramica, composed for a tablet', () => {
     if (isLandscape(page)) {
       await expectLandscapeStage(page, main(page), ROW_IDS);
     } else {
-      // Sintesi, left alone before the open Cashflow, takes the whole row too.
+      // Cashflow, left alone before the open Entrate, takes the whole row too.
       await expectNoHalfCells(page, gridOf(page, LEAD_ID), ROW_IDS);
     }
   });

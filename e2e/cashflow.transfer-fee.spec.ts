@@ -81,6 +81,8 @@ async function openNewTransfer(page: Page) {
 /** Opens the planted transfer's edit form from the Tabella view and waits for its fee to be read. */
 async function editPlanted(page: Page) {
   const table = await openTable(page);
+  // The row restored from the persisted cache still names a fee cleared a moment ago: wait for the fresh read.
+  await expect(page.getByText(/sto rileggendo/).filter({ visible: true })).toHaveCount(0, { timeout: 30_000 });
   await table.getByRole('button', { name: `Modifica ${NOTE}`, exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'Modifica trasferimento', exact: true })).toBeVisible();

@@ -261,6 +261,9 @@ export interface Asset {
   // AL20 (D-AL6): 'EUR' = the instrument's dollar (or other) exposure is hedged into euro. Absent = not hedged.
   // Read by Esposizione › Valute (it wins over the curated row) and offered to the Simulazioni's hedge switches.
   currencyHedge?: 'EUR';
+  // Type 'cash' only: the account holds meal vouchers, and this is what one is worth (lib/utils/mealVouchers.ts).
+  // Absent = an ordinary account. `quantity` stays in euro.
+  mealVouchers?: MealVoucherValue[];
   isin?: string; // ISIN code for dividend scraping (optional)
   // The cash account this instrument's dividends and coupons credit (lib/utils/dividendAccount.ts).
   // Absent → the default in Impostazioni › Dividendi; neither → the income row moves no account.
@@ -277,6 +280,12 @@ export interface Asset {
   updatedAt: Date;
 }
 
+/** What one meal voucher is worth, for the credits dated from `from` (ISO day) on; the first value has no start. */
+export interface MealVoucherValue {
+  value: number;
+  from?: string;
+}
+
 export interface AssetFormData {
   ticker: string;
   displayTicker?: string | null;
@@ -290,6 +299,7 @@ export interface AssetFormData {
   taxRate?: number; // Tax rate percentage for unrealized gains (e.g., 26 for 26%)
   totalExpenseRatio?: number; // Total Expense Ratio (TER) as a percentage (e.g., 0.20 for 0.20%)
   currencyHedge?: 'EUR'; // AL20: hedged into euro (absent = not hedged)
+  mealVouchers?: MealVoucherValue[]; // the account holds meal vouchers (see Asset)
   stampDutyExempt?: boolean; // If true, asset is excluded from stamp duty (imposta di bollo) calculation
   includeInHistoryTables?: boolean; // If true, asset appears in Anno Corrente and Storico price/value tables regardless of cost basis tracking
   currentPrice: number;

@@ -13,7 +13,6 @@ import { narrativeToText } from '@/lib/utils/narrative';
 import { buildTrackingBudgetVerdict, describeCeilingClosing } from '@/lib/utils/cashflowNarrative';
 import {
   resolveTrackingBudget,
-  selectNoCeilingStrip,
   selectTrackingBudgetStrip,
   type TrackingBudgetReading,
 } from '@/lib/utils/trackingBudget';
@@ -187,11 +186,5 @@ describe('the budget verdict — words and strip', () => {
   it('should leave «In calendario» out when nothing is ahead', () => {
     const strip = selectTrackingBudgetStrip(budgetReading(fixture().filter((r) => r.categoryName !== 'Bollette')));
     expect(strip.map((f) => f.label)).toEqual(['Restano', 'Al giorno']);
-  });
-
-  it('should print Spese · Entrate without a ceiling', () => {
-    const strip = selectNoCeilingStrip({ totals: { income: 3000, expenses: 1500 } });
-    expect(strip.map((f) => f.label)).toEqual(['Spese', 'Entrate']);
-    expect(selectNoCeilingStrip({ totals: { income: 0, expenses: 0 } })).toEqual([]);
   });
 });

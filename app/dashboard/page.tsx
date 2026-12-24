@@ -62,7 +62,7 @@ import {
 import { SintesiTile } from '@/components/dashboard/overview/SintesiTile';
 import { CashflowTile } from '@/components/dashboard/overview/CashflowTile';
 import { ComposizioneTile } from '@/components/dashboard/overview/ComposizioneTile';
-import { CostiTile } from '@/components/dashboard/overview/CostiTile';
+import { ContiTile } from '@/components/dashboard/overview/ContiTile';
 import { ObiettivoTile } from '@/components/dashboard/overview/ObiettivoTile';
 import { VersoIlFireTileSkeleton } from '@/components/dashboard/overview/VersoIlFireTileSkeleton';
 import { lazyComponent } from '@/components/ui/lazy-component';
@@ -104,19 +104,21 @@ import { describeReadFailure, resolveSurfaceState } from '@/lib/utils/statesNarr
  *   Desktop (12 col, R3 2026-11-21): «Quanto ho» (7) | «Come va il mese» (5), each with its label
  *                     Patrimonio(7, 2 rows)              | Cashflow(5)
  *                                                        | Entrate(5)
- *                     Composizione(3) | Asset principali(4) | Spese(5, 2 rows)
- *                     Sintesi(3) | Costi(2) | Obiettivo(2)  |
- *                     Portafogli(12, only with separate portfolios)
- *                     Investito nel {anno}(12, low)
+ *                     Portafogli(7, only with some)      | Spese(5, 2 rows)
+ *                     Investito nel {anno}(7)            |
+ *                     Composizione(4) | Asset principali(4)      | Conti(4, 2 rows)
+ *                     Sintesi(8)                                 |
+ *                     (neither Portafogli nor Investito: Composizione stands beside Spese)
+ *                     Obiettivo · Verso il FIRE (12, or 6 and 6)
  *                     Intestatari(12, a closed row)
  *                     Placed with `col-start`/`row-start`, never `order-*`: the DOM is unchanged.
  *   Below desktop:    ONE sequence, the DOM above (DESIGN.md → The First-Screen Rule;
  *                     since 2026-10-11): title → the strip of three figures → «Il perché» →
  *                     Patrimonio, open, its chips lifted and its curve at 120px → «Il resto della
- *                     pagina» → Sintesi, Cashflow, Composizione, Costi, Obiettivo, Spese, Entrate,
- *                     Asset principali as closed rows (`useMobileSections`; doc/guide/panoramica.md
- *                     § Composizione mobile). No `order-*`: Sintesi reads before Cashflow on a phone
- *                     as it does at 1440.
+ *                     pagina» → Cashflow, Entrate, Portafogli, Investito, Spese, Composizione,
+ *                     Asset principali, Conti, Sintesi, Obiettivo as closed rows (`useMobileSections`; doc/guide/panoramica.md
+ *                     § Composizione mobile). No `order-*`. The order is the owner's (2026-12-24);
+ *                     Costi lives in Patrimonio.
  *
  * Data still flows through the single overview payload (`useDashboardOverview`); the verdict
  * and every reading are derived from it, nothing is fetched separately.
@@ -140,10 +142,6 @@ const VersoIlFireTile = lazyComponent<{ collapse?: TileCollapse; asideWhenClosed
   import('@/components/dashboard/overview/VersoIlFireTile').then((module) => module.VersoIlFireTile),
 );
 
-/** Row 5 of the 1440 grid holds seven columns: Sintesi, then the tiles beside it share the other four. */
-const ROW5_SPAN = { 4: 'desktop:col-span-4', 2: 'desktop:col-span-2' } as const;
-const ROW5_START = { 4: 'desktop:col-start-4', 6: 'desktop:col-start-6' } as const;
-
 /**
  * Every row of the phone composition, in the DOM's order (The Closed-Row Rule): every tile but
  * Patrimonio, which is THE tile and never closes (The First-Screen Rule). Module-level, as the controller
@@ -152,24 +150,24 @@ const ROW5_START = { 4: 'desktop:col-start-4', 6: 'desktop:col-start-6' } as con
  * ever carries `failed`.
  */
 const OVERVIEW_SECTIONS: readonly SectionSpec[] = [
-  { id: OVERVIEW_SECTION_IDS.sintesi, eyebrow: 'Sintesi patrimoniale' },
   { id: OVERVIEW_SECTION_IDS.cashflow, eyebrow: 'Cashflow' },
-  { id: OVERVIEW_SECTION_IDS.composizione, eyebrow: 'Composizione' },
-  { id: OVERVIEW_SECTION_IDS.costi, eyebrow: 'Costi' },
-  { id: OVERVIEW_SECTION_IDS.obiettivo, eyebrow: 'Obiettivi' },
-  { id: OVERVIEW_SECTION_IDS.fire, eyebrow: 'Verso il FIRE' },
-  { id: OVERVIEW_SECTION_IDS.spese, eyebrow: 'Spese per categoria' },
   { id: OVERVIEW_SECTION_IDS.entrate, eyebrow: 'Entrate per categoria' },
-  { id: OVERVIEW_SECTION_IDS.asset, eyebrow: 'Asset principali' },
   { id: OVERVIEW_SECTION_IDS.portafogli, eyebrow: 'Portafogli' },
   { id: OVERVIEW_SECTION_IDS.investito, eyebrow: "Investito nell'anno" },
+  { id: OVERVIEW_SECTION_IDS.spese, eyebrow: 'Spese per categoria' },
+  { id: OVERVIEW_SECTION_IDS.composizione, eyebrow: 'Composizione' },
+  { id: OVERVIEW_SECTION_IDS.asset, eyebrow: 'Asset principali' },
+  { id: OVERVIEW_SECTION_IDS.conti, eyebrow: 'Conti' },
+  { id: OVERVIEW_SECTION_IDS.sintesi, eyebrow: 'Sintesi patrimoniale' },
+  { id: OVERVIEW_SECTION_IDS.obiettivo, eyebrow: 'Obiettivi' },
+  { id: OVERVIEW_SECTION_IDS.fire, eyebrow: 'Verso il FIRE' },
   { id: OVERVIEW_SECTION_IDS.intestatari, eyebrow: 'Intestatari' },
 ];
 
 /** The rows the payload renders — one `SectionSpec` per tile present, the DOM's order kept. */
-function resolveOverviewSections(present: { costs: boolean; goals: boolean; fire: boolean; expenseStats: boolean; ownership: boolean; portfolios: boolean; investments: boolean }): readonly SectionSpec[] {
+function resolveOverviewSections(present: { accounts: boolean; goals: boolean; fire: boolean; expenseStats: boolean; ownership: boolean; portfolios: boolean; investments: boolean }): readonly SectionSpec[] {
   return OVERVIEW_SECTIONS.filter((section) => {
-    if (section.id === OVERVIEW_SECTION_IDS.costi) return present.costs;
+    if (section.id === OVERVIEW_SECTION_IDS.conti) return present.accounts;
     if (section.id === OVERVIEW_SECTION_IDS.obiettivo) return present.goals;
     if (section.id === OVERVIEW_SECTION_IDS.fire) return present.fire;
     if (section.id === OVERVIEW_SECTION_IDS.spese || section.id === OVERVIEW_SECTION_IDS.entrate) return present.expenseStats;
@@ -289,7 +287,7 @@ export default function DashboardPage() {
 
   // The rows of the phone composition (The Closed-Row Rule, since 2026-10-11): one per tile present, in the
   // DOM's order; at 1440 every `collapse()` is `undefined` and the page is the page of every width.
-  const costsVisible = Boolean(overview && (overview.flags.hasTERTracking || overview.flags.hasStampDuty));
+  const hasAccounts = Boolean(overview?.cashAccounts);
   const goals = useMemo(
     () => overview?.goalProgressList ?? (overview?.goalProgress ? [overview.goalProgress] : []),
     [overview],
@@ -300,20 +298,25 @@ export default function DashboardPage() {
   // Panoramica reads what it always did.
   const { data: planSettings } = useSettings(ownerId, { enabled: !showFireArea });
   const hasVersoIlFire = !showFireArea && isFirePlanFilled(planSettings);
-  // Four tiles do not fit the row's four columns: Costi gives way to «Verso il FIRE» at 1440 (it stays a closed row below).
-  const costsShownAtDesktop = costsVisible && !(hasGoals && hasVersoIlFire);
-  const row5Tiles = [costsShownAtDesktop, hasGoals, hasVersoIlFire].filter(Boolean).length;
-  const row5Span = row5Tiles === 1 ? 4 : 2;
-  const row5Start = (position: number) => (position === 0 ? 4 : 6) as 4 | 6;
-  const goalsPosition = costsShownAtDesktop ? 1 : 0;
-  const firePosition = (costsShownAtDesktop ? 1 : 0) + (hasGoals ? 1 : 0);
+  // At 1440 Portafogli and Investito stand beside «Spese per categoria», or take the row without it.
+  const besideSpese = hasExpenseStats ? 'desktop:col-span-7' : 'desktop:col-span-12';
   // The Intestatari tile exists only when a held asset names a person (2026-10-17).
   const hasOwnership = Boolean(overview?.ownership);
   const hasPortfolios = Boolean(overview?.portfolioPulse);
   const hasInvestments = Boolean(overview?.yearInvestments);
+  // With neither Portafogli nor Investito, Composizione takes their place beside «Spese per categoria»: no hole there.
+  const composizioneBesideSpese = hasExpenseStats && !hasPortfolios && !hasInvestments;
+  // Sintesi under Composizione and Asset principali while Conti runs beside them; in their row otherwise.
+  const sintesiCell = overview?.cashAccounts
+    ? composizioneBesideSpese
+      ? 'desktop:col-span-4 desktop:col-start-9 desktop:row-start-6'
+      : 'desktop:col-span-8 desktop:col-start-1 desktop:row-start-7'
+    : composizioneBesideSpese
+      ? 'desktop:col-span-8 desktop:col-start-5 desktop:row-start-6'
+      : 'desktop:col-span-4 desktop:col-start-9 desktop:row-start-6';
   const overviewSections = useMemo(
-    () => resolveOverviewSections({ costs: costsVisible, goals: hasGoals, fire: hasVersoIlFire, expenseStats: hasExpenseStats, ownership: hasOwnership, portfolios: hasPortfolios, investments: hasInvestments }),
-    [costsVisible, hasGoals, hasVersoIlFire, hasExpenseStats, hasOwnership, hasPortfolios, hasInvestments],
+    () => resolveOverviewSections({ accounts: hasAccounts, goals: hasGoals, fire: hasVersoIlFire, expenseStats: hasExpenseStats, ownership: hasOwnership, portfolios: hasPortfolios, investments: hasInvestments }),
+    [hasAccounts, hasGoals, hasVersoIlFire, hasExpenseStats, hasOwnership, hasPortfolios, hasInvestments],
   );
   const sections = useMobileSections({ route: 'panoramica', sections: overviewSections });
   // At 768 the same rows on two columns, in landscape in the index (since 2026-10-16): the rows present ARE the order.
@@ -613,17 +616,6 @@ export default function DashboardPage() {
           <PageRest sections={sections} className={REST_CELL_CLASS} />
 
           <div
-            className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.sintesi), 'desktop:col-start-1 desktop:row-start-5', row5Tiles > 0 ? 'desktop:col-span-3' : 'desktop:col-span-7')}
-          >
-            <SintesiTile
-              metrics={overview.metrics}
-              hasCostBasisTracking={overview.flags.hasCostBasisTracking}
-              collapse={sections.collapse(OVERVIEW_SECTION_IDS.sintesi)}
-              asideWhenClosed={asides[OVERVIEW_SECTION_IDS.sintesi]}
-            />
-          </div>
-
-          <div
             className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.cashflow), 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-2', !expenseStats && 'desktop:row-span-2')}
           >
             {expenseStats ? (
@@ -650,8 +642,66 @@ export default function DashboardPage() {
             )}
           </div>
 
+          {expenseStats && (
+            <div
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.entrate), 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-3')}
+            >
+              <CategoryTile
+                eyebrow="Entrate per categoria"
+                total={expenseStats.currentMonth.income}
+                categories={expenseStats.topIncomeCategories}
+                reading={incomeReading}
+                scheduledCaption={incomeScheduledCaption}
+                color="var(--flow-in)"
+                emptyCopy="Nessuna entrata registrata questo mese."
+                onSelectCategory={openCategoryInAnalisi}
+                footer={analisiFooter}
+                collapse={sections.collapse(OVERVIEW_SECTION_IDS.entrate)}
+                asideWhenClosed={asides[OVERVIEW_SECTION_IDS.entrate]}
+              />
+            </div>
+          )}
+
+          {/* «Quanto sta guadagnando ogni portafoglio?» (owner, 2026-12-23): absent without separate portfolios. */}
+          {overview.portfolioPulse && (
+            <div
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.portafogli), 'desktop:col-start-1 desktop:row-start-4', !overview.yearInvestments && 'desktop:row-span-2', besideSpese)}
+            >
+              <PortafogliOggiTile pulse={overview.portfolioPulse} linked={showAllocazione} collapse={sections.collapse(OVERVIEW_SECTION_IDS.portafogli)} />
+            </div>
+          )}
+
+          {/* «Quanto ho messo nei titoli quest'anno?» (owner, 2026-12-23): a low band; absent without a trade in the ledger. */}
+          {overview.yearInvestments && (
+            <div
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.investito), 'desktop:col-start-1', overview.portfolioPulse ? 'desktop:row-start-5' : 'desktop:row-start-4 desktop:row-span-2', besideSpese)}
+            >
+              <InvestitoTile summary={overview.yearInvestments} wide collapse={sections.collapse(OVERVIEW_SECTION_IDS.investito)} />
+            </div>
+          )}
+
+          {expenseStats && (
+            <div
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.spese), 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-4 desktop:row-span-2')}
+            >
+              <CategoryTile
+                eyebrow="Spese per categoria"
+                total={expenseStats.currentMonth.expenses}
+                categories={expenseStats.topExpenseCategories}
+                reading={expenseReading}
+                scheduledCaption={expensesScheduledCaption}
+                color="var(--flow-out)"
+                emptyCopy="Nessuna spesa registrata questo mese."
+                onSelectCategory={openCategoryInAnalisi}
+                footer={analisiFooter}
+                collapse={sections.collapse(OVERVIEW_SECTION_IDS.spese)}
+                asideWhenClosed={asides[OVERVIEW_SECTION_IDS.spese]}
+              />
+            </div>
+          )}
+
           <div
-            className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.composizione), 'desktop:col-span-3 desktop:col-start-1 desktop:row-start-4')}
+            className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.composizione), 'desktop:col-start-1', composizioneBesideSpese ? 'desktop:col-span-7 desktop:row-start-4 desktop:row-span-2' : 'desktop:col-span-4 desktop:row-start-6')}
           >
             <ComposizioneTile
               data={assetClassData}
@@ -661,23 +711,50 @@ export default function DashboardPage() {
             />
           </div>
 
-          {costsVisible && (
+          <div
+            className={cn(
+              TILE_ROW_CELL_CLASS,
+              tablet.cellClass(OVERVIEW_SECTION_IDS.asset),
+              // Never under 4 columns (R3, D-RU5): at 3 the names shrink to one letter.
+              'desktop:col-span-4 desktop:row-start-6',
+              composizioneBesideSpese ? 'desktop:col-start-1' : 'desktop:col-start-5',
+            )}
+          >
+            <AssetPrincipaliTile
+              topAssets={overview.topAssets ?? []}
+              assetCount={overview.flags.assetCount}
+              collapse={sections.collapse(OVERVIEW_SECTION_IDS.asset)}
+              asideWhenClosed={asides[OVERVIEW_SECTION_IDS.asset]}
+            />
+          </div>
+
+          {/* «Quanto ho su ogni conto?» (owner, 2026-12-24): every account and its balance, no scroll. */}
+          {overview.cashAccounts && (
             <div
-              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.costi), 'desktop:row-start-5', !costsShownAtDesktop && 'desktop:hidden', ROW5_START[row5Start(0)], ROW5_SPAN[row5Span])}
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.conti), 'desktop:col-span-4 desktop:row-start-6', composizioneBesideSpese ? 'desktop:col-start-5' : 'desktop:col-start-9 desktop:row-span-2')}
             >
-              <CostiTile
-                metrics={overview.metrics}
-                flags={overview.flags}
-                costDrivers={overview.costDrivers ?? []}
-                collapse={sections.collapse(OVERVIEW_SECTION_IDS.costi)}
-                asideWhenClosed={asides[OVERVIEW_SECTION_IDS.costi]}
+              <ContiTile
+                summary={overview.cashAccounts}
+                collapse={sections.collapse(OVERVIEW_SECTION_IDS.conti)}
+                asideWhenClosed={asides[OVERVIEW_SECTION_IDS.conti]}
               />
             </div>
           )}
 
+          <div
+            className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.sintesi), sintesiCell)}
+          >
+            <SintesiTile
+              metrics={overview.metrics}
+              hasCostBasisTracking={overview.flags.hasCostBasisTracking}
+              collapse={sections.collapse(OVERVIEW_SECTION_IDS.sintesi)}
+              asideWhenClosed={asides[OVERVIEW_SECTION_IDS.sintesi]}
+            />
+          </div>
+
           {hasGoals && (
             <div
-              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.obiettivo), 'desktop:row-start-5', ROW5_START[row5Start(goalsPosition)], ROW5_SPAN[row5Span])}
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.obiettivo), 'desktop:col-start-1 desktop:row-start-8', hasVersoIlFire ? 'desktop:col-span-6' : 'desktop:col-span-12')}
             >
               <ObiettivoTile
                 goals={goals}
@@ -689,7 +766,7 @@ export default function DashboardPage() {
 
           {hasVersoIlFire && (
             <div
-              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.fire), 'desktop:row-start-5', ROW5_START[row5Start(firePosition)], ROW5_SPAN[row5Span])}
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.fire), 'desktop:row-start-8', hasGoals ? 'desktop:col-span-6 desktop:col-start-7' : 'desktop:col-span-12 desktop:col-start-1')}
             >
               <VersoIlFireTile
                 collapse={sections.collapse(OVERVIEW_SECTION_IDS.fire)}
@@ -699,84 +776,11 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {expenseStats && (
-            <>
-              <div
-                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.spese), 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-4 desktop:row-span-2')}
-              >
-                <CategoryTile
-                  eyebrow="Spese per categoria"
-                  total={expenseStats.currentMonth.expenses}
-                  categories={expenseStats.topExpenseCategories}
-                  reading={expenseReading}
-                  scheduledCaption={expensesScheduledCaption}
-                  color="var(--flow-out)"
-                  emptyCopy="Nessuna spesa registrata questo mese."
-                  onSelectCategory={openCategoryInAnalisi}
-                  footer={analisiFooter}
-                  collapse={sections.collapse(OVERVIEW_SECTION_IDS.spese)}
-                  asideWhenClosed={asides[OVERVIEW_SECTION_IDS.spese]}
-                />
-              </div>
-              <div
-                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.entrate), 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-3')}
-              >
-                <CategoryTile
-                  eyebrow="Entrate per categoria"
-                  total={expenseStats.currentMonth.income}
-                  categories={expenseStats.topIncomeCategories}
-                  reading={incomeReading}
-                  scheduledCaption={incomeScheduledCaption}
-                  color="var(--flow-in)"
-                  emptyCopy="Nessuna entrata registrata questo mese."
-                  onSelectCategory={openCategoryInAnalisi}
-                  footer={analisiFooter}
-                  collapse={sections.collapse(OVERVIEW_SECTION_IDS.entrate)}
-                  asideWhenClosed={asides[OVERVIEW_SECTION_IDS.entrate]}
-                />
-              </div>
-            </>
-          )}
-
-          <div
-            className={cn(
-              TILE_ROW_CELL_CLASS,
-              tablet.cellClass(OVERVIEW_SECTION_IDS.asset),
-              // Never under 4 columns (R3, D-RU5): at 3 the names shrink to one letter.
-              'desktop:col-span-4 desktop:col-start-4 desktop:row-start-4',
-            )}
-          >
-            <AssetPrincipaliTile
-              topAssets={overview.topAssets ?? []}
-              assetCount={overview.flags.assetCount}
-              collapse={sections.collapse(OVERVIEW_SECTION_IDS.asset)}
-              asideWhenClosed={asides[OVERVIEW_SECTION_IDS.asset]}
-            />
-          </div>
-
-          {/* «Quanto sta guadagnando ogni portafoglio?» (owner, 2026-12-23): absent without separate portfolios. */}
-          {overview.portfolioPulse && (
-            <div
-              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.portafogli), 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-6')}
-            >
-              <PortafogliOggiTile pulse={overview.portfolioPulse} linked={showAllocazione} collapse={sections.collapse(OVERVIEW_SECTION_IDS.portafogli)} />
-            </div>
-          )}
-
-          {/* «Quanto ho messo nei titoli quest'anno?» (owner, 2026-12-23): a low band; absent without a trade in the ledger. */}
-          {overview.yearInvestments && (
-            <div
-              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.investito), 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-7')}
-            >
-              <InvestitoTile summary={overview.yearInvestments} wide collapse={sections.collapse(OVERVIEW_SECTION_IDS.investito)} />
-            </div>
-          )}
-
           {/* «Di chi è?» — the net worth by Intestatario, a full row in the tail (owner, 2026-10-17);
               absent when no held asset names a person. */}
           {overview.ownership && (
             <div
-              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.intestatari), 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-8')}
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.intestatari), 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-9')}
             >
               <IntestatariTile
                 summary={overview.ownership}

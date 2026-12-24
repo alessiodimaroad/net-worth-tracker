@@ -1,5 +1,5 @@
 /**
- * The payments calendar of Cashflow › Dividendi, INSIDE the Pagamenti tile (2026-08-23).
+ * The payments calendar of Dividendi, INSIDE the Pagamenti tile (2026-08-23).
  *
  * It keeps everything a calendar needs — a 42-cell grid with explicit ARIA rows, month
  * navigation, a day opening its detail dialog — and loses its own card: the outer rounded

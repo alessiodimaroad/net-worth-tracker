@@ -60,6 +60,12 @@ function Chip({ label }: { label: string }) {
   return <span className="shrink-0 rounded-md border border-border px-1.5 text-[11px] font-medium leading-4 text-muted-foreground">{label}</span>;
 }
 
+/** Income carries its sign and colour: the list holds both since 2026-12-24. */
+function RowAmount({ expense }: { expense: Expense }) {
+  const amount = cachedFormatCurrencyEUR(Math.abs(expense.amount));
+  return expense.type === 'income' ? <span className="text-feed-income-figure">+{amount}</span> : <>{amount}</>;
+}
+
 const rowLabel = (expense: Expense) => `${expense.categoryName} del ${formatDate(toDate(expense.date))}`;
 
 interface UnlinkButtonProps {
@@ -152,7 +158,9 @@ function MovementTableRow({ expense, scheduled, disabled, announce, onOpen, onUn
       <td className={cn('py-1 pr-3 text-[13px]', armed ? 'text-[12px] leading-4 text-destructive' : 'truncate text-muted-foreground')}>
         {armed ? UNLINK_CONSEQUENCE : expense.notes?.trim() || '—'}
       </td>
-      <td className="py-1 text-right font-mono text-[13px] tabular-nums">{cachedFormatCurrencyEUR(Math.abs(expense.amount))}</td>
+      <td className="py-1 text-right font-mono text-[13px] tabular-nums">
+        <RowAmount expense={expense} />
+      </td>
       <td className="py-1 text-right">
         <UnlinkButton expense={expense} disabled={disabled} onUnlink={onUnlink} onUnlinkSeries={onUnlinkSeries} announce={announce} onArmedChange={setArmed} />
       </td>
@@ -189,7 +197,9 @@ function MovementListRow({ expense, scheduled, disabled, announce, onOpen, onUnl
             </span>
           )}
         </span>
-        <span className="shrink-0 font-mono text-[13px] tabular-nums">{cachedFormatCurrencyEUR(Math.abs(expense.amount))}</span>
+        <span className="shrink-0 font-mono text-[13px] tabular-nums">
+          <RowAmount expense={expense} />
+        </span>
       </button>
       <UnlinkButton expense={expense} disabled={disabled} onUnlink={onUnlink} onUnlinkSeries={onUnlinkSeries} announce={announce} onArmedChange={setArmed} />
     </li>

@@ -37,7 +37,7 @@ export const VIEW_AREAS: readonly ViewAreaDef[] = [
   { id: 'rendimenti', label: 'Rendimenti', help: 'Aggiunge Rendimenti al menu: TWR, IRR e benchmark' },
   { id: 'fire', label: 'FIRE', help: 'Aggiunge FIRE al menu: Calcolatore e What If' },
   { id: 'simulazioni', label: 'Simulazioni', help: 'Aggiunge a FIRE Coast FIRE, Dopo il FIRE e Proiezione, e la scheda Avanzate alle Impostazioni', requires: 'fire' },
-  { id: 'dividendi', label: 'Dividendi', help: 'Aggiunge la scheda Dividendi a Cashflow' },
+  { id: 'dividendi', label: 'Dividendi', help: 'Aggiunge Dividendi al menu' },
   { id: 'previdenza', label: 'Previdenza', help: 'Aggiunge Previdenza al menu' },
   { id: 'bustePaga', label: 'Buste paga', help: 'Aggiunge Buste paga al menu: cedolini e anno fiscale' },
 ];
@@ -70,7 +70,7 @@ export const VIEW_ROUTES: readonly ViewRoute[] = [
   },
   { href: '/dashboard/pension', area: 'previdenza' },
   { href: '/dashboard/buste-paga', area: 'bustePaga' },
-  { href: '/dashboard/cashflow', tabs: { dividends: 'dividendi' }, defaultTab: 'tracking' },
+  { href: '/dashboard/dividends', area: 'dividendi' },
   { href: '/dashboard/settings', tabs: { avanzate: 'simulazioni' }, defaultTab: 'account' },
 ];
 

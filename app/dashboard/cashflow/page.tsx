@@ -12,7 +12,7 @@
  *
  * TAB STRUCTURE:
  * - Tracking: verdict + tile grid over the period's movements (ExpenseTrackingTab)
- * - Dividends: dividend tracking
+ * - Dividends: a page of its own in Investimenti since 2026-12-24; `?tab=dividends` redirects to it
  * - Budget: gone since CF10 (doc/cashflow-revisione/README.md, D-CF1): the ceiling and the budgets live in
  *   Tracciamento (verdict, Andamento, the mosaic); `?tab=budget` is an alias of Tracciamento
  * - Cost centers: optional tab (settings.costCentersEnabled) — verdict + tile grid over the centers' whole cost
@@ -31,7 +31,7 @@
 import { useState, useEffect, useEffectEvent, useMemo } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRightLeft, Coins, Layers, Users, Download, Plus, Settings } from 'lucide-react';
+import { ArrowRightLeft, Layers, Users, Plus, Settings } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
@@ -41,9 +41,8 @@ import { FigureMemory } from '@/components/ui/settled-figure';
 import { lazyComponent, usePreloadWhenIdle } from '@/components/ui/lazy-component';
 import { TileGridSkeleton } from '@/components/ui/tile-grid-skeleton';
 import { COST_CENTERS_SKELETON_CELLS } from '@/lib/constants/cashflowTabSkeletons';
-import { DividendsTabSkeleton, SplitTabSkeleton } from '@/components/cashflow/CashflowTabSkeletons';
+import { SplitTabSkeleton } from '@/components/cashflow/CashflowTabSkeletons';
 import { useActiveAccount } from '@/contexts/ActiveAccountContext';
-import { Dividend } from '@/types/dividend';
 import { FamilyMember } from '@/types/assets';
 import type { Expense } from '@/types/expenses';
 import { useExpensesInRange, useExpenseBounds, useExpenseCategories } from '@/lib/hooks/useExpenses';
@@ -51,14 +50,12 @@ import { useAssets } from '@/lib/hooks/useAssets';
 import { useSettings } from '@/lib/hooks/useSettings';
 import { useFreshness } from '@/lib/hooks/useFreshness';
 import { queryKeys } from '@/lib/query/queryKeys';
-import { dividendStatsQueryKey, useDividendRegistry } from '@/lib/hooks/useDividendStats';
+import { dividendStatsQueryKey } from '@/lib/hooks/useDividendStats';
 import { trackingWindow } from '@/lib/utils/expenseWindows';
 import { type Period, currentMonthPeriod } from '@/lib/utils/period';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { PageTabs } from '@/components/layout/PageTabs';
-import { usePublishOpenTab, useViewAreas } from '@/contexts/ViewAreasContext';
-import { filterTabsByArea } from '@/lib/utils/viewAreas';
 import { pageTabPanelId } from '@/components/layout/PageTabBar';
 import type { TabDef } from '@/components/layout/PageTabs';
 
@@ -67,9 +64,10 @@ import type { TabDef } from '@/components/layout/PageTabs';
 const CASHFLOW_TABS_BASE: TabDef[] = [
   { value: 'tracking',  label: 'Tracciamento', icon: ArrowRightLeft },
 ];
-const CASHFLOW_TAB_DIVIDENDS: TabDef = { value: 'dividends', label: 'Dividendi', icon: Coins };
+/** Where the old Dividendi tab went (2026-12-24): a bookmark or a link of before opens the page. */
+const DIVIDENDS_PAGE_HREF = '/dashboard/dividends';
 
-const VALID_CASHFLOW_TABS = ['tracking', 'dividends', 'cost-centers', 'split'] as const;
+const VALID_CASHFLOW_TABS = ['tracking', 'cost-centers', 'split'] as const;
 /**
  * Old ids that still open a tab (a bookmark, an email, a link of before): Budget became part of Tracciamento
  * with CF10 (D-CF1), so `?tab=budget` opens Tracciamento and the URL is rewritten to it.
@@ -78,22 +76,19 @@ const CASHFLOW_TAB_ALIASES: Readonly<Record<string, CashflowTabId>> = { budget: 
 /** The cashflow floor when the settings carry none: last year (the same default Analisi uses). */
 const DEFAULT_HISTORY_START_YEAR = new Date().getFullYear() - 1;
 const EMPTY_FAMILY_MEMBERS: FamilyMember[] = [];
-const EMPTY_DIVIDENDS: Dividend[] = [];
 const EMPTY_EXPENSES: Expense[] = [];
 type CashflowTabId = (typeof VALID_CASHFLOW_TABS)[number];
 
-// The four tabs that are not the default load their code on demand (2026-10-05): with the
-// React Compiler on, all five tabs as static imports cost Cashflow +96 KB gz of initial JavaScript
+// The tabs that are not the default load their code on demand (2026-10-05): with the
+// React Compiler on, all the tabs as static imports cost Cashflow +96 KB gz of initial JavaScript
 // and its first figure +114 ms cold, measured on the mirror. Each one draws its own skeleton until
 // its chunk arrives (`lazyComponent`, no Suspense), and they are preloaded once the page's data is
 // in, so a click usually finds the chunk in memory. Never import a VALUE from these modules here:
 // it would put them back in the page's initial graph (types only).
-const DividendTrackingTab = lazyComponent(() => import('@/components/dividends/DividendTrackingTab').then((m) => m.DividendTrackingTab));
 const ExpenseSplitTab = lazyComponent(() => import('@/components/cashflow/ExpenseSplitTab').then((m) => m.ExpenseSplitTab));
 const CostCentersTab = lazyComponent(() => import('@/components/cashflow/CostCentersTab').then((m) => m.CostCentersTab));
 // Module-level arrays (usePreloadWhenIdle runs its effect on the array's identity); the optional
 // tabs are preloaded only for an account that has them on.
-const ALWAYS_SHOWN_LAZY_TABS = [DividendTrackingTab];
 const SPLIT_LAZY_TAB = [ExpenseSplitTab];
 const COST_CENTERS_LAZY_TAB = [CostCentersTab];
 
@@ -132,7 +127,7 @@ export default function CashflowPage() {
   const settingsQuery = useSettings(ownerId);
   const { data: trackingExpenses = EMPTY_EXPENSES, isLoading: expensesLoading, isError: expensesError } = expensesQuery;
   const { data: categories = [], isLoading: categoriesLoading, isError: categoriesError } = categoriesQuery;
-  const { data: allAssets = [], isLoading: assetsLoading, isError: assetsError } = assetsQuery;
+  const { data: allAssets = [] } = assetsQuery;
   const { data: settings, isLoading: settingsLoading, isError: settingsError } = settingsQuery;
   // The header's «Aggiornato alle…» while figures restored from the persisted cache are being
   // reread: Tracciamento's window and the three keys every tab paints from.
@@ -164,22 +159,6 @@ export default function CashflowPage() {
     for (const a of allAssets) map.set(a.id, a.name);
     return map;
   }, [allAssets]);
-  // The Dividendi tab's instruments: equity and bonds (bonds have coupons tracked as dividend
-  // entries), from the SAME assets key every page reads — no second read when the tab mounts.
-  const dividendAssets = useMemo(() => allAssets.filter((a) => a.assetClass === 'equity' || a.assetClass === 'bonds'), [allAssets]);
-
-  // The dividends come from the tab's ONE request, read once the tab is mounted: the same answer
-  // carries the list (here) and the server's measures (`useDividendStats`, in the tab). Until
-  // 2026-10-05 the list was a second request, `/api/dividends`, and a second read of the collection.
-  const {
-    data: dividends = EMPTY_DIVIDENDS,
-    isLoading: dividendsLoading,
-    isError: dividendsError,
-  } = useDividendRegistry(ownerId, mountedTabs.has('dividends'));
-
-  // The dividends' own read is NOT in here: it is the Dividendi tab's wait alone (below). Until
-  // 2026-09-29 it was, so every expense saved put the skeleton over Tracciamento for the length
-  // of a dividend read it never uses — the «refresh» the owner saw on the tour.
   const loading = expensesLoading || categoriesLoading;
   // Every tab defaults its data to `[]`, so without this a dropped connection reads as an
   // empty ledger — the one thing a tracker must never say (lib/utils/statesNarrative.ts).
@@ -188,7 +167,6 @@ export default function CashflowPage() {
   // After Tracciamento's figures, never during them: a preload is a download competing with the
   // first read (the «idle» browser waiting on Firestore — AGENTS.md § Dynamic Imports).
   const tabsPreloadReady = !loading && !loadFailed;
-  usePreloadWhenIdle(ALWAYS_SHOWN_LAZY_TABS, tabsPreloadReady);
   usePreloadWhenIdle(SPLIT_LAZY_TAB, tabsPreloadReady && expenseSplitEnabled === true);
   usePreloadWhenIdle(COST_CENTERS_LAZY_TAB, tabsPreloadReady && costCentersEnabled === true);
 
@@ -208,9 +186,7 @@ export default function CashflowPage() {
       queryKey: queryKeys.assets.all(ownerId || ''),
     });
 
-    // The dividends — list and measures, one key — are reread only where they are on screen: the
-    // query is enabled by the mounted tab, so on a page that never opened it this only marks the
-    // key stale and fetches nothing. The list stays drawn while the fresh answer is in flight.
+    // Nothing here draws the dividends: the key is only marked stale for their page.
     await queryClient.invalidateQueries({
       queryKey: dividendStatsQueryKey(ownerId),
     });
@@ -230,8 +206,15 @@ export default function CashflowPage() {
 
   // Canonicalize the URL on mount only when the tab param is absent or invalid. An Effect Event:
   // the URL and the router are read, never triggers — it runs once, at mount.
+  // The old Dividendi tab is a page of its own: `replace` keeps Back on the page the reader came from.
+  const goesToDividends = searchParams.get('tab') === 'dividends';
+  useEffect(() => {
+    if (goesToDividends) router.replace(DIVIDENDS_PAGE_HREF);
+  }, [goesToDividends, router]);
+
   const canonicalizeTabParam = useEffectEvent(() => {
     const currentTab = searchParams.get('tab');
+    if (goesToDividends) return;
     if (currentTab !== initialTab) {
       router.replace(`${pathname}?tab=${initialTab}`, { scroll: false });
     }
@@ -244,7 +227,6 @@ export default function CashflowPage() {
     ...CASHFLOW_TABS_BASE,
     ...(expenseSplitEnabled ? [{ value: 'split', label: 'Divisione', icon: Users }] : []),
     ...(costCentersEnabled ? [{ value: 'cost-centers', label: 'Centri di Costo', icon: Layers }] : []),
-    CASHFLOW_TAB_DIVIDENDS,
   ];
 
   // A URL naming an OPTIONAL tab whose feature is off used to leave the page blank — no tab bar
@@ -256,11 +238,7 @@ export default function CashflowPage() {
   const settingsLoaded = costCentersEnabled !== null && expenseSplitEnabled !== null;
   const effectiveTab =
     settingsLoaded && !allTabs.some((tab) => tab.value === activeTab) ? 'tracking' : activeTab;
-  // The viewer's view (doc/essenziale/README.md § 5.4): Dividendi leaves the bar when its area is off, and still opens
-  // from `?tab=dividends` — the «non è nel tuo menu» line under the header says why it is not in the bar.
-  const { areas } = useViewAreas();
-  const shownTabs = filterTabsByArea('/dashboard/cashflow', allTabs, areas, effectiveTab);
-  usePublishOpenTab('/dashboard/cashflow', effectiveTab);
+  if (goesToDividends) return null;
 
   return (
     <PageContainer>
@@ -282,9 +260,6 @@ export default function CashflowPage() {
                 Nuova Spesa
               </Button>
             )}
-            {/* Dividendi's two page-level actions. The tab owns the dialogs behind them, so the
-                header only dispatches — the same channel «Nuova Spesa» uses above. Both are
-                desktop-only: on a phone the add button sits beside the tab's period axis. */}
             {/* Centri di Costo's page-level action: same channel, same desktop-only rule. */}
             {effectiveTab === 'cost-centers' && (
               <Button
@@ -314,51 +289,12 @@ export default function CashflowPage() {
                 Attribuisci spese
               </Button>
             )}
-            {/* With nothing recorded (the tab's `nothingRecorded`) the empty Pagamenti tile owns both actions:
-                the header repeating them put two identical buttons on one screen (UM5b N16). */}
-            {effectiveTab === 'dividends' && dividends.length > 0 && (
-              <>
-                <Button
-                  size="sm"
-                  disabled={isDemo}
-                  aria-label={isDemo ? 'Aggiungi dividendo — non disponibile in modalità demo' : 'Aggiungi dividendo'}
-                  title={isDemo ? 'Non disponibile in modalità demo' : undefined}
-                  onClick={() => window.dispatchEvent(new CustomEvent('cashflow:add-dividend'))}
-                  className="hidden desktop:flex"
-                >
-                  <Plus className="h-4 w-4" />
-                  Aggiungi dividendo
-                </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  disabled={isDemo}
-                  aria-label={
-                    isDemo
-                      ? 'Scarica dividendi storici — non disponibile in modalità demo'
-                      : 'Scarica dividendi storici per gli asset con ISIN'
-                  }
-                  title={isDemo ? 'Non disponibile in modalità demo' : 'Scarica dividendi storici'}
-                  onClick={() => window.dispatchEvent(new CustomEvent('cashflow:scrape-dividends'))}
-                  className="hidden desktop:flex"
-                >
-                  <Download className="h-4 w-4" />
-                </Button>
-              </>
-            )}
-            {/* One gear per page, and it opens THIS page's settings (P2): the categories on Tracciamento,
-                the dividend preferences on Dividendi; the ceiling and the budgets have the mosaic's pencil on Tracciamento, Divisione and
-                Centri only the switch in Impostazioni › Funzioni (R6, D-RU7). */}
-            {(effectiveTab === 'tracking' || effectiveTab === 'dividends') && (
-              <Button
-                size="icon"
-                variant="ghost"
-                asChild
-                aria-label={effectiveTab === 'tracking' ? 'Categorie' : 'Impostazioni dei dividendi'}
-                title={effectiveTab === 'tracking' ? 'Categorie' : 'Impostazioni dei dividendi'}
-                className="size-11 desktop:size-9"
-              >
-                <Link href={effectiveTab === 'tracking' ? '/dashboard/settings?tab=cashflow' : '/dashboard/settings?tab=cashflow&focus=dividendi'}>
+            {/* One gear per page, and it opens THIS page's settings (P2): the categories on Tracciamento; the ceiling and
+                the budgets have the mosaic's pencil there, Divisione and Centri only the switch in Impostazioni ›
+                Funzioni (R6, D-RU7). */}
+            {effectiveTab === 'tracking' && (
+              <Button size="icon" variant="ghost" asChild aria-label="Categorie" title="Categorie" className="size-11 desktop:size-9">
+                <Link href="/dashboard/settings?tab=cashflow">
                   <Settings className="h-4 w-4" />
                 </Link>
               </Button>
@@ -368,7 +304,7 @@ export default function CashflowPage() {
       />
 
       <PageTabs
-        tabs={shownTabs}
+        tabs={allTabs}
         value={effectiveTab}
         onValueChange={handleTabChange}
         layoutId="cashflow-tab"
@@ -407,28 +343,6 @@ export default function CashflowPage() {
           />
           </FigureMemory>
         </TabsContent>
-
-        {mountedTabs.has('dividends') && (
-          <TabsContent
-            value="dividends"
-            forceMount
-            id={pageTabPanelId('cashflow-tab', 'dividends')}
-            aria-label="Dividendi"
-            // Radix names a Content after ITS trigger; these triggers are plain buttons, so the
-            // generated reference points at nothing. The name is the label above.
-            aria-labelledby={undefined}
-          >
-            <DividendTrackingTab
-              fallback={<DividendsTabSkeleton />}
-              dividends={dividends}
-              assets={dividendAssets}
-              loading={loading || dividendsLoading || assetsLoading}
-              loadFailed={dividendsError || assetsError}
-              onRefresh={handleRefresh}
-              active={effectiveTab === 'dividends'}
-            />
-          </TabsContent>
-        )}
 
         {expenseSplitEnabled && mountedTabs.has('split') && (
           <TabsContent
