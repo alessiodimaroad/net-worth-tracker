@@ -30,13 +30,13 @@ const trigger = (page: Page, id: string) => page.locator(`#${id}-trigger`);
 const verdictOf = (page: Page) => page.getByRole('region', { name: 'Verdetto del periodo' });
 
 async function openAnalisi(page: Page, query = '') {
-  await page.goto(`/dashboard/analisi${query}`);
+  await page.goto(`/dashboard/cashflow?tab=analisi${query}`);
   await verdictOf(page).waitFor({ timeout: 60_000 });
 }
 
 test.describe('Analisi, composed for a phone', () => {
   test('a deep link to a category opens the Scheda row and lands on its trigger', async ({ page }) => {
-    await openAnalisi(page, '?focusType=variable&focusCat=e2e-cat-alimentari');
+    await openAnalisi(page, '&focusType=variable&focusCat=e2e-cat-alimentari');
     await expect(trigger(page, 'analisi-scheda')).toHaveAttribute('aria-expanded', 'true', { timeout: 30_000 });
     await expect(trigger(page, 'analisi-scheda')).toBeFocused();
     await expect(trigger(page, 'analisi-scheda')).toContainText('Alimentari');
@@ -44,7 +44,7 @@ test.describe('Analisi, composed for a phone', () => {
   });
 
   test('the chevron closes the row, not the focus: a reload opens it again', async ({ page }) => {
-    await openAnalisi(page, '?focusType=variable&focusCat=e2e-cat-alimentari');
+    await openAnalisi(page, '&focusType=variable&focusCat=e2e-cat-alimentari');
     await expect(trigger(page, 'analisi-scheda')).toHaveAttribute('aria-expanded', 'true', { timeout: 30_000 });
     await trigger(page, 'analisi-scheda').click();
     await expect(trigger(page, 'analisi-scheda')).toHaveAttribute('aria-expanded', 'false');

@@ -382,6 +382,34 @@ describe('every cell readable (D-CF44)', () => {
     expect(share(640).share).toBeLessThan(share(250).share);
   });
 
+  it('stays within the height the window has, largest category first, when the labels allow it (D-CF52)', () => {
+    const names = ['Casa', 'Spesa', 'Viaggi', 'Trasporti', 'Regali', 'Svago', 'Bollette', 'Salute', 'Vestiti', 'Sport', 'Abbonamenti', 'Altro'];
+    const values = [800, 430, 300, 200, 150, 145, 130, 100, 90, 60, 50, 25];
+    const cells = names.map((name, i) => item(name, values[i], `${values[i]} di ${values[i]} €`, '−40 €'));
+    const { rects, height, whole } = layoutReadableMosaic(cells, 100, 640, { min: 210, max: 610, fit: 256 }, 4);
+    expect(whole).toBe(true);
+    expect(height).toBeLessThanOrEqual(256);
+    for (const r of rects) expect(fitsWholeLabel(cells[r.index].label, r.w - 4, r.h - 4)).toBe(true);
+    // No two cells overlap, and the three largest categories keep their order and their size on the page.
+    const covered = rects.reduce((sum, r) => sum + r.w * r.h, 0);
+    expect(covered).toBeLessThan(640 * height);
+    const area = (i: number) => { const r = rects.find((x) => x.index === i)!; return r.w * r.h; };
+    expect(area(0)).toBeGreaterThan(area(1));
+    expect(area(1)).toBeGreaterThan(area(2));
+    expect(area(2)).toBeGreaterThan(Math.max(...values.slice(3).map((_, k) => area(k + 3))));
+  });
+
+  it('goes past that height only when nothing within it holds the labels', () => {
+    const { height, whole } = layoutReadableMosaic(MONTH, 0, 200, { min: 210, max: 610, fit: 220 }, 4);
+    expect(whole).toBe(true);
+    expect(height).toBeGreaterThan(220);
+  });
+
+  it('draws forty categories, past the number of column layouts it tries', () => {
+    const cells = Array.from({ length: 40 }, (_, i) => item(`Voce ${i}`, 1000 / (i + 1), '100 €', null));
+    expect(layoutReadableMosaic(cells, 0, 900, { min: 210, max: 610, fit: 430 }, 4)).toMatchObject({ whole: true });
+  });
+
   it('keeps the frame\'s empty space and says when nothing can hold the labels', () => {
     const { rects } = layoutReadableMosaic([item('Casa', 500, '500 €', null)], 500, 600, { min: 250, max: 640 }, 4);
     expect(rects).toHaveLength(1);

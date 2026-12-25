@@ -601,6 +601,12 @@ AQBc9uMYyBPPCxHE9jUycN).
 | D-CF47 | Nel mosaico chi non ha budget dice «senza budget»; toccando una categoria si aprono le sue voci per sottocategoria con i totali: spese, somma dei budget, quanto oltre, quanto senza budget. Movimenti resta filtrato sulla categoria aperta (completa D-CF14) | Proprietario, 2026-12-24 |
 | D-CF48 | «Andamento del mese» ha due viste, «Giorno per giorno» e «Mesi a confronto»: un punto per mese con lo speso fino al giorno di oggi, con media, minimo e massimo. I mesi esclusi valgono per tutte e due | Proprietario, 2026-12-24 |
 | D-CF49 | Un conto può essere di buoni pasto: si dice quanto vale un buono e, quando cambia, da quale giorno. Cashflow mostra quanti ne restano, divisi per valore; si spendono per primi i più vecchi | Proprietario, 2026-12-24 |
+| D-CF50 | Analisi spese torna una scheda di Cashflow (Tracciamento · Analisi spese · Centri di Costo · Divisione); «Entrate e spese» ha solo Cashflow e Buste paga. Il vecchio indirizzo porta alla scheda, con i suoi filtri | Proprietario, 2026-12-25 |
+| D-CF51 | Centri di Costo si apre sull'elenco dei centri attivi con spese ed entrate, più «Nuovo centro». Via Totale, Dormienti e il verdetto dell'elenco; gli archiviati restano sotto, chiusi | Proprietario, 2026-12-25 |
+| D-CF52 | I due riquadri in cima a Tracciamento si vedono interi all'apertura: il mosaico prende l'altezza che resta nella finestra, con testi un po' più piccoli | Proprietario, 2026-12-25 |
+| D-CF53 | «Portafogli» anche in Patrimonio, accanto a Costi, metà e metà | Proprietario, 2026-12-25 |
+| D-CF54 | Obiettivo di risparmio mensile: accanto a Risparmio, due righe una sull'altra alte quanto la cifra, quanto è in più sopra e l'obiettivo sotto con l'etichetta «raggiunto»; se non è raggiunto una riga sola, quanto c'è finora, con «obiettivo non raggiunto». Vale dal mese in cui si imposta; i mesi chiusi tengono il loro | Proprietario, 2026-12-25 |
+| D-CF55 | L'interruttore del tipo di grafico sta in alto a destra nel riquadro, sottile e di un altro colore: «Andamento mensile · Confronto a oggi». Sotto resta la scelta del mese con cui confrontare | Proprietario, 2026-12-25 |
 
 D-CF26–D-CF32 prese nel thread «Definire la quota mensile dei budget annuali» il 15/12/2026: fila (23:18, «mi convince la fila»),
 fumetto senza «Apri» (23:18), colori «combo 1» (23:30), «su 6.000 €» e fumetto con le categorie (commenti alla pagina,

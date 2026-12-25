@@ -10,6 +10,8 @@
 
 import type { YearInvestments } from '@/lib/utils/yearInvestments';
 import { describeYearInvestmentsAnswer } from '@/lib/utils/yearInvestmentsNarrative';
+import type { PortfolioPulse } from '@/lib/utils/portfolioPulse';
+import { answerPortfolioPulse } from '@/lib/utils/portfolioPulseNarrative';
 import type { Asset } from '@/types/assets';
 import type { AssetTransaction } from '@/types/assetTransactions';
 import type { DashboardOverviewTopAsset } from '@/types/dashboardOverview';
@@ -324,7 +326,9 @@ export const PATRIMONIO_SECTION_IDS = {
   strumenti: 'patrimonio-strumenti',
   // «Investito nel {anno}» (2026-12-23): present only when the ledger holds a trade.
   investito: 'patrimonio-investito',
-  // «Costi» (owner, 2026-12-24): moved here from the Panoramica, the page's last tile.
+  // «Portafogli» (owner, 2026-12-25): the Panoramica's tile, present only with separate portfolios.
+  portafogli: 'patrimonio-portafogli',
+  // «Costi» (owner, 2026-12-24): moved here from the Panoramica.
   costi: 'patrimonio-costi',
 } as const;
 
@@ -402,6 +406,8 @@ export interface PatrimonioClosedAnswersInput {
   ownership?: OwnershipSummary | null;
   /** The year's purchases; null when the tile is absent. */
   investments?: YearInvestments | null;
+  /** The separate portfolios' gains; null when the tile is absent. */
+  portfolioPulse?: PortfolioPulse | null;
   /** The estimated yearly cost; null when the tile is absent. */
   annualCost?: number | null;
 }
@@ -461,6 +467,7 @@ export function describePatrimonioClosedAnswers(input: PatrimonioClosedAnswersIn
   // The largest owner and its share (2026-10-17) — printed by no cell, no hero and no other row.
   answers[PATRIMONIO_SECTION_IDS.intestatari] = input.ownership ? describeOwnershipAnswer(input.ownership) : null;
   answers[PATRIMONIO_SECTION_IDS.investito] = input.investments ? describeYearInvestmentsAnswer(input.investments) : null;
+  answers[PATRIMONIO_SECTION_IDS.portafogli] = input.portfolioPulse ? answerPortfolioPulse(input.portfolioPulse) : null;
   answers[PATRIMONIO_SECTION_IDS.costi] =
     input.annualCost == null ? null : [{ text: 'costo annuo ' }, { text: cachedFormatCurrencyEUR(input.annualCost, true), mono: true }];
 

@@ -52,6 +52,11 @@ const nextConfig: NextConfig = {
   // and in silence, and `npm run lint` does not see most of the causes:
   // __tests__/reactCompilerCoverage.test.ts is the map (AGENTS.md § Motion).
   reactCompiler: true,
+  // Addresses of pages that moved: the query travels with the redirect (a period, a focused category).
+  // Analisi spese is a tab of Cashflow since 2026-12-25 (doc/cashflow-revisione/README.md, D-CF50).
+  async redirects() {
+    return [{ source: '/dashboard/analisi', destination: '/dashboard/cashflow?tab=analisi', permanent: false }];
+  },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

@@ -1035,6 +1035,8 @@ A compact, text-only chip for contextual financial actions (buy / sell / hold si
 
 The form follows what the control DOES, not where it sits (D-SE1, 2026-12-09, `doc/allocazione-revisione/README.md` § 5.3; it replaces the version of UM5b N13, 22/11/2026, which split one gesture into a pill and an `AsideToggle` by place). In force since task AR3 (2026-12-09): `AsideToggle` is deleted, `SegmentedPill` carries `size`, the seed buttons live in `components/ui/seed-button.ts`.
 
+Two switches in one tile (2026-12-25, D-CF55): the one that changes the DRAWING sits in the head's right corner, thin and outlined with a primary tint (`look="outline"`, 24px painted, 32px target, 44px on touch); the one that picks the data stays filled above the plot.
+
 | What the control does | Form |
 |---|---|
 | Picks one of 2–5, the page's axis (beside the verdict) | `SegmentedPill`, default size |

@@ -113,6 +113,7 @@ import { ComposizioneTile } from '@/components/dashboard/overview/ComposizioneTi
 import { IntestatariTile } from '@/components/dashboard/overview/IntestatariTile';
 import { annualPortfolioCostTotal } from '@/lib/utils/overviewNarrative';
 import { CostiTile } from '@/components/dashboard/overview/CostiTile';
+import { PortafogliOggiTile } from '@/components/dashboard/overview/PortafogliOggiTile';
 import { InvestitoTile } from '@/components/dashboard/overview/InvestitoTile';
 import { usePortfolios } from '@/lib/hooks/usePortfolios';
 import { summarizeYearInvestments } from '@/lib/utils/yearInvestments';
@@ -161,11 +162,18 @@ const ROW_EYEBROWS = {
   intestatari: 'Intestatari',
   strumenti: 'Strumenti',
   investito: "Investito nell'anno",
+  portafogli: 'Portafogli',
   costi: 'Costi',
 } as const;
 
-/** The row under Strumenti at 1440: whoever is there shares the twelve columns (Classi, Guadagno, Investito, Intestatari). */
-const TAIL_SPAN: Record<number, string> = { 1: 'desktop:col-span-12', 2: 'desktop:col-span-6', 3: 'desktop:col-span-4', 4: 'desktop:col-span-3' };
+/**
+ * The tiles under Strumenti at 1440: whoever is there shares the twelve columns (Classi, Guadagno, Investito,
+ * Intestatari, and Costi when «Portafogli» is not there to stand beside it, D-CF53); five go three and two.
+ */
+function tailSpan(index: number, total: number): string {
+  const inRow = total === 5 ? (index < 3 ? 3 : 2) : total;
+  return ['desktop:col-span-12', 'desktop:col-span-12', 'desktop:col-span-6', 'desktop:col-span-4', 'desktop:col-span-3'][inRow];
+}
 
 /** With the overview unread there is no verdict and no hero: the month's movements open by default. */
 const OVERVIEW_FAILED_DEFAULT_OPEN: readonly string[] = [PATRIMONIO_SECTION_IDS.movimenti];
@@ -187,6 +195,7 @@ function resolvePatrimonioSections(input: {
   /** The Intestatari row exists only when a held asset names a person (2026-10-17). */
   hasOwnership: boolean;
   hasInvestments: boolean;
+  hasPortfolios: boolean;
   hasCosts: boolean;
 }): readonly SectionSpec[] {
   return [
@@ -202,8 +211,9 @@ function resolvePatrimonioSections(input: {
       : []),
     ...(input.hasInvestments ? [{ id: PATRIMONIO_SECTION_IDS.investito, eyebrow: ROW_EYEBROWS.investito }] : []),
     ...(input.hasOwnership ? [{ id: PATRIMONIO_SECTION_IDS.intestatari, eyebrow: ROW_EYEBROWS.intestatari }] : []),
-    ...input.mortgageSections,
+    ...(input.hasPortfolios ? [{ id: PATRIMONIO_SECTION_IDS.portafogli, eyebrow: ROW_EYEBROWS.portafogli }] : []),
     ...(input.hasCosts ? [{ id: PATRIMONIO_SECTION_IDS.costi, eyebrow: ROW_EYEBROWS.costi }] : []),
+    ...input.mortgageSections,
   ];
 }
 
@@ -493,10 +503,12 @@ export default function AssetsPage() {
         : mortgages.map((summary) => ({ id: patrimonioMutuoSectionId(summary.loanId), eyebrow: summary.kind === 'mortgage' ? 'Mutuo' : 'Prestito' })),
     [mortgageError, mortgageFailedEyebrow, mortgages],
   );
+  // «Portafogli» (D-CF53): the Panoramica's tile and its figures, absent without separate portfolios.
+  const portfolioPulse = overviewUnavailable ? null : (overview?.portfolioPulse ?? null);
   const hasCosts = !overviewUnavailable && Boolean(overview?.flags.hasTERTracking || overview?.flags.hasStampDuty);
   const sectionSpecs = useMemo(
-    () => resolvePatrimonioSections({ overviewAvailable: !overviewUnavailable, movimentiFailed, mortgageSections, hasOwnership: ownership !== null, hasInvestments: investments !== null, hasCosts }),
-    [overviewUnavailable, movimentiFailed, mortgageSections, ownership, investments, hasCosts],
+    () => resolvePatrimonioSections({ overviewAvailable: !overviewUnavailable, movimentiFailed, mortgageSections, hasOwnership: ownership !== null, hasInvestments: investments !== null, hasPortfolios: portfolioPulse !== null, hasCosts }),
+    [overviewUnavailable, movimentiFailed, mortgageSections, ownership, investments, portfolioPulse, hasCosts],
   );
   const sections = useMobileSections({
     route: 'assets',
@@ -680,9 +692,13 @@ export default function AssetsPage() {
     totalValue,
     ownership,
     investments,
+    portfolioPulse,
     annualCost: hasCosts && overview ? annualPortfolioCostTotal(overview.metrics) : null,
   });
-  const tailTiles = (overviewUnavailable ? 0 : 2) + (investments ? 1 : 0) + (ownership ? 1 : 0);
+  const costsBesidePortfolios = portfolioPulse !== null;
+  const tailTiles = (overviewUnavailable ? 0 : 2) + (investments ? 1 : 0) + (ownership ? 1 : 0) + (hasCosts && !costsBesidePortfolios ? 1 : 0);
+  const investitoIndex = overviewUnavailable ? 0 : 2;
+  const intestatariIndex = investitoIndex + (investments ? 1 : 0);
 
   // ─── Render ───────────────────────────────────────────────────────────────────
   return (
@@ -859,7 +875,7 @@ export default function AssetsPage() {
           {!overviewUnavailable && (
             <>
               <div
-                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.classi), TAIL_SPAN[tailTiles])}
+                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.classi), tailSpan(0, tailTiles))}
               >
                 <ComposizioneTile
                   eyebrow="Classi"
@@ -881,7 +897,7 @@ export default function AssetsPage() {
               </div>
 
               <div
-                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.rendimento), TAIL_SPAN[tailTiles])}
+                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.rendimento), tailSpan(1, tailTiles))}
               >
                 <RendimentoTile
                   gains={gains}
@@ -899,7 +915,7 @@ export default function AssetsPage() {
               trades; absent when the ledger holds none or was not read (Operazioni del mese says so). */}
           {investments && (
             <div
-              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.investito), overviewUnavailable && 'tablet:col-span-2', TAIL_SPAN[tailTiles])}
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.investito), overviewUnavailable && 'tablet:col-span-2', tailSpan(investitoIndex, tailTiles))}
             >
               <InvestitoTile summary={investments} collapse={sections.collapse(PATRIMONIO_SECTION_IDS.investito)} />
             </div>
@@ -910,13 +926,34 @@ export default function AssetsPage() {
               the live assets here. */}
           {ownership && (
             <div
-              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.intestatari), overviewUnavailable && 'tablet:col-span-2', TAIL_SPAN[tailTiles])}
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.intestatari), overviewUnavailable && 'tablet:col-span-2', tailSpan(intestatariIndex, tailTiles))}
             >
               <IntestatariTile
                 summary={ownership}
                 collapse={sections.collapse(PATRIMONIO_SECTION_IDS.intestatari)}
                 asideWhenClosed="quote per persona"
                 dense={!overviewUnavailable && !sections.compact}
+              />
+            </div>
+          )}
+
+          {/* «Quanto sta guadagnando ogni portafoglio?» — the Panoramica's tile here too (owner, 2026-12-25). */}
+          {portfolioPulse && (
+            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.portafogli), hasCosts ? 'desktop:col-span-6' : 'desktop:col-span-12')}>
+              <PortafogliOggiTile pulse={portfolioPulse} linked={showAllocazione} oneColumn={hasCosts} collapse={sections.collapse(PATRIMONIO_SECTION_IDS.portafogli)} />
+            </div>
+          )}
+
+          {/* «Quanto mi costa, e per cosa?» — it left the Panoramica on 2026-12-24; beside «Portafogli», or with the tiles
+              above when there is none, never a row of its own (owner, 2026-12-25). */}
+          {hasCosts && overview && (
+            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.costi), costsBesidePortfolios ? 'desktop:col-span-6' : tailSpan(tailTiles - 1, tailTiles))}>
+              <CostiTile
+                metrics={overview.metrics}
+                flags={overview.flags}
+                costDrivers={overview.costDrivers ?? []}
+                collapse={sections.collapse(PATRIMONIO_SECTION_IDS.costi)}
+                asideWhenClosed="stima annua"
               />
             </div>
           )}
@@ -950,19 +987,6 @@ export default function AssetsPage() {
                 />
               </div>
             ))
-          )}
-
-          {/* «Quanto mi costa, e per cosa?» — the page's last tile (owner, 2026-12-24): it left the Panoramica. */}
-          {hasCosts && overview && (
-            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.costi), 'desktop:col-span-12')}>
-              <CostiTile
-                metrics={overview.metrics}
-                flags={overview.flags}
-                costDrivers={overview.costDrivers ?? []}
-                collapse={sections.collapse(PATRIMONIO_SECTION_IDS.costi)}
-                asideWhenClosed="stima annua"
-              />
-            </div>
           )}
           </div>
         </div>

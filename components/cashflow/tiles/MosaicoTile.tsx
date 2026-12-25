@@ -28,6 +28,7 @@ import { DrillSlide } from '@/components/ui/drill-slide';
 import type { AnnualQuota } from '@/lib/utils/annualQuota';
 import { QuotaAnnualiPhoneRow, QuotaAnnualiRow } from '@/components/cashflow/tiles/QuotaAnnualiRow';
 import { useElementWidth } from '@/lib/hooks/useElementWidth';
+import { useRoomBelow } from '@/lib/hooks/useRoomBelow';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import {
   fitMosaicLabel,
@@ -69,8 +70,18 @@ const overEdge = (ink: string) => `inset 0 0 0 1px color-mix(in oklab, ${ink} 70
 const GAP = 4;
 const PAD = 4;
 const FRAME_HEAD = 24;
-/** How tall the mosaic may grow to show every label (D-CF44); beside it Andamento's chart stretches with it. */
+/** How tall the mosaic may grow when no lower one holds every label (D-CF44); Andamento's chart stretches with it. */
 const MAX_HEIGHT = 640;
+/** The tallest it gets of its own choice, in a window with room to spare (D-CF52). */
+const COMFORT_HEIGHT = 460;
+/** What stands under the month's mosaic inside the tile and must be seen with it: the legend, the padding, the margin. */
+const FOOT = 60;
+
+/** How tall the month's mosaic may be for the tile to end inside the window; free of it where it starts below (D-CF52). */
+export function fitMosaicHeight(room: number | null): number {
+  if (room === null || room <= FOOT) return COMFORT_HEIGHT;
+  return Math.min(Math.max(room - FOOT, MONTH_HEIGHT), COMFORT_HEIGHT);
+}
 
 const euro = (value: number) => cachedFormatCurrencyEUR(Math.abs(value), true);
 
@@ -116,9 +127,9 @@ function CellLabel({ cell, fit, budgetsOn }: { cell: MosaicCell; fit: LabelFit; 
   const chip = describeCellChip(cell, budgetsOn);
   // Lines of `MOSAIC_LABEL.line` px: `fitsWholeLabel` counts on them.
   return (
-    <div className="relative p-2">
-      <div className="text-[13px] leading-[16px] font-semibold">{cell.label}</div>
-      <div className="font-mono text-[12.5px] leading-[16px] font-semibold whitespace-nowrap tabular-nums">
+    <div className="relative p-1.5">
+      <div className="text-[12px] leading-[14px] font-semibold">{cell.label}</div>
+      <div className="font-mono text-[11.5px] leading-[14px] font-semibold whitespace-nowrap tabular-nums">
         {fig.used}
         {fig.of && <span className="opacity-75"> {fig.of}</span>}
       </div>
@@ -126,7 +137,7 @@ function CellLabel({ cell, fit, budgetsOn }: { cell: MosaicCell; fit: LabelFit; 
         <span
           data-cell-chip={chip.tone}
           className={cn(
-            'mt-1 inline-flex rounded-full border px-1.5 text-[10.5px] leading-[16px] whitespace-nowrap tabular-nums',
+            'mt-0.5 flex w-fit rounded-full border px-1.5 text-[10px] leading-[14px] whitespace-nowrap tabular-nums',
             chip.tone === 'none' ? 'text-foreground' : 'font-mono font-medium',
             chip.tone === 'over' && 'text-destructive',
             chip.tone === 'left' && 'text-positive',
@@ -147,6 +158,8 @@ interface MosaicCanvasProps {
   mosaic: BudgetMosaic;
   /** The least height; the mosaic grows past it when a label would not fit. */
   height: number;
+  /** The height it stays within while the labels allow (`fitMosaicHeight`). */
+  fit?: number;
   /** The level's frame is drawn (the month); the year's mosaic has none. */
   framed: boolean;
   selectedKey: string | null;
@@ -158,7 +171,7 @@ interface MosaicCanvasProps {
 type LabelFit = 'whole' | 'full' | 'name' | 'none';
 
 /** Where every cell sits, how much of its label it carries, and how tall the mosaic is (at least `height`). */
-function mosaicGeometry(mosaic: BudgetMosaic, width: number, height: number, framed: boolean) {
+function mosaicGeometry(mosaic: BudgetMosaic, width: number, height: number, framed: boolean, fit: number = MAX_HEIGHT) {
   const frame = framed ? mosaic.frame : null;
   const pad = frame ? PAD : 0;
   const head = frame ? FRAME_HEAD : 0;
@@ -176,13 +189,13 @@ function mosaicGeometry(mosaic: BudgetMosaic, width: number, height: number, fra
     })),
     mosaic.free,
     innerW,
-    { min: Math.max(0, height - head - pad), max: MAX_HEIGHT - head - pad },
+    { min: Math.max(0, height - head - pad), max: MAX_HEIGHT - head - pad, fit: fit - head - pad },
     GAP,
   );
   const rects = layout.rects.map((r) => {
     const cell = mosaic.cells[r.index];
-    const fit: LabelFit = layout.whole ? 'whole' : fitMosaicLabel(cell.label, r.w - GAP, r.h - GAP, figureOf(cell));
-    return { ...r, fit };
+    const label: LabelFit = layout.whole ? 'whole' : fitMosaicLabel(cell.label, r.w - GAP, r.h - GAP, figureOf(cell));
+    return { ...r, fit: label };
   });
   return { frame, pad, head, rects, overFrame, frameWidth: width, height: layout.height + head + pad };
 }
@@ -190,6 +203,7 @@ function mosaicGeometry(mosaic: BudgetMosaic, width: number, height: number, fra
 export function MosaicCanvas({
   mosaic,
   height: minHeight,
+  fit: fitHeight,
   framed,
   selectedKey,
   onSelect,
@@ -202,6 +216,7 @@ export function MosaicCanvas({
     w,
     minHeight,
     framed,
+    fitHeight,
   );
   const frameFig = describeFrameFigure(mosaic);
 
@@ -329,9 +344,10 @@ export function unlabelledLine(
   width: number | null,
   height: number,
   framed: boolean,
+  fit?: number,
 ): string | null {
   if (!width) return null;
-  const { rects } = mosaicGeometry(mosaic, width, height, framed);
+  const { rects } = mosaicGeometry(mosaic, width, height, framed, fit);
   const parts: string[] = [];
   for (const r of [...rects].sort((a, b) => a.index - b.index)) {
     const cell = mosaic.cells[r.index];
@@ -670,7 +686,7 @@ export interface MosaicoTileProps {
   className?: string;
 }
 
-const MONTH_HEIGHT = 250;
+const MONTH_HEIGHT = 240;
 const YEAR_HEIGHT = 96;
 /** The side column's heading («Budget dell'anno · 2026, da gennaio») and its gap: the side mosaic is that much lower. */
 const SIDE_HEAD = 24;
@@ -726,8 +742,10 @@ export function MosaicoTile({
   const [lineRef, lineWidth] = useElementWidth();
   const [yearRef, yearWidth] = useElementWidth();
   const [rowRef, rowWidth] = useElementWidth();
+  const [roomRef, room] = useRoomBelow();
+  const monthFit = fitMosaicHeight(room);
   const totals = entries ? null : summarizeMosaicTotals(root);
-  const hiddenLine = unlabelledLine(root, lineWidth, MONTH_HEIGHT, true);
+  const hiddenLine = unlabelledLine(root, lineWidth, MONTH_HEIGHT, true, monthFit);
   const yearMosaic: BudgetMosaic | null =
     annual && annual.length
       ? {
@@ -742,7 +760,7 @@ export function MosaicoTile({
       : null;
   const place = yearMosaic && !entries ? placeAnnualBudgets(rowWidth, yearMosaic.cells.length) : ({ placement: 'below' } as const);
   const yearBeside = place.placement === 'side';
-  const monthHeight = lineWidth ? mosaicGeometry(root, lineWidth, MONTH_HEIGHT, true).height : MONTH_HEIGHT;
+  const monthHeight = lineWidth ? mosaicGeometry(root, lineWidth, MONTH_HEIGHT, true, monthFit).height : MONTH_HEIGHT;
   const yearHeight = yearBeside ? monthHeight - SIDE_HEAD : YEAR_HEIGHT;
   const yearLine = yearMosaic ? unlabelledLine(yearMosaic, yearWidth, yearHeight, false) : null;
   const marks = mosaicMarks([root, yearMosaic && !entries ? yearMosaic : null]);
@@ -799,19 +817,23 @@ export function MosaicoTile({
 
       {/* From `tablet:` the mosaic; below it the rows (D-CF17). */}
       <div className="tablet:block hidden">
+        <div ref={roomRef} />
         <div ref={rowRef} className="flex items-start" style={{ gap: yearBeside ? SIDE_GAP : 0 }}>
           <div className="min-w-0 flex-1">
             <DrillSlide
               levelKey={entries?.categoryId ?? 'all'}
               depth={entries ? 1 : 0}
             >
-              <div ref={lineRef} className="mt-4">
+              <div ref={lineRef} className="mt-3">
                 {entries ? (
-                  <CategoryEntriesTable category={entries} onOpen={onOpenEntry} className="max-h-[520px] overflow-y-auto" />
+                  <div className="overflow-y-auto" style={{ maxHeight: monthFit }}>
+                    <CategoryEntriesTable category={entries} onOpen={onOpenEntry} />
+                  </div>
                 ) : (
                   <MosaicCanvas
                     mosaic={root}
                     height={MONTH_HEIGHT}
+                    fit={monthFit}
                     framed
                     selectedKey={selectedKey}
                     onSelect={onSelectCell}
@@ -825,7 +847,7 @@ export function MosaicoTile({
             </DrillSlide>
           </div>
           {place.placement === 'side' && yearMosaic && (
-            <div className="mt-4 shrink-0" style={{ width: place.sideWidth }} data-mosaic-year data-year-placement="side">
+            <div className="mt-3 shrink-0" style={{ width: place.sideWidth }} data-mosaic-year data-year-placement="side">
               <div
                 className="text-muted-foreground flex items-baseline justify-between gap-2 text-[11px] font-medium"
                 style={{ height: SIDE_HEAD - 6 }}
@@ -919,19 +941,19 @@ function Totals({ totals }: { totals: MosaicTotals }) {
   const under = totals.difference <= -0.5;
   const unbudgeted = describeUnbudgetedSpending(totals);
   const cell = (label: string, value: string, tone?: string) => (
-    <div className="min-w-0">
+    <div className="flex min-w-0 items-baseline gap-1.5">
       <dt className="text-muted-foreground text-[11px]">{label}</dt>
-      <dd className={cn('font-mono text-[15px] leading-[20px] font-semibold tabular-nums', tone)}>{value}</dd>
+      <dd className={cn('font-mono text-[14px] leading-[20px] font-semibold tabular-nums', tone)}>{value}</dd>
     </div>
   );
   return (
     <div className="mt-2" data-mosaic-totals>
-      <dl className="flex flex-wrap gap-x-6 gap-y-1">
+      <dl className="flex flex-wrap gap-x-5 gap-y-0.5">
         {cell('Spese totali', euro(totals.spent))}
         {cell('Somma dei budget', euro(totals.budgets))}
         {cell(under ? 'Sotto' : 'Oltre', `${over ? '+' : under ? '−' : ''}${euro(totals.difference)}`, over ? 'text-destructive' : under ? 'text-positive' : undefined)}
       </dl>
-      {unbudgeted && <NarrativeText segments={unbudgeted} className="text-muted-foreground mt-1 text-[12px] leading-[1.45]" />}
+      {unbudgeted && <NarrativeText segments={unbudgeted} className="text-muted-foreground text-[11.5px] leading-[1.45]" />}
     </div>
   );
 }

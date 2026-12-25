@@ -70,7 +70,7 @@ test('Analisi at 1440 downloads the Sankey and draws it in the box its placehold
   // FlussoTile's module is evaluated, before the page's reads return and the tile draws.
   const sankeyChunk = await holdChunks(page, SANKEY_SIGNATURE);
   // Not `load`: the held chunk is requested before the load event, which would then never fire.
-  await page.goto('/dashboard/analisi', { waitUntil: 'domcontentloaded' });
+  await page.goto('/dashboard/cashflow?tab=analisi', { waitUntil: 'domcontentloaded' });
 
   const flusso = page.getByRole('region', { name: 'Flusso', exact: true });
   const placeholder = flusso.locator('[data-slot="skeleton"]');

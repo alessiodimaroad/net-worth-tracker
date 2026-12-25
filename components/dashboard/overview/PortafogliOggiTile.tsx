@@ -15,6 +15,8 @@ interface PortafogliOggiTileProps {
   pulse: PortfolioPulse;
   /** Whether Allocazione is in the viewer's menu: without it the rows open nothing (The Door-Not-Room Rule). */
   linked: boolean;
+  /** One portfolio per line at every width: where the tile is half a row (Patrimonio, beside Costi). */
+  oneColumn?: boolean;
   /** The row below `desktop:` (`useMobileSections().collapse(id)`); `undefined` at 1440. */
   collapse?: TileCollapse;
 }
@@ -46,10 +48,10 @@ function RowBody({ row }: { row: PortfolioPulseRow }) {
 }
 
 /** «Quanto sta guadagnando ogni portafoglio?» (owner, 2026-12-23) — a row each: value today, gain, its own target. */
-export function PortafogliOggiTile({ pulse, linked, collapse }: PortafogliOggiTileProps) {
+export function PortafogliOggiTile({ pulse, linked, oneColumn = false, collapse }: PortafogliOggiTileProps) {
   return (
     <OverviewTile eyebrow="Portafogli" aside={PORTAFOGLI_ASIDE} reading={describePortfolioPulse(pulse)} collapse={collapse}>
-      <ul className="mt-1.5 divide-y divide-border desktop:grid desktop:grid-cols-2 desktop:gap-x-10 desktop:divide-y-0" aria-label="Valore e guadagno di ogni portafoglio">
+      <ul className={cn('mt-1.5 divide-y divide-border', !oneColumn && 'desktop:grid desktop:grid-cols-2 desktop:gap-x-10 desktop:divide-y-0')} aria-label="Valore e guadagno di ogni portafoglio">
         {pulse.rows.map((row) => (
           <li key={row.id} className="min-w-0">
             {linked && row.status !== null ? (

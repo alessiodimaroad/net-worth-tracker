@@ -109,7 +109,7 @@ export function PageVerdict({ verdict, ariaLabel, axis, strip, scope, restCollap
   return (
     // `page-verdict` is the region a page scene morphs into the next page's verdict (globals.css →
     // Page scene); the loading skeleton reserves the same name so the morph has a target on landing.
-    <section aria-label={ariaLabel} className="flex max-w-[920px] flex-col gap-2" style={{ viewTransitionName: 'page-verdict' }}>
+    <section aria-label={ariaLabel} className={cn('flex flex-col gap-2', hero ? 'max-w-[1240px]' : 'max-w-[920px]')} style={{ viewTransitionName: 'page-verdict' }}>
       {hero ?? (
         <h2 className="text-[22px] font-semibold leading-[1.15] tracking-[-0.025em] text-foreground desktop:text-[30px]">
           {headline}

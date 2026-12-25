@@ -1,6 +1,6 @@
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
-import { BudgetConfig, BudgetItem } from '@/types/budget';
+import { BudgetConfig, BudgetItem, type SavingsGoal } from '@/types/budget';
 import { isRetiredTypeBudget } from '@/lib/utils/budgetUtils';
 
 // Budget Service
@@ -16,6 +16,7 @@ export interface BudgetConfigSettings {
   overallMonthlyAmount?: number;
   alertsEnabled?: boolean;
   alertThresholds?: number[];
+  savingsGoals?: SavingsGoal[];
 }
 
 /** Fetch the user's budget config. Returns null if no document exists yet. */
@@ -39,6 +40,7 @@ export async function getBudgetConfig(userId: string): Promise<BudgetConfig | nu
       overallMonthlyAmount: data.overallMonthlyAmount,
       alertsEnabled: data.alertsEnabled,
       alertThresholds: data.alertThresholds,
+      savingsGoals: data.savingsGoals,
       updatedAt: data.updatedAt,
     };
   } catch (error) {
@@ -83,6 +85,7 @@ export async function saveBudgetConfig(
     if (settings.overallMonthlyAmount != null) payload.overallMonthlyAmount = settings.overallMonthlyAmount;
     if (settings.alertsEnabled != null) payload.alertsEnabled = settings.alertsEnabled;
     if (settings.alertThresholds != null) payload.alertThresholds = settings.alertThresholds;
+    if (settings.savingsGoals?.length) payload.savingsGoals = settings.savingsGoals.map(({ from, amount }) => ({ from, amount }));
 
     await setDoc(docRef, payload);
   } catch (error) {

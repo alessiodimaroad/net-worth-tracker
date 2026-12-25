@@ -96,7 +96,7 @@ const LOOSE_PAGES: BandPage[] = [{ href: '/dashboard/settings', name: 'Impostazi
 
 /**
  * The tabs on the band's bottom edge (D-FD14, D-FD19): the open group's pages by their `navGroups` names — the ONE
- * source, so «Analisi spese» is the same word in the menu, on the band and in the tab — or, on a page outside the
+ * source, so «Buste paga» is the same word in the menu, on the band and in the tab — or, on a page outside the
  * groups (Impostazioni), that page alone. Nothing on a route neither knows.
  */
 export function bandPages(openFolder: Folder | undefined, pathname: string): BandPage[] {

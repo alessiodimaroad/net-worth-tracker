@@ -1,7 +1,8 @@
 /**
- * Analisi — a verdict over a tile grid (2026-08-25 redesign).
+ * Cashflow › Analisi spese — a verdict over a tile grid (2026-08-25 redesign). A tab of Cashflow since
+ * 2026-12-25 (D-CF50), a page of its own before; the old address redirects (next.config).
  *
- * The page answers «dove vanno i soldi, e cosa è cambiato?» before it shows a number: a
+ * The tab answers «dove vanno i soldi, e cosa è cambiato?» before it shows a number: a
  * rule-generated verdict (lib/utils/analisiNarrative.ts) with the ONE period axis beside it,
  * then a 12-column bento of tiles, each answering one question with a reading line over its
  * figures, then two disclosures below the grid (Confronto annuale, Dettaglio).
@@ -33,7 +34,7 @@
  * SURVIVES period changes (the period is a cursor over the entity's timeline, not a cage) and
  * is exited only via the breadcrumb, Indietro or Chiudi.
  *
- * URL: the period (?period&year&month) AND the focused entity (?focusType&focusCat&focusSub —
+ * URL: beside the tab's own `?tab=analisi`, the period (?period&year&month) AND the focused entity (?focusType&focusCat&focusSub —
  * three flat params, no composite strings) round-trip through the querystring, so an entity
  * check is a bookmarkable link. The Sankey's internal type-drill state stays out of the URL.
  *
@@ -135,9 +136,7 @@ import {
 } from '@/lib/utils/analisiNarrative';
 import { RowAnswers } from '@/components/ui/row-answers';
 import { describeCategoryShare, describePeriodCashflow } from '@/lib/utils/cashflowNarrative';
-import type { TileSkeletonCell } from '@/lib/utils/tileGridSkeleton';
 import { cn } from '@/lib/utils';
-import { PageHeader } from '@/components/layout/PageHeader';
 import { useFreshness, type FreshnessInput } from '@/lib/hooks/useFreshness';
 import { useAnalisiExpenses } from '@/lib/hooks/useAnalisiExpenses';
 import { resolveAnalisiReads, selectAnalisiPeriodRows } from '@/lib/utils/analisiExpenses';
@@ -146,6 +145,7 @@ import { Tile, TILE_CELL_CLASS, TILE_ROW_CELL_CLASS } from '@/components/ui/tile
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { VerdictStrip } from '@/components/ui/verdict-strip';
 import { PageRest } from '@/components/ui/page-rest';
+import { ANALISI_SKELETON_CELLS } from '@/lib/constants/cashflowTabSkeletons';
 import { TileGridSkeleton } from '@/components/ui/tile-grid-skeleton';
 import { ErrorNotice } from '@/components/ui/error-notice';
 import { describeReadFailure, resolveSurfaceState } from '@/lib/utils/statesNarrative';
@@ -215,15 +215,6 @@ function resolveAnalisiSections(present: { fuoriScala: boolean; calendario: bool
 const ANALISI_REST_BUTTON_ID = 'analisi-resto';
 
 /** The page's own grid, for the skeleton: Periodo · Spese · Entrate / Fuori scala · Spese maggiori / Flusso. */
-const SKELETON_CELLS: TileSkeletonCell[] = [
-  { span: 5, rows: 2, lines: 8 },
-  { span: 4, lines: 6 },
-  { span: 3, lines: 4 },
-  { span: 3, lines: 3 },
-  { span: 4, lines: 5 },
-  { span: 12, lines: 8 },
-];
-
 interface AnalisiTabProps {
   /**
    * The account whose movements the tab reads. The tab reads them itself (`useAnalisiExpenses`,
@@ -241,6 +232,13 @@ interface AnalisiTabProps {
   spendingRolesEnabled?: boolean;
   /** The page's own queries (taxonomy, settings) for the header's freshness reading; the tab adds its reads. */
   freshnessQueries?: readonly FreshnessInput[];
+  /** The header is Cashflow's: the tab hands it its «Aggiornato alle…», or null when nothing is old. */
+  onFreshnessChange: (sentence: string | null) => void;
+  /**
+   * The tab is the one on screen. The URL is written only then — a mounted, hidden tab must not take
+   * it back from its sibling — and written again on the way back, period and focus included.
+   */
+  active: boolean;
 }
 
 /** The list before the first read answers: one reference, so no memo below recomputes on it. */
@@ -362,7 +360,7 @@ function writeStoredCalendarFilter(filter: SpendingCalendarFilter): void {
   }
 }
 
-export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, loadFailed: taxonomyFailed, historyStartYear = 2024, spendingRolesEnabled = false, freshnessQueries }: AnalisiTabProps) {
+export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, loadFailed: taxonomyFailed, historyStartYear = 2024, spendingRolesEnabled = false, freshnessQueries, onFreshnessChange, active }: AnalisiTabProps) {
   // The Scheda's trend plot is lazy: fetched when the page is idle AFTER its data, so a
   // Scheda draws it at once and the preload never competes with the first figures.
   usePreloadWhenIdle(ENTITY_DOSSIER_LAZY_CHARTS, !taxonomyLoading && !taxonomyFailed);
@@ -408,7 +406,8 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
   const selectedMonth = shown ? shown.period.month : requestedMonth;
   const loading = taxonomyLoading || shown === null;
   const loadFailed = taxonomyFailed || expensesRead.failed;
-  const freshness = useFreshness([...(freshnessQueries ?? []), ...expensesRead.queries]);
+  const { sentence: freshnessSentence } = useFreshness([...(freshnessQueries ?? []), ...expensesRead.queries]);
+  useEffect(() => onFreshnessChange(freshnessSentence), [onFreshnessChange, freshnessSentence]);
   const [drillDown, setDrillDown] = useState<DrillDownState>(NO_FOCUS);
 
   const schedaRef = useRef<HTMLDivElement>(null);
@@ -452,10 +451,11 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
   // don't spam browser history with back-button stops. router/pathname are read, not triggers:
   // only a period or focus change writes the URL.
   const replaceUrl = useEffectEvent((query: string) => {
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    router.replace(`${pathname}?${query}`, { scroll: false });
   });
   useEffect(() => {
-    const params = new URLSearchParams();
+    if (!active) return;
+    const params = new URLSearchParams({ tab: 'analisi' });
     if (requestedMode !== 'current') params.set('period', requestedMode);
     if (requestedMode === 'year' && requestedYear !== null) params.set('year', String(requestedYear));
     if (requestedMonth !== null) params.set('month', String(requestedMonth));
@@ -465,7 +465,7 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
       if (drillDown.level === 'expenseList' && drillDown.selectedSubCategory) params.set('focusSub', drillDown.selectedSubCategory.key);
     }
     replaceUrl(params.toString());
-  }, [requestedMode, requestedYear, requestedMonth, drillDown]);
+  }, [active, requestedMode, requestedYear, requestedMonth, drillDown]);
 
   // The Flusso's drawing: bar and rows where its cell is narrower than 608px — a 640px phone's cell,
   // the legibility threshold of the chart (owner, 2026-09-27) — so in the 360px index of a tablet in
@@ -837,13 +837,8 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
 
   // ─── Render ──────────────────────────────────────────────────────────────────
 
-  const header = (
-    <PageHeader
-      title="Analisi spese"
-      freshness={freshness}
-      actions={<EntitySearch categories={categories} expenses={baseExpenses} onSelect={handleEntitySelect} />}
-    />
-  );
+  // The button is the page header's («Vai a categoria…»); the window is the tab's.
+  const search = <EntitySearch categories={categories} expenses={baseExpenses} onSelect={handleEntitySelect} />;
 
   // Structural skeleton only on the initial load: a refetch with data present shows the data.
   // A failed read comes before every reading: `allExpenses` is `[]` on failure too, and a
@@ -851,7 +846,7 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
   if (resolveSurfaceState({ loading: loading, failed: loadFailed }) === 'failed') {
     return (
       <>
-        {header}
+        {search}
         <ErrorNotice
           className="max-w-[920px]"
           notice={describeReadFailure({
@@ -866,8 +861,8 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
   if (loading && allExpenses.length === 0) {
     return (
       <>
-        {header}
-        <TileGridSkeleton cells={SKELETON_CELLS} className="pt-1" toolbar={<Skeleton className="mx-auto h-9 w-[280px] rounded-md desktop:hidden" />} />
+        {search}
+        <TileGridSkeleton cells={ANALISI_SKELETON_CELLS} className="pt-1" toolbar={<Skeleton className="mx-auto h-9 w-[280px] rounded-md desktop:hidden" />} />
       </>
     );
   }
@@ -875,7 +870,7 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
   if (allExpenses.length === 0) {
     return (
       <>
-        {header}
+        {search}
         <Tile eyebrow="Analisi" className="mt-1">
           <p className="mt-3 text-[13px] text-muted-foreground">Nessun dato disponibile. Aggiungi alcune spese per vedere dove vanno i soldi.</p>
         </Tile>
@@ -917,7 +912,7 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
 
   return (
     <>
-      {header}
+      {search}
       <div className="space-y-4">
         {/* ── Verdict, with the one period axis: in the verdict's `axis` slot below `desktop:`, beside
             it from `desktop:` (two instances of one control, DESIGN.md → Page Verdict) ──────────────── */}
@@ -962,7 +957,7 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
 
           <RowAnswers value={rowAnswers}>
           <div className={INDEX_CLASS}>
-          <PageRest sections={sections} buttonId={ANALISI_REST_BUTTON_ID} className={REST_CELL_CLASS} />
+          <PageRest key={active ? 'attiva' : 'inattiva'} sections={sections} buttonId={ANALISI_REST_BUTTON_ID} className={REST_CELL_CLASS} />
 
           <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(ANALISI_SECTION_IDS.spese), 'desktop:col-span-4')}>
             <CategorieTile

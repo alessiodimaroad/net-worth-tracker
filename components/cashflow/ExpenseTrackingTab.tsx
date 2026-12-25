@@ -70,7 +70,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { X, Search, Download, Plus, ArrowRight } from 'lucide-react';
-import Link from 'next/link';
 
 import { ExpenseDialog, type SavedExpense } from '@/components/expenses/ExpenseDialog';
 import { ExpenseTable } from '@/components/expenses/ExpenseTable';
@@ -122,6 +121,8 @@ import { DaControllareTile } from '@/components/cashflow/tiles/DaControllareTile
 import { useRecurringReminders } from '@/lib/hooks/useRecurringReminders';
 import { buildRenewal, describeDebitRemoved, describeRenewed, periodContainsToday, reminderName, type SeriesEnd } from '@/lib/utils/recurringReminders';
 import { DEFAULT_ALERT_THRESHOLDS } from '@/types/budget';
+import { monthKeyOf } from '@/lib/utils/budgetHistory';
+import { readSavingsGoal, savingsGoalAt, withSavingsGoal } from '@/lib/utils/savingsGoal';
 import { getItalyMonthYear, getItalyYear } from '@/lib/utils/dateHelpers';
 import { AccantonamentiTile } from '@/components/cashflow/tiles/AccantonamentiTile';
 import { ProvisionDialog } from '@/components/cashflow/ProvisionDialog';
@@ -262,6 +263,8 @@ const SKELETON_CELLS = [
 // ─── Main component ───────────────────────────────────────────────────────────
 
 interface ExpenseTrackingTabProps {
+  /** Opens the sibling tab «Analisi spese»: a button, not a link — the route does not change. */
+  onOpenAnalisi: () => void;
   /**
    * The rows of `trackingWindow(period)`: the period whole, scheduled rows included, and the twelve
    * months before it — what the delta, the flow chart and the savings history read behind the
@@ -461,6 +464,9 @@ function writeStoredListView(view: 'feed' | 'table'): void {
   }
 }
 
+/** Stable: the window lands on the field once, when it opens. */
+const SAVINGS_GOAL_INTENT = { focusSavingsGoal: true } as const;
+
 /**
  * CHECKLIST: When adding new ExpenseType values:
  * 1. Update EXPENSE_TYPE_LABELS in types/expenses.ts
@@ -469,6 +475,7 @@ function writeStoredListView(view: 'feed' | 'table'): void {
  * 4. Add type validation in ExpenseDialog schema
  */
 export function ExpenseTrackingTab({
+  onOpenAnalisi,
   windowExpenses,
   period,
   onPeriodChange,
@@ -1065,12 +1072,14 @@ export function ExpenseTrackingTab({
   const trend = useMemo(() => (period.kind === 'month' ? buildSpendingTrend(windowExpenses, period, now, excludedTrendMonths) : null), [windowExpenses, period, now, excludedTrendMonths]);
   const trendChosen = useMemo(() => (trend ? resolveTrendComparison(trend, trendChoice) : null), [trend, trendChoice]);
   const monthsAtDay = useMemo(() => (trend ? buildMonthsAtDay(trend) : null), [trend]);
+  const [budgetWindowOpen, setBudgetWindowOpen] = useState(false);
   // The monthly ceiling, drawn as the «oltre il tetto» zone in a running or future month (D-CF8, CF2).
   const { data: budgetConfig, isSuccess: budgetConfigRead } = useQuery({
     queryKey: ['budget-config', ownerId],
     queryFn: () => getBudgetConfig(ownerId as string),
     // A month for the ceiling and the budgets; the running year for its «Budget dell'anno» block (D-CF40).
-    enabled: !!ownerId && (period.kind === 'month' || currentYearView),
+    // Any period once «Tetto e budget» is asked for: its save rewrites the whole document.
+    enabled: !!ownerId && (period.kind === 'month' || currentYearView || budgetWindowOpen),
     staleTime: 5 * 60 * 1000,
   });
   const trendCap = budgetConfig?.overallMonthlyAmount && budgetConfig.overallMonthlyAmount > 0 ? budgetConfig.overallMonthlyAmount : null;
@@ -1155,15 +1164,24 @@ export function ExpenseTrackingTab({
   const clearMosaicFilter = () => setCategoryFilter(null);
 
   // «Tetto e budget» from the mosaic's pencil (D-CF11), the one place the budgets are edited, written on «Salva».
-  const [budgetWindowOpen, setBudgetWindowOpen] = useState(false);
   const budgetWindowOpenerRef = useRef<HTMLButtonElement | null>(null);
+  const savingsGoalOpenerRef = useRef<HTMLButtonElement | null>(null);
+  /** Whether the window was opened from the savings goal: it lands on that field and gives the focus back there. */
+  const [budgetWindowOnGoal, setBudgetWindowOnGoal] = useState(false);
+  const openBudgetWindow = (onGoal: boolean) => {
+    setBudgetWindowOnGoal(onGoal);
+    setBudgetWindowOpen(true);
+  };
   const saveBudgetWindow = async (values: BudgetWindowValues) => {
     if (!ownerId) return;
+    // The config is rewritten whole, so the goals always travel; outside the try for the React Compiler.
+    const nextGoals = withSavingsGoal(budgetConfig?.savingsGoals, values.savingsGoal, now);
     try {
       await saveBudgetConfig(ownerId, values.items, {
         overallMonthlyAmount: values.overallMonthlyAmount,
         alertsEnabled: values.alertsEnabled,
         alertThresholds: values.alertThresholds,
+        savingsGoals: nextGoals,
       });
       await queryClient.invalidateQueries({ queryKey: ['budget-config', ownerId] });
     } catch {
@@ -1416,6 +1434,9 @@ export function ExpenseTrackingTab({
   const voucherBadges = () =>
     voucherAccounts.map((account) => <MealVoucherBadge key={account.id} ownerId={ownerId ?? ''} account={account} named={voucherAccounts.length > 1} />);
 
+  // «Quanto ho in più rispetto a quanto volevo risparmiare?» (D-CF54): the calendar of the month is in the net, as in the figure beside it.
+  const savingsGoal = readSavingsGoal(budgetConfig?.savingsGoals, period, totals.net, now);
+
   const periodRows = (
     // ── Verdict, with the one period axis beside it on desktop (a second instance of the same
     // control, `hidden desktop:block`, DESIGN.md → Page Verdict) ─────────────────────────────────
@@ -1427,7 +1448,7 @@ export function ExpenseTrackingTab({
           ariaLabel="Verdetto del periodo"
           axis={axis}
           pending={pending}
-          hero={<PeriodFigures subject={describePeriodSubject(period, now).subject} totals={totals} scheduled={scheduled} />}
+          hero={<PeriodFigures subject={describePeriodSubject(period, now).subject} totals={totals} scheduled={scheduled} goal={savingsGoal} onEditGoal={isDemo || !budgetConfigRead || period.kind !== 'month' ? undefined : () => openBudgetWindow(true)} goalRef={savingsGoalOpenerRef} />}
           strip={pending || strip.length === 0 ? undefined : <VerdictStrip figures={strip} onOpen={handleStripOpen} eyebrows={stripEyebrows} />}
           restCollapse={sections.collapse(TRACKING_REST_ID)}
         />
@@ -1446,11 +1467,13 @@ export function ExpenseTrackingTab({
   // The dialogs sit in the same place of both returns below, so an open one survives a reread.
   const dialogs = (
     <>
-      {budgetWindowOpen && (
+      {/* Only over what was read: opened on an unread document, a save would drop its budgets and its goal. */}
+      {budgetWindowOpen && budgetConfigRead && (
         <TettoEBudgetDialog
           open={budgetWindowOpen}
           onClose={() => setBudgetWindowOpen(false)}
-          returnFocusTo={budgetWindowOpenerRef}
+          returnFocusTo={budgetWindowOnGoal ? savingsGoalOpenerRef : budgetWindowOpenerRef}
+          intent={budgetWindowOnGoal ? SAVINGS_GOAL_INTENT : undefined}
           categories={categories}
           ownerId={ownerId ?? null}
           now={now}
@@ -1458,6 +1481,7 @@ export function ExpenseTrackingTab({
           saved={{
             items: budgetItems,
             overallMonthlyAmount: budgetConfig?.overallMonthlyAmount,
+            savingsGoal: savingsGoalAt(budgetConfig?.savingsGoals, monthKeyOf(now)) ?? undefined,
             alertsEnabled: budgetConfig?.alertsEnabled ?? true,
             alertThresholds: budgetConfig?.alertThresholds ?? DEFAULT_ALERT_THRESHOLDS,
           }}
@@ -1566,10 +1590,10 @@ export function ExpenseTrackingTab({
   // words stay 11px, the target does not (`TILE_FOOTER_ACTION_CLASS`: 32px on a pointer, 44 on
   // touch — it measured 147×17 until 2026-09-14).
   const analisiLink = (
-    <Link href="/dashboard/analisi" className={cn(TILE_FOOTER_ACTION_CLASS, 'gap-1 text-muted-foreground hover:text-foreground')}>
+    <button type="button" onClick={onOpenAnalisi} className={cn(TILE_FOOTER_ACTION_CLASS, 'gap-1 text-muted-foreground hover:text-foreground')}>
       Tutte le categorie in Analisi
       <ArrowRight className="h-3 w-3" aria-hidden="true" />
-    </Link>
+    </button>
   );
 
   // The phone's filters sit INSIDE the tile they narrow, and so does a second handle on the
@@ -1859,7 +1883,7 @@ export function ExpenseTrackingTab({
             onSelectCategory={(id) => (mosaicDrill === id ? clearMosaicFilter() : openMosaicCategory(id))}
             onClearFilter={clearMosaicFilter}
             filterLabel={mosaicFilterLabel}
-            onEdit={() => setBudgetWindowOpen(true)}
+            onEdit={() => openBudgetWindow(false)}
             editRef={budgetWindowOpenerRef}
             editDisabledReason={isDemo ? 'Modifica — non disponibile in modalità demo' : null}
             collapse={sections.collapse(TRACKING_SECTION_IDS.spese)}

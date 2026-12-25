@@ -4,15 +4,14 @@
  * EntitySearch — the "Vai a categoria…" entry point of Analisi.
  *
  * Makes every category and subcategory (zero-expense ones included) reachable
- * in a single interaction: trigger button → ResponsiveModal (bottom-sheet on
+ * in a single interaction: the button of Cashflow's header (it dispatches
+ * `ANALISI_SEARCH_EVENT`, the channel of every tab's header action) → ResponsiveModal (bottom-sheet on
  * mobile, Dialog on desktop) → cmdk combobox over the entitySearch index.
  * The component owns only the search UX; resolving labels and performing the
  * drill-down is the caller's job via onSelect(target).
  */
 
-import { useMemo, useRef, useState } from 'react';
-import { Search } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Command,
   CommandEmpty,
@@ -26,27 +25,33 @@ import {
   searchEntities,
   type EntitySearchTarget,
 } from '@/lib/utils/entitySearch';
-import { cn } from '@/lib/utils';
+import { ANALISI_SEARCH_EVENT } from '@/lib/constants/cashflowEvents';
 import type { Expense, ExpenseCategory } from '@/types/expenses';
 
 export function EntitySearch({
   categories,
   expenses,
   onSelect,
-  className,
 }: {
   categories: ExpenseCategory[];
   /** The floored history (baseExpenses) — feeds the data-derived index entries. */
   expenses: Expense[];
   /** Caller resolves display labels and drills into the picked target. */
   onSelect: (target: EntitySearchTarget) => void;
-  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   // Where the focus goes back when the modal closes — Radix restores it to `body` when the
   // opener was tapped on Safari or the search was reached through the page (measured 2026-09-14).
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const onOpen = () => {
+      triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setOpen(true);
+    };
+    window.addEventListener(ANALISI_SEARCH_EVENT, onOpen);
+    return () => window.removeEventListener(ANALISI_SEARCH_EVENT, onOpen);
+  }, []);
 
   const index = useMemo(() => buildEntitySearchIndex(categories, expenses), [categories, expenses]);
   const results = searchEntities(index, query);
@@ -59,19 +64,6 @@ export function EntitySearch({
   };
 
   return (
-    <>
-      <Button
-        ref={triggerRef}
-        variant="outline"
-        // 44px on touch (below `desktop:` the header is thumbed), the 36px control at 1440.
-        className={cn('h-11 min-w-11 text-muted-foreground desktop:h-9 desktop:min-w-0', className)}
-        onClick={() => setOpen(true)}
-        aria-label="Vai a categoria"
-      >
-        <Search />
-        <span className="hidden desktop:inline tablet-landscape:inline">Vai a categoria…</span>
-      </Button>
-
       <ResponsiveModal
         open={open}
         onClose={handleClose}
@@ -114,6 +106,5 @@ export function EntitySearch({
           </CommandList>
         </Command>
       </ResponsiveModal>
-    </>
   );
 }

@@ -91,8 +91,8 @@ describe('resolveNavGroups (acceptance 2)', () => {
     const groups = resolveNavGroups(COMPLETA, { goalsEnabled: true });
     expect(names(groups)).toEqual(names(navGroups));
     expect(groups.flatMap((g) => g.items.map((i) => i.href))).toEqual(navGroups.flatMap((g) => g.items.map((i) => i.href)));
-    // 13 grouped entries + Assistente + Impostazioni = 15 (Dividendi is a page since 2026-12-24).
-    expect(countMenuEntries(groups, true)).toBe(15);
+    // 12 grouped entries + Assistente + Impostazioni = 14 (Analisi spese is a tab of Cashflow since 2026-12-25).
+    expect(countMenuEntries(groups, true)).toBe(14);
   });
 
   it('Completa with the goals off hides Traguardi alone, unless the reader is on its page', () => {
@@ -103,22 +103,22 @@ describe('resolveNavGroups (acceptance 2)', () => {
     expect(futuro(false, '/dashboard/traguardi')).toEqual(['FIRE', 'Traguardi', 'Previdenza']);
   });
 
-  it('Essenziale without Traguardi → 6 entries in the groups + Assistente + Impostazioni = 8, no empty group', () => {
+  it('Essenziale without Traguardi → 5 entries in the groups + Assistente + Impostazioni = 7, no empty group', () => {
     const groups = resolveNavGroups(ESSENZIALE, { goalsEnabled: false });
     expect(names(groups)).toEqual([
       [null, ['Panoramica']],
-      ['Entrate e spese', ['Cashflow', 'Analisi spese']],
+      ['Entrate e spese', ['Cashflow']],
       ['Investimenti', ['Patrimonio']],
       ['Storia', ['Storico', 'Hall of Fame']],
     ]);
-    expect(countMenuEntries(groups, true)).toBe(8);
+    expect(countMenuEntries(groups, true)).toBe(7);
   });
 
-  it('Essenziale with the account\'s goals → + Futuro › «Traguardi», its own page = 9 (D-ES9 is gone)', () => {
+  it('Essenziale with the account\'s goals → + Futuro › «Traguardi», its own page = 8 (D-ES9 is gone)', () => {
     const groups = resolveNavGroups(ESSENZIALE, { goalsEnabled: true });
     const futuro = groups.find((g) => g.label === 'Futuro');
     expect(futuro?.items.map((i) => [i.name, i.href])).toEqual([['Traguardi', '/dashboard/traguardi']]);
-    expect(countMenuEntries(groups, true)).toBe(9);
+    expect(countMenuEntries(groups, true)).toBe(8);
     expect(isNavItemActive('/dashboard/traguardi', '/dashboard/traguardi')).toBe(true);
   });
 

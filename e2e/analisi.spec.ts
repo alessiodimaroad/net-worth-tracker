@@ -43,7 +43,7 @@ function perYearTable(page: Page) {
 }
 
 async function gotoAnalisi(page: Page, query = ''): Promise<void> {
-  await page.goto(`/dashboard/analisi${query}`);
+  await page.goto(`/dashboard/cashflow?tab=analisi${query}`);
   // The verdict is the first thing rendered once the data lands.
   await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 30_000 });
 }
@@ -146,7 +146,7 @@ test('drills category → Scheda → subcategory transactions, writing the focus
 
 test('cold-loads a bookmarked focus URL straight into the open Scheda', async ({ page }) => {
   // The type of before D-CF42: an old bookmark still opens its Scheda.
-  await gotoAnalisi(page, '?focusType=fixed&focusCat=e2e-cat-casa&focusSub=e2e-sub-cond');
+  await gotoAnalisi(page, '&focusType=fixed&focusCat=e2e-cat-casa&focusSub=e2e-sub-cond');
 
   // No clicks: the deep link IS the check — breadcrumb, hero and year delta all present.
   await expect(page.getByLabel('Posizione nel drill-down').getByText('Condominio')).toBeVisible();
@@ -155,7 +155,7 @@ test('cold-loads a bookmarked focus URL straight into the open Scheda', async ({
 });
 
 test('keeps the focus across a period switch — the period is a cursor, not a cage', async ({ page }) => {
-  await gotoAnalisi(page, '?focusType=fixed&focusCat=e2e-cat-casa&focusSub=e2e-sub-cond');
+  await gotoAnalisi(page, '&focusType=fixed&focusCat=e2e-cat-casa&focusSub=e2e-sub-cond');
   await expect(dossierHero(page, String(CURRENT_YEAR)).getByText(/^300(,00)?[\s ]*€$/)).toBeVisible();
 
   // The axis picks a value the whole page reads: a radiogroup, not a tablist with no panel.
@@ -226,7 +226,7 @@ test('ranks the YoY drivers in the Confronto disclosure, ceased categories inclu
 });
 
 test('keeps both category tiles usable while an entity is focused', async ({ page }) => {
-  await gotoAnalisi(page, '?focusType=fixed&focusCat=e2e-cat-casa');
+  await gotoAnalisi(page, '&focusType=fixed&focusCat=e2e-cat-casa');
   await expect(dossierHero(page, String(CURRENT_YEAR)).getByText(/^380(,00)?[\s ]*€$/)).toBeVisible();
 
   // The Scheda is its own tile: the category lists stay where they were, the income one included.
@@ -235,7 +235,7 @@ test('keeps both category tiles usable while an entity is focused', async ({ pag
 });
 
 test('breaks a category year row down by subcategory, with the previous year alongside', async ({ page }) => {
-  await gotoAnalisi(page, '?focusType=fixed&focusCat=e2e-cat-casa');
+  await gotoAnalisi(page, '&focusType=fixed&focusCat=e2e-cat-casa');
 
   const casaYears = perYearTable(page);
   await expect(casaYears.getByText(new RegExp(`\\+40[\\s\\u00a0]*€ \\(\\+11,8%\\) vs ${PREVIOUS_YEAR} stessi mesi`))).toBeVisible();
@@ -267,7 +267,7 @@ test('breaks a category year row down by subcategory, with the previous year alo
 });
 
 test('offers no subcategory breakdown once the focus IS a subcategory', async ({ page }) => {
-  await gotoAnalisi(page, '?focusType=fixed&focusCat=e2e-cat-casa&focusSub=e2e-sub-cond');
+  await gotoAnalisi(page, '&focusType=fixed&focusCat=e2e-cat-casa&focusSub=e2e-sub-cond');
 
   // Nothing left to decompose — the year rows stay plain: no toggle, no chevron.
   const condYears = perYearTable(page);
@@ -398,16 +398,16 @@ test.describe('Calendario delle spese', () => {
   const dayCell = (page: Page, iso: string) => calendarTile(page).locator(`button[data-date="${iso}"]`);
 
   test('is a tile on the year and the month windows, and is not there in the history', async ({ page }) => {
-    for (const query of ['', '?period=ytd', `?period=year&year=${PREVIOUS_YEAR}`, '?month=1']) {
+    for (const query of ['', '&period=ytd', `&period=year&year=${PREVIOUS_YEAR}`, '&month=1']) {
       await gotoAnalisi(page, query);
       await expect(calendarTile(page), query).toBeVisible();
     }
-    await gotoAnalisi(page, '?period=history');
+    await gotoAnalisi(page, '&period=history');
     await expect(calendarTile(page)).toHaveCount(0);
   });
 
   test('reads the year and opens a day in a popover beside the cell, with the cents', async ({ page }) => {
-    await gotoAnalisi(page, `?period=year&year=${PREVIOUS_YEAR}`);
+    await gotoAnalisi(page, `&period=year&year=${PREVIOUS_YEAR}`);
     const tile = calendarTile(page);
     await expect(tile).toContainText(/hai speso in 1 giorno su 36[56]/);
     await expect(tile).toContainText(/Il giorno più caro è stato il 15 gennaio, 900,00[\s ]*€/);
@@ -428,7 +428,7 @@ test.describe('Calendario delle spese', () => {
   });
 
   test('is one Tab stop: ←→ move a day, ↑↓ the same day of the next month, Enter opens the day', async ({ page }) => {
-    await gotoAnalisi(page, `?period=year&year=${PREVIOUS_YEAR}`);
+    await gotoAnalisi(page, `&period=year&year=${PREVIOUS_YEAR}`);
     const first = dayCell(page, `${PREVIOUS_YEAR}-01-15`);
     await first.focus();
     await page.keyboard.press('ArrowRight');
@@ -451,7 +451,7 @@ test.describe('Calendario delle spese', () => {
   });
 
   test('the year is a row per month, each cell with its weekday letter', async ({ page }) => {
-    await gotoAnalisi(page, `?period=year&year=${PREVIOUS_YEAR}`);
+    await gotoAnalisi(page, `&period=year&year=${PREVIOUS_YEAR}`);
     const grid = calendarTile(page).getByRole('grid');
     await expect(grid.getByRole('row')).toHaveCount(12);
     await expect(grid.getByRole('row', { name: 'gennaio' }).locator('[data-date]')).toHaveCount(31);
@@ -470,7 +470,7 @@ test.describe('Calendario delle spese', () => {
   });
 
   test('remembers «Senza fisse» after a reload', async ({ page }) => {
-    await gotoAnalisi(page, `?period=year&year=${PREVIOUS_YEAR}`);
+    await gotoAnalisi(page, `&period=year&year=${PREVIOUS_YEAR}`);
     const tile = calendarTile(page);
     await expect(tile.getByRole('radio', { name: 'Tutte' })).toBeChecked();
     await tile.getByRole('radio', { name: 'Senza fisse' }).click();
@@ -480,10 +480,17 @@ test.describe('Calendario delle spese', () => {
   });
 
   test('a month is a calendar of seven columns with the day numbers', async ({ page }) => {
-    await gotoAnalisi(page, `?period=year&year=${PREVIOUS_YEAR}&month=1`);
+    await gotoAnalisi(page, `&period=year&year=${PREVIOUS_YEAR}&month=1`);
     const tile = calendarTile(page);
     await expect(tile).toContainText(/A gennaio hai speso in 1 giorno su 31; il più caro è il 15, 900,00[\s ]*€\./);
     await expect(tile.locator('button[data-date]')).toHaveCount(31);
     await expect(tile.locator('button[data-date]').first()).toContainText('1');
   });
+});
+
+test('the address it had as a page opens the tab, with its query (D-CF50)', async ({ page }) => {
+  await page.goto(`/dashboard/analisi?period=year&year=${PREVIOUS_YEAR}`);
+  await expect(page).toHaveURL(/\/dashboard\/cashflow\?.*tab=analisi/);
+  await expect(page).toHaveURL(new RegExp(`year=${PREVIOUS_YEAR}`));
+  await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 30_000 });
 });

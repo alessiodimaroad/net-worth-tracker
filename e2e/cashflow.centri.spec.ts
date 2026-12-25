@@ -47,7 +47,7 @@ async function savedCenterNames(): Promise<string[]> {
 
 async function openList(page: Page) {
   await page.goto('/dashboard/cashflow?tab=cost-centers');
-  await expect(page.getByRole('region', { name: 'Verdetto sui centri di costo' })).toBeVisible({ timeout: 60_000 });
+  await expect(centri(page)).toBeVisible({ timeout: 60_000 });
 }
 
 const centri = (page: Page) => page.getByRole('region', { name: 'Centri', exact: true });
@@ -73,7 +73,6 @@ test.describe('Centri di Costo — desktop', () => {
     await expect(page).toHaveURL(DETAIL_URL);
     await page.goBack();
     await expect(page).toHaveURL(LIST_URL);
-    await expect(page.getByRole('region', { name: 'Verdetto sui centri di costo' })).toBeVisible();
     await expect(centri(page).getByRole('button', { name: /^Apri Fenicottero/ })).toBeFocused();
   });
 
@@ -81,9 +80,12 @@ test.describe('Centri di Costo — desktop', () => {
     test.skip(isLastDayOfYear, 'On December 31st the instalment is booked and the ceiling is crossed for real.');
     const year = new Date().getFullYear();
     await openList(page);
-    const listVerdict = page.getByRole('region', { name: 'Verdetto sui centri di costo' });
-    await expect(listVerdict.getByRole('heading')).toHaveText(`Fenicottero supererà il tetto del ${year}.`);
-    await expect(listVerdict).toContainText('con le spese già in calendario');
+    // The list is a list (D-CF51): each center with what it spent and earned, no verdict, no total, no dormant tile.
+    const row = centri(page).getByRole('button', { name: /^Apri Fenicottero/ });
+    await expect(row).toContainText(/800[\s\u00a0]*€/);
+    await expect(row).toContainText(/tetto annuale al 110%/);
+    await expect(centri(page).getByRole('button', { name: /^Apri Ornitorinco/ })).toBeVisible();
+    await expect(page.locator('[role="tabpanel"][data-state="active"]').getByRole('region')).toHaveCount(1);
 
     await centri(page).getByRole('button', { name: /^Apri Fenicottero/ }).click();
     const verdict = page.getByRole('region', { name: 'Verdetto su Fenicottero' });

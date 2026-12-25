@@ -35,14 +35,11 @@ import { MONTH_NAMES_SHORT } from '@/lib/utils/period';
 // ─── The phone composition: the ids (since 2026-10-12) ────────────────────────
 
 /**
- * The tiles of Centri di Costo below `desktop:` — the list's three and the detail's five — in the
- * DOM's order; `cdc-` keeps them unique among the five `forceMount` tabs. No strip on either view
- * (doc/guide/centri-di-costo.md § Composizione mobile): Totale's three figures each name their own window.
+ * The tiles of a center's detail below `desktop:`, in the DOM's order; `cdc-` keeps them unique among
+ * the `forceMount` tabs. The list has none: it is one list, open at every width (D-CF51,
+ * doc/guide/centri-di-costo.md § Composizione mobile).
  */
 export const COST_CENTER_SECTION_IDS = {
-  totale: 'cdc-totale',
-  centri: 'cdc-centri',
-  dormienti: 'cdc-dormienti',
   centro: 'cdc-centro-costo',
   centroCategorie: 'cdc-centro-categorie',
   centroCiclo: 'cdc-centro-ciclo',
@@ -51,8 +48,7 @@ export const COST_CENTER_SECTION_IDS = {
   centroMovimenti: 'cdc-centro-movimenti',
 } as const;
 
-/** The verdict's «Il perché» of the list and of the detail — two controllers, two memories (`cost-centers`, `cost-centers-center`). */
-export const COST_CENTERS_REST_ID = 'cdc-perche';
+/** The detail verdict's «Il perché» (its memory: `cost-centers-center`). */
 export const COST_CENTER_DETAIL_REST_ID = 'cdc-centro-perche';
 
 // ─── Calendar ─────────────────────────────────────────────────────────────────
@@ -304,83 +300,48 @@ function resolveBudget(
 
 // ─── The list ─────────────────────────────────────────────────────────────────
 
-export interface CenterRankedRow {
+/** One center as the list draws it: its spending summary and what came in. */
+export interface CenterListRow {
   summary: CenterSummary;
-  /** total / active total, 0-100. */
-  share: number;
-  /** total / largest active total, 0-100 — the bar. */
-  rank: number;
+  /** Income booked up to today — lifetime, like the cost it stands beside. */
+  income: number;
+  /** Booked rows, spending and income together. */
+  movements: number;
+  /** The most recent booked row of either kind; null when the center has none. */
+  lastMovement: Date | null;
 }
 
-export interface CostCentersSummary {
-  /** Ranked by lifetime cost, largest first. */
-  active: CenterRankedRow[];
-  archived: CenterRankedRow[];
-  /** The active centers' cost and movements. */
-  total: number;
-  count: number;
-  firstDate: Date | null;
-  ytd: number;
-  lastYear: number;
-  /** The trailing twelve months, today's included. */
-  trailingTotal: number;
-  trailingAverage: number;
-  archivedTotal: number;
-  /** Active centers idle past the threshold or never used, longest idle first, never-used last. */
-  dormant: CenterSummary[];
-  /** Active centers whose ceiling is already over. */
-  over: CenterSummary[];
-  /** Active centers still under their ceiling that the rows in the calendar carry past it. */
-  atRisk: CenterSummary[];
-  /** Active centers with a ceiling. */
-  withBudget: number;
+export interface CostCentersList {
+  /** The most expensive first, then by name. */
+  active: CenterListRow[];
+  archived: CenterListRow[];
 }
 
-function rankRows(summaries: CenterSummary[]): CenterRankedRow[] {
-  const sorted = [...summaries].sort((a, b) => b.total - a.total);
-  const total = sorted.reduce((acc, row) => acc + row.total, 0);
-  const max = sorted[0]?.total ?? 0;
-  return sorted.map((summary) => ({
-    summary,
-    share: total > 0 ? (summary.total / total) * 100 : 0,
-    rank: max > 0 ? (summary.total / max) * 100 : 0,
-  }));
+export interface CenterRows {
+  center: CostCenter;
+  expenses: Expense[];
+  income: Expense[];
 }
 
-/** Rows booked in the trailing `count` months (today's month included), summed. */
-function trailingMonthsTotal(expenses: Expense[], now: Date, count: number): number {
-  const keys = new Set(trailingMonthRefs(now, count).map((ref) => ref.key));
-  return sum(expenses.filter((row) => isBooked(row, now) && keys.has(monthKey(getItalyYear(toDate(row.date)), getItalyMonth(toDate(row.date))))));
-}
-
-export function summarizeCostCenters(rows: ReadonlyArray<{ center: CostCenter; expenses: Expense[] }>, now: Date): CostCentersSummary {
-  const summaries = rows.map((row) => summarizeCenter(row.center, row.expenses, now));
-  const activeSummaries = summaries.filter((summary) => summary.lifecycle !== 'archived');
-  const active = rankRows(activeSummaries);
-  const archived = rankRows(summaries.filter((summary) => summary.lifecycle === 'archived'));
-  const activeExpenses = rows.filter((row) => !row.center.archivedAt).flatMap((row) => row.expenses);
-  const firstDates = activeSummaries.map((summary) => summary.firstDate).filter((date): date is Date => date !== null);
-  const trailingTotal = trailingMonthsTotal(activeExpenses, now, 12);
-
-  const dormant = activeSummaries
-    .filter((summary) => summary.lifecycle === 'dormant')
-    .sort((a, b) => (b.idleDays ?? -1) - (a.idleDays ?? -1));
-
+function listRow({ center, expenses, income }: CenterRows, now: Date): CenterListRow {
+  const summary = summarizeCenter(center, expenses, now);
+  const received = income.filter((row) => isBooked(row, now));
   return {
-    active,
-    archived,
-    total: activeSummaries.reduce((acc, summary) => acc + summary.total, 0),
-    count: activeSummaries.reduce((acc, summary) => acc + summary.count, 0),
-    firstDate: firstDates.length > 0 ? firstDates.reduce((min, date) => (date < min ? date : min)) : null,
-    ytd: activeSummaries.reduce((acc, summary) => acc + summary.ytd, 0),
-    lastYear: activeSummaries.reduce((acc, summary) => acc + summary.lastYear, 0),
-    trailingTotal,
-    trailingAverage: trailingTotal / 12,
-    archivedTotal: archived.reduce((acc, row) => acc + row.summary.total, 0),
-    dormant,
-    over: active.map((row) => row.summary).filter((summary) => summary.budget?.exceeded),
-    atRisk: active.map((row) => row.summary).filter((summary) => summary.budget?.atRisk),
-    withBudget: activeSummaries.filter((summary) => summary.budget !== null).length,
+    summary,
+    income: sum(received),
+    movements: summary.count + received.length,
+    lastMovement: resolveLastActivityDate([...expenses.filter((row) => isBooked(row, now)), ...received]),
+  };
+}
+
+/** The list (D-CF51): every center with its own two figures, and no total of all of them. */
+export function listCostCenters(rows: ReadonlyArray<CenterRows>, now: Date): CostCentersList {
+  const all = rows
+    .map((row) => listRow(row, now))
+    .sort((a, b) => b.summary.total - a.summary.total || a.summary.center.name.localeCompare(b.summary.center.name, 'it'));
+  return {
+    active: all.filter((row) => row.summary.lifecycle !== 'archived'),
+    archived: all.filter((row) => row.summary.lifecycle === 'archived'),
   };
 }
 
@@ -432,16 +393,16 @@ export interface CenterMonthStack {
  * running month shows its spending to date, not its instalments), and a center without a
  * euro in the window is not a series: a legend swatch for an empty band would be a lie.
  */
-export function buildCenterMonthStack(rows: ReadonlyArray<CenterRankedRow>, now: Date, count: number): CenterMonthStack {
+export function buildCenterMonthStack(summaries: ReadonlyArray<CenterSummary>, now: Date, count: number): CenterMonthStack {
   const refs = trailingMonthRefs(now, count);
   const months: CenterStackMonth[] = refs.map((ref) => ({ ...ref, total: 0, byCenter: {} }));
   const byKey = new Map(months.map((month) => [month.key, month]));
   const spent = new Map<string, number>();
 
-  for (const row of rows) {
-    const id = row.summary.center.id;
+  for (const summary of summaries) {
+    const id = summary.center.id;
     for (const month of months) month.byCenter[id] = 0;
-    for (const expense of row.summary.expenses) {
+    for (const expense of summary.expenses) {
       if (!isBooked(expense, now)) continue;
       const date = toDate(expense.date);
       const month = byKey.get(monthKey(getItalyYear(date), getItalyMonth(date)));
@@ -453,9 +414,9 @@ export function buildCenterMonthStack(rows: ReadonlyArray<CenterRankedRow>, now:
     }
   }
 
-  const centers = rows
-    .filter((row) => (spent.get(row.summary.center.id) ?? 0) > 0)
-    .map((row) => ({ id: row.summary.center.id, name: row.summary.center.name, color: row.summary.center.color }));
+  const centers = summaries
+    .filter(({ center }) => (spent.get(center.id) ?? 0) > 0)
+    .map(({ center }) => ({ id: center.id, name: center.name, color: center.color }));
   // Drop the series of the centers that have nothing in the window, so the stack only carries
   // the bands the legend names.
   const kept = new Set(centers.map((center) => center.id));

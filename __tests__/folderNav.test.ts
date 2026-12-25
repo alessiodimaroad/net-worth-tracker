@@ -19,7 +19,7 @@ describe('folder row', () => {
   });
 
   it('opens the folder of the page, and none outside the groups', () => {
-    expect(findOpenFolder(folders, '/dashboard/analisi')?.label).toBe('Entrate e spese');
+    expect(findOpenFolder(folders, '/dashboard/buste-paga')?.label).toBe('Entrate e spese');
     expect(findOpenFolder(folders, '/dashboard/allocation')?.label).toBe('Investimenti');
     expect(findOpenFolder(folders, '/dashboard')?.label).toBe('Panoramica');
     expect(findOpenFolder(folders, '/dashboard/assistant')?.label).toBe('Assistente AI');
@@ -47,16 +47,15 @@ describe('folder row', () => {
     expect(folderTarget(invest, storage)).toBe('/dashboard/assets');
   });
 
-  // D-FD19: the band's tabs carry the menu's names, so Analisi is «Analisi spese» wherever it is read.
+  // D-FD19: the band's tabs carry the menu's names, so a page has one name wherever it is read.
   it('lists the open group\'s pages by their menu names on the band\'s edge', () => {
-    const money = findOpenFolder(folders, '/dashboard/analisi');
-    expect(bandPages(money, '/dashboard/analisi')).toEqual([
+    const money = findOpenFolder(folders, '/dashboard/buste-paga');
+    expect(bandPages(money, '/dashboard/buste-paga')).toEqual([
       { href: '/dashboard/cashflow', name: 'Cashflow' },
-      { href: '/dashboard/analisi', name: 'Analisi spese' },
       { href: '/dashboard/buste-paga', name: 'Buste paga' },
     ]);
     // The same tabs from Cashflow: the name never changes with the page you are on.
-    expect(bandPages(findOpenFolder(folders, '/dashboard/cashflow'), '/dashboard/cashflow')).toEqual(bandPages(money, '/dashboard/analisi'));
+    expect(bandPages(findOpenFolder(folders, '/dashboard/cashflow'), '/dashboard/cashflow')).toEqual(bandPages(money, '/dashboard/buste-paga'));
   });
 
   it('gives a page outside the groups its own single tab, and nothing to an unknown route', () => {

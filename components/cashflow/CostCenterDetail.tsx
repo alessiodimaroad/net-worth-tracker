@@ -283,7 +283,7 @@ export function CostCenterDetail({
 
   // --- Every number, from the pure layer ---
   const summary = useMemo(() => summarizeCenter(costCenter, allExpenses, now), [costCenter, allExpenses, now]);
-  const stack = useMemo(() => buildCenterMonthStack([{ summary, share: 100, rank: 100 }], now, TRAILING_MONTHS), [summary, now]);
+  const stack = useMemo(() => buildCenterMonthStack([summary], now, TRAILING_MONTHS), [summary, now]);
   const booked = useMemo(() => allExpenses.filter((e) => !isItalyDayAfter(toDate(e.date), now)), [allExpenses, now]);
   const composition = useMemo(() => buildCategoryComposition(booked), [booked]);
   const hasCategorySplit = composition.length > 1;

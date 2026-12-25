@@ -359,7 +359,7 @@ const scenarioRunners = {
     });
   },
   async 'analisi-period'(page, cdp) {
-    await page.goto(`${BASE}/dashboard/analisi`, { waitUntil: 'load' });
+    await page.goto(`${BASE}/dashboard/cashflow?tab=analisi`, { waitUntil: 'load' });
     await page.waitForFunction(isPageSettled, { previousHeading: null, needsEuro: true }, { timeout: 30_000, polling: 100 });
     const pill = page.getByRole('radiogroup', { name: 'Periodo di analisi' }).filter({ visible: true }).first();
     await pill.waitFor({ state: 'visible', timeout: 30_000 });
@@ -373,7 +373,7 @@ const scenarioRunners = {
     });
   },
   async drill(page, cdp) {
-    await page.goto(`${BASE}/dashboard/analisi`, { waitUntil: 'load' });
+    await page.goto(`${BASE}/dashboard/cashflow?tab=analisi`, { waitUntil: 'load' });
     await page.waitForFunction(isPageSettled, { previousHeading: null, needsEuro: true }, { timeout: 30_000, polling: 100 });
     if (MOBILE) await page.locator('#analisi-spese-trigger').click();
     // The Scheda opens on the first category with subcategories: its rows are the drill's way down.

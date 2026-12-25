@@ -42,6 +42,12 @@ export interface BudgetItem {
   order: number;
 }
 
+/** What the owner wants to put aside each month, from `from` ('YYYY-MM') on; 0 = taken off (D-CF54). */
+export interface SavingsGoal {
+  from: string;
+  amount: number;
+}
+
 // Single document per user stored at budgets/{userId}
 export interface BudgetConfig {
   userId: string;
@@ -52,6 +58,8 @@ export interface BudgetConfig {
   // Overall monthly spending ceiling across all expenses. undefined = not set.
   // When set, the sum of expense Category budgets must not exceed it (validateBudgetAllocation).
   overallMonthlyAmount?: number;
+  // The monthly savings goals, each from its month on (lib/utils/savingsGoal.ts). Absent = never set.
+  savingsGoals?: SavingsGoal[];
   // Master switch for threshold alerts (in-app banner + monthly-email section).
   alertsEnabled?: boolean;
   // Percentage thresholds that trigger an alert when crossed (default [50, 75, 90, 100]).

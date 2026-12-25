@@ -17,11 +17,11 @@ test.beforeEach(async () => {
   await resetToEssenziale();
 });
 
-test('the band holds Panoramica, Entrate e spese, Investimenti, Storia; Cashflow has no tab bar', async ({ page }) => {
+test('the band holds Panoramica, Entrate e spese, Investimenti, Storia; Cashflow opens on Tracciamento with Analisi spese beside it', async ({ page }) => {
   await page.goto('/dashboard/cashflow');
   await pageReady(page, 'Cashflow');
   await expect(bandGroups(page)).toHaveText(['Panoramica', 'Entrate e spese', 'Investimenti', 'Storia']);
-  await expect(visibleTabs(page)).toHaveCount(0);
+  await expect(visibleTabs(page)).toHaveText(['Tracciamento', 'Analisi spese']);
 
   // Investimenti holds Patrimonio alone; the Altro-sheet rule (an empty group goes) is the mobile spec's.
   await page.goto('/dashboard/assets');

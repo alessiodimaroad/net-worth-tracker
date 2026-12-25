@@ -1,6 +1,7 @@
 /**
- * The words of Cashflow › Centri di Costo: the verdict that answers «quanto sta costando il
- * progetto?» for the list and for one center, and the reading line under every tile.
+ * The words of Cashflow › Centri di Costo: the few words of the list (D-CF51: a row's
+ * caption and chip), the verdict that answers «quanto sta costando il progetto?» for one center, and
+ * the reading line under every tile of its detail.
  *
  * Design: every function is pure and returns a `Narrative` (segments with `mono`/`sign`) so
  * the component sets figures in Geist Mono and colours them by sign while the prose stays
@@ -8,9 +9,9 @@
  * Honesty Rule throughout: the page has no period axis, so every figure is «in totale» unless
  * its window is named («ad agosto», «nel 2026», «quest'anno»); a ceiling crossed by what is
  * booked is a fact, one that the rows already in the calendar will cross is a risk (the
- * verdict ranks over > risk > most expensive); NO sentence speaks of a pace — a center's
+ * verdict ranks over > risk > the rest); NO sentence speaks of a pace — a center's
  * future is its calendar and nothing else (costCenterSummary.ts, header); a missing input
- * drops its clause (no ceiling → no ceiling clause, nothing dormant → no dormant clause), never a
+ * drops its clause (no ceiling → no ceiling clause, no year → no year clause), never a
  * placeholder. Italian grammar is data: articles follow the percentage AS PRINTED
  * (`articleForPercent`, `atThePercent`), «ad» before a vowel month, «impegnato» when a row
  * dated after today is counted, «speso» otherwise.
@@ -21,7 +22,7 @@
 
 import { narrativeToText, type Narrative, type NarrativeSegment, type PageVerdictModel } from '@/lib/utils/narrative';
 import type { CostCenterCategorySlice, CostCenterSubCategorySlice } from '@/types/costCenters';
-import { COST_CENTER_SECTION_IDS, type CenterBudgetSummary, type CenterMonthStack, type CenterSummary, type CostCentersSummary } from '@/lib/utils/costCenterSummary';
+import { COST_CENTER_SECTION_IDS, type CenterBudgetSummary, type CenterListRow, type CenterMonthStack, type CenterSummary, type CostCentersList } from '@/lib/utils/costCenterSummary';
 import type { RowAnswerMap } from '@/components/ui/row-answers';
 import { NO_SUBCATEGORY_KEY } from '@/types/expenses';
 import type { ModalStatusCopy } from '@/lib/utils/dialogNarrative';
@@ -48,10 +49,6 @@ const DOT = ' · ';
 
 function pluralize(n: number, singular: string, plural: string): string {
   return n === 1 ? singular : plural;
-}
-
-function capitalize(text: string): string {
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 }
 
 function monthName(now: Date): string {
@@ -82,10 +79,6 @@ function percentWithArticle(value: number): NarrativeSegment[] {
 /** "al 71%", "all'8%", "allo 0%". */
 function percentWithAt(value: number): NarrativeSegment[] {
   return [prose(atThePercent(value, 0)), figure(pct(value))];
-}
-
-function centersCount(n: number): NarrativeSegment[] {
-  return [count(n), prose(` ${pluralize(n, 'centro', 'centri')}`)];
 }
 
 function movementsCount(n: number): NarrativeSegment[] {
@@ -120,126 +113,9 @@ const BY_CALENDAR = 'con le spese già in calendario';
 const LINK_FIELD = 'campo «Centro di Costo», sotto «Impostazioni avanzate»';
 const HOW_TO_LINK = `Una spesa si collega dal suo form, in Tracciamento: ${LINK_FIELD}.`;
 
-// ─── The list's verdict ───────────────────────────────────────────────────────
-
 function joinNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? '';
   return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
-}
-
-function dormantClause(summary: CostCentersSummary): Narrative {
-  const idle = summary.dormant.filter((center) => center.idleDays !== null);
-  const never = summary.dormant.filter((center) => center.idleDays === null);
-  const out: Narrative = [];
-  if (idle.length === 1) out.push(prose(`; ${idle[0].center.name} è fermo da `), count(idle[0].idleDays!), prose(' giorni'));
-  else if (idle.length > 1) out.push(prose('; '), count(idle.length), prose(` centri sono fermi da oltre ${DORMANT_THRESHOLD_DAYS} giorni`));
-  if (never.length === 1) out.push(prose(`; ${never[0].center.name} non ha ancora spese`));
-  else if (never.length > 1) out.push(prose('; '), count(never.length), prose(' centri non hanno ancora spese'));
-  return out;
-}
-
-/** «Automobile è il più caro (5200 €, il 42%)» — the subject changes with the sentence around it. */
-function topClause(summary: CostCentersSummary, verb: 'è il più caro' | 'pesa' | 'ed è anche il più caro'): Narrative {
-  const top = summary.active[0];
-  const name = top.summary.center.name;
-  if (verb === 'pesa') return [prose(`${name} pesa `), figure(euro(top.summary.total)), prose(' ('), ...percentWithArticle(top.share), prose(')')];
-  // «ed è anche…» continues a clause whose subject is already the top center.
-  const subject = verb === 'ed è anche il più caro' ? '' : `${name} `;
-  return [prose(`${subject}${verb} (`), figure(euro(top.summary.total)), prose(', '), ...percentWithArticle(top.share), prose(')')];
-}
-
-function overClause(center: CenterSummary, now: Date): Narrative {
-  const budget = center.budget!;
-  return [
-    prose(`${center.center.name} è a `),
-    signed(euro(budget.spent), 'negative'),
-    prose(' su '),
-    figure(euro(budget.amount)),
-    prose(` ${windowIn(budget, now)}, `),
-    signed(euro(budget.overBy), 'negative'),
-    prose(' oltre'),
-  ];
-}
-
-function riskClause(center: CenterSummary, now: Date, withSubject: boolean): Narrative {
-  const budget = center.budget!;
-  return [
-    prose(withSubject ? `${center.center.name} ${windowIn(budget, now)} arriva a ` : `${windowIn(budget, now)} arriva a `),
-    signed(euro(budget.spent), 'negative'),
-    prose(' su '),
-    figure(euro(budget.amount)),
-    prose(` ${BY_CALENDAR}`),
-  ];
-}
-
-export function buildCostCentersVerdict(summary: CostCentersSummary, now: Date): PageVerdictModel {
-  const active = summary.active;
-  if (active.length === 0 && summary.archived.length === 0) {
-    return { headline: 'Nessun centro di costo.', tone: 'neutral', sentence: [prose('Crea il primo centro per raggruppare le spese di un oggetto o di un progetto: il suo costo è il costo di sempre, senza periodo.')] };
-  }
-  if (active.length === 0) {
-    const n = summary.archived.length;
-    return {
-      headline: 'Nessun centro attivo.',
-      tone: 'neutral',
-      sentence: [
-        ...centersCount(n),
-        prose(` ${pluralize(n, 'archiviato', 'archiviati')} per `),
-        figure(euro(summary.archivedTotal)),
-        prose(n === 1 ? ': ripristinalo dal suo dettaglio o creane uno nuovo.' : ': ripristinane uno dal suo dettaglio o creane uno nuovo.'),
-      ],
-    };
-  }
-  if (summary.total === 0) {
-    const n = active.length;
-    return {
-      headline: 'Nessuna spesa nei centri di costo.',
-      tone: 'neutral',
-      sentence: [...centersCount(n), prose(` ${pluralize(n, 'creato', 'creati')}, ancora senza movimenti. ${HOW_TO_LINK}`)],
-    };
-  }
-
-  const top = active[0].summary;
-  const opening: Narrative = [...centersCount(active.length), prose(` ${pluralize(active.length, 'attivo', 'attivi')} per `), figure(euro(summary.total)), prose(' in totale: ')];
-  const { over, atRisk } = summary;
-  let headline: string;
-  let tone: PageVerdictModel['tone'];
-  let body: Narrative;
-
-  if (over.length >= 2) {
-    headline = `${over.length} centri hanno superato il tetto.`;
-    tone = 'negative';
-    body = [...topClause(summary, 'è il più caro'), prose(`; ${joinNames(over.map((c) => c.center.name))} hanno superato il tetto`)];
-    if (atRisk.length > 0) body.push(prose(`, ${joinNames(atRisk.map((c) => c.center.name))} lo ${pluralize(atRisk.length, 'supererà', 'supereranno')} ${BY_CALENDAR}`));
-  } else if (over.length === 1) {
-    const center = over[0];
-    headline = `${center.center.name} ha superato il tetto ${windowOf(center.budget!, now)}.`;
-    tone = 'negative';
-    body =
-      center === top
-        ? [...overClause(center, now), prose(', '), ...topClause(summary, 'ed è anche il più caro')]
-        : [...overClause(center, now), prose('; '), ...topClause(summary, 'è il più caro')];
-    if (atRisk.length > 0) body.push(prose(`; ${joinNames(atRisk.map((c) => c.center.name))} lo ${pluralize(atRisk.length, 'supererà', 'supereranno')} ${BY_CALENDAR}`));
-  } else if (atRisk.length >= 2) {
-    headline = `${atRisk.length} centri supereranno il tetto.`;
-    tone = 'warning';
-    body = [...topClause(summary, 'è il più caro'), prose(`; ${joinNames(atRisk.map((c) => c.center.name))} supereranno il tetto ${BY_CALENDAR}`)];
-  } else if (atRisk.length === 1) {
-    const center = atRisk[0];
-    headline = `${center.center.name} supererà il tetto ${windowOf(center.budget!, now)}.`;
-    tone = 'warning';
-    body =
-      center === top
-        ? [...topClause(summary, 'è il più caro'), prose(' e '), ...riskClause(center, now, false)]
-        : [...topClause(summary, 'è il più caro'), prose('; '), ...riskClause(center, now, true)];
-  } else {
-    headline = `${top.center.name} è il centro più caro.`;
-    tone = 'neutral';
-    body = [...topClause(summary, 'pesa')];
-    if (summary.withBudget > 0) body.push(prose(' e nessun tetto è a rischio'));
-  }
-
-  return { headline, tone, sentence: [...opening, ...body, ...dormantClause(summary), prose('.')] };
 }
 
 // ─── The detail's verdict ─────────────────────────────────────────────────────
@@ -378,73 +254,23 @@ export function buildCostCenterVerdict(center: CenterSummary, now: Date): PageVe
   return { headline: `${name} costa ${euro(center.averageMonthly)} al mese.`, tone: 'neutral', sentence };
 }
 
-// ─── The list's tiles ─────────────────────────────────────────────────────────
-
-export function describeTotale(summary: CostCentersSummary, stack: CenterMonthStack, now: Date): Narrative {
-  const spenders = summary.active.filter((row) => row.summary.total > 0);
-  if (spenders.length === 0 || !summary.firstDate) return [prose('Nessuna spesa registrata nei centri attivi.')];
-  // The verdict already says who weighs what, and Centri how concentrated the list is: this
-  // tile holds the years and the twelve bars, so its reading is about TIME — since when, how
-  // much of it is this year's, and which of the bars below is the tallest.
-  const out: Narrative = [prose(`Da ${monthYear(summary.firstDate)}`)];
-  if (summary.ytd > 0 && getItalyYear(summary.firstDate) < getItalyYear(now)) {
-    out.push(prose("; quest'anno "), figure(euro(summary.ytd)), prose(', '), ...percentWithArticle((summary.ytd / summary.total) * 100), prose(' del totale'));
-  }
-  const peak = stack.months.reduce((max, month) => (month.total > max.total ? month : max), stack.months[0]);
-  if (peak && peak.total > 0) {
-    const name = MONTH_NAMES[peak.month - 1].toLowerCase();
-    out.push(
-      prose(peak.ongoing ? `. ${capitalize(name)}, ancora in corso, è già il mese più caro degli ultimi ` : `. Il mese più caro degli ultimi `),
-      count(stack.months.length),
-      prose(peak.ongoing ? ' (' : ` è ${name}${peak.year === getItalyYear(now) ? '' : ` ${peak.year}`} (`),
-      figure(euro(peak.total)),
-      prose(')'),
-    );
-  }
-  out.push(prose('.'));
-  return out;
-}
-
-export function describeTotaleAside(summary: CostCentersSummary): Narrative {
-  const n = summary.active.length;
-  return [count(n), prose(` ${pluralize(n, 'centro attivo', 'centri attivi')} · in totale`)];
-}
-
-export function describeTotaleFooter(summary: CostCentersSummary): Narrative | null {
-  const n = summary.archived.length;
-  if (n === 0) return null;
-  return n === 1
-    ? [prose('Escluso '), count(1), prose(' centro archiviato ('), figure(euro(summary.archivedTotal)), prose('): è sotto la griglia.')]
-    : [prose('Esclusi '), count(n), prose(' centri archiviati ('), figure(euro(summary.archivedTotal)), prose('): sono sotto la griglia.')];
-}
-
-/**
- * «2025, intero» — the KPI caption that names last year; «2025, da settembre» when the
- * history BEGAN in it. Four months read as a whole year beside «Quest'anno» print a growth
- * nobody had (327 € against 7022 € on the owner's account: a false ×21).
- */
-export function describeLastYearCaption(now: Date, firstDate: Date | null): Narrative {
-  const lastYear = getItalyYear(now) - 1;
-  const startedInIt = firstDate !== null && getItalyYear(firstDate) === lastYear && getItalyMonth(firstDate) > 1;
-  return [figure(String(lastYear)), prose(startedInIt ? `, da ${MONTH_NAMES[getItalyMonth(firstDate) - 1].toLowerCase()}` : ', intero')];
-}
+// ─── The list ─────────────────────────────────────────────────────────────────
 
 /** The Centri tile with no center at all: what is missing, and what fills one once it exists. */
 export const EMPTY_CENTRI = `Nessun centro ancora. Dopo averne creato uno, ${HOW_TO_LINK.charAt(0).toLowerCase()}${HOW_TO_LINK.slice(1)}`;
 
-/** «In ordine di costo» — Centri's own scope; Totale keeps «N centri attivi · in totale». */
-export const CENTRI_ASIDE: Narrative = [prose('in ordine di costo')];
+/** «3 attivi · da sempre»: how many, and the window both figures of a row are measured on. */
+export function describeCentriAside(list: CostCentersList): Narrative {
+  const n = list.active.length;
+  return [count(n), prose(` ${pluralize(n, 'attivo', 'attivi')} · da sempre`)];
+}
 
 /**
- * What the closed rows of the two views say beside their eyebrow on a phone (The Closed-Row Rule,
- * since 2026-10-12): words only. Centri «in ordine di costo» (its open aside, already words),
- * Dormienti «senza spese da tempo» (the open aside names the threshold in days — a figure); on a
- * centre Per categoria and Per sottocategoria «in totale» (the latter «2 escluse» while the lens
+ * What the closed rows of a center's detail say beside their eyebrow on a phone (The Closed-Row Rule):
+ * words only. Per categoria and Per sottocategoria «in totale» (the latter «2 escluse» while the lens
  * is on, `describeSottocategorieClosedAside`), Ciclo di vita its own state (`describeCicloAside`)
  * and Movimenti collegati its count (`describeMovimentiAside`: rows, not euro).
  */
-export const CENTRI_CLOSED_ASIDE = 'in ordine di costo';
-export const DORMIENTI_CLOSED_ASIDE = 'senza spese da tempo';
 export const CATEGORIE_CLOSED_ASIDE = 'in totale';
 export const SOTTOCATEGORIE_CLOSED_ASIDE = 'in totale';
 
@@ -454,44 +280,29 @@ export function describeSottocategorieClosedAside(excludedCount: number): string
   return aside ? narrativeToText(aside) : SOTTOCATEGORIE_CLOSED_ASIDE;
 }
 
-export function describeTrailingCaption(stack: CenterMonthStack, now: Date): Narrative {
-  if (stack.centers.length === 0) return [prose('nessuna spesa negli ultimi '), count(stack.months.length), prose(' mesi')];
-  return [prose(`per centro · ${monthName(now)} in corso`)];
-}
-
 /** The detail's bars have one series, so the caption names only the running month. */
 export function describeCenterTrailingCaption(stack: CenterMonthStack, now: Date): Narrative {
   if (stack.centers.length === 0) return [prose('nessuna spesa negli ultimi '), count(stack.months.length), prose(' mesi')];
   return [prose(`${monthName(now)} in corso`)];
 }
 
-export function describeCentri(summary: CostCentersSummary): Narrative {
-  const spenders = summary.active.filter((row) => row.summary.total > 0);
-  const budgets: Narrative =
-    summary.withBudget === 0
-      ? [prose('nessuno ha un tetto.')]
-      : [count(summary.withBudget), prose(` ${pluralize(summary.withBudget, 'centro ha', 'centri hanno')} un tetto.`)];
-  if (spenders.length === 0) return [prose('Nessuna spesa registrata; '), ...budgets];
-  if (spenders.length === 1) return [prose(`${spenders[0].summary.center.name} è l'unico centro con spese; `), ...budgets];
-  const [first, second] = spenders;
-  return [prose(`${first.summary.center.name} e ${second.summary.center.name} fanno `), ...percentWithArticle(first.share + second.share), prose(' del totale; '), ...budgets];
+/** «18/08», or «18/08/2025» when the year is not today's. */
+function listDate(date: Date, now: Date): string {
+  return getItalyYear(date) === getItalyYear(now) ? shortDate(date) : formatDate(date);
 }
 
-/** The caption under a center's name: its count, its last expense, its own window. */
-export function describeCenterRow(center: CenterSummary, now: Date): Narrative {
-  if (center.count === 0) {
-    return center.scheduled.count > 0 ? [prose('nessuna spesa, '), count(center.scheduled.count), prose(' in calendario')] : [prose('nessuna spesa')];
+/** The caption under a center's name: its movements, the last one, where it stands against its ceiling. */
+export function describeCenterRow(row: CenterListRow, now: Date): Narrative {
+  const { summary, movements, lastMovement } = row;
+  if (movements === 0 || !lastMovement) {
+    return summary.scheduled.count > 0 ? [prose('nessun movimento, '), count(summary.scheduled.count), prose(' in calendario')] : [prose('nessun movimento')];
   }
-  const out: Narrative = [...movementsCount(center.count), prose(`${DOT}ultima spesa il `), figure(shortDate(center.lastDate!))];
-  const budget = center.budget;
+  const out: Narrative = [...movementsCount(movements), prose(`${DOT}ultimo il `), figure(listDate(lastMovement, now))];
+  const budget = summary.budget;
   if (budget?.exceeded) {
     out.push(prose(DOT), signed(euro(budget.spent), 'negative'), prose(' su '), figure(euro(budget.amount)), prose(` ${windowIn(budget, now)}, `), signed(euro(budget.overBy), 'negative'), prose(' oltre'));
   } else if (budget?.atRisk) {
     out.push(prose(`${DOT}con il calendario `), signed(euro(budget.spent), 'negative'), prose(' su '), figure(euro(budget.amount)), prose(` ${windowIn(budget, now)}`));
-  } else if (budget) {
-    out.push(prose(DOT), ...percentWithAt(budget.usedPct), prose(` del tetto ${budget.period === 'monthly' ? 'mensile' : 'annuale'}`));
-  } else if (center.lifecycle === 'active' && center.ytd > 0) {
-    out.push(prose(`${DOT}quest'anno `), figure(euro(center.ytd)));
   }
   return out;
 }
@@ -501,11 +312,8 @@ export interface CenterChip {
   tone: 'neutral' | 'warning' | 'negative';
 }
 
-/** The one chip a list row may carry: its lifecycle, or where it stands against its ceiling. */
+/** The one chip a list row may carry: where the center stands against its ceiling. */
 export function describeCenterChip(center: CenterSummary): CenterChip | null {
-  if (center.lifecycle === 'archived') return { label: 'archiviato', tone: 'neutral' };
-  if (center.count === 0) return { label: 'nessuna spesa', tone: 'neutral' };
-  if (center.lifecycle === 'dormant') return { label: `fermo da ${center.idleDays} giorni`, tone: 'neutral' };
   const budget = center.budget;
   if (!budget) return null;
   if (budget.exceeded) return { label: 'oltre il tetto', tone: 'negative' };
@@ -513,41 +321,8 @@ export function describeCenterChip(center: CenterSummary): CenterChip | null {
   return { label, tone: budget.atRisk ? 'warning' : 'neutral' };
 }
 
-export const CENTRI_FOOTER: Narrative = [prose('La barra è il rango, la percentuale la quota del totale. Ogni riga apre il suo centro.')];
-
-export function describeDormienti(summary: CostCentersSummary): Narrative {
-  if (summary.active.length === 0) return [prose('Nessun centro attivo.')];
-  const { dormant } = summary;
-  if (dormant.length === 0) return [prose(`Nessun centro fermo: tutti hanno spese negli ultimi ${DORMANT_THRESHOLD_DAYS} giorni.`)];
-  const first = dormant[0];
-  const opening: Narrative = [...centersCount(dormant.length), prose(` ${pluralize(dormant.length, 'fermo', 'fermi')}: `)];
-  if (first.idleDays === null) return [...opening, prose(`${first.center.name} non ha ancora spese.`)];
-  return [...opening, prose(`${first.center.name} non ha spese da `), count(first.idleDays), prose(' giorni.')];
-}
-
-export function describeDormantRow(center: CenterSummary): Narrative {
-  if (!center.lastDate) return [prose('nessuna spesa registrata')];
-  return [prose('ultima spesa il '), figure(formatDate(center.lastDate)), prose(DOT), figure(euro(center.total)), prose(' in totale')];
-}
-
-export function describeIdle(center: CenterSummary): { value: string; caption: string } {
-  return center.idleDays === null ? { value: 'mai', caption: 'nessuna spesa' } : { value: `${center.idleDays} giorni`, caption: 'senza spese' };
-}
-
-/** «soglia 90 giorni» — the Dormienti tile's scope. */
-export const DORMIENTI_ASIDE: Narrative = [prose('soglia '), count(DORMANT_THRESHOLD_DAYS), prose(' giorni')];
-
-export const DORMIENTI_FOOTER: Narrative = [
-  prose(`Un centro è fermo dopo ${DORMANT_THRESHOLD_DAYS} giorni senza spese, sull'intera storia. Archivialo dal suo dettaglio se il progetto è finito.`),
-];
-
-export function describeArchiviati(summary: CostCentersSummary): Narrative {
-  const n = summary.archived.length;
-  return [...centersCount(n), prose(DOT), figure(euro(summary.archivedTotal)), prose(`${DOT}${pluralize(n, 'escluso', 'esclusi')} dal totale`)];
-}
-
-export function describeArchivedRow(center: CenterSummary): Narrative {
-  return [prose('archiviato il '), figure(formatDate(toDate(center.center.archivedAt!))), prose(DOT), ...movementsCount(center.count)];
+export function describeArchivedRow(row: CenterListRow): Narrative {
+  return [prose('archiviato il '), figure(formatDate(toDate(row.summary.center.archivedAt!))), prose(DOT), ...movementsCount(row.movements)];
 }
 
 // ─── The detail's tiles ───────────────────────────────────────────────────────
@@ -823,29 +598,6 @@ export function describeUnlinkSeriesReading(kind: 'recurring' | 'installment', s
 }
 
 // ─── The closed rows' answers (2026-10-16) ────────────────────────────────────
-
-/**
- * What the list's closed rows answer in the landscape index (components/ui/row-answers.tsx).
- * Centri keeps its scope: the first center and its share are the verdict's, and «poi X 25%» is a
- * forced answer (owner, 2026-10-16). Dormienti answers how much lies idle in the longest-idle
- * center, «Ornitorinco 270 €» as its row prints it — never the days, which the verdict prints when
- * there is one — «Ornitorinco mai usato» for one never used, «nessuno fermo» without any. Null
- * without an active center (the tile's empty state).
- */
-export function describeCostCentersClosedAnswers(summary: CostCentersSummary): RowAnswerMap {
-  return {
-    [COST_CENTER_SECTION_IDS.centri]: null,
-    [COST_CENTER_SECTION_IDS.dormienti]: describeDormantAnswer(summary),
-  };
-}
-
-function describeDormantAnswer(summary: CostCentersSummary): Narrative | null {
-  if (summary.active.length === 0) return null;
-  const first = summary.dormant[0];
-  if (!first) return [prose('nessuno fermo')];
-  if (!first.lastDate) return [prose(first.center.name), prose('mai usato')];
-  return [prose(first.center.name), figure(euro(first.total))];
-}
 
 export interface CostCenterDetailAnswersInput {
   center: CenterSummary;

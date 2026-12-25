@@ -20,8 +20,16 @@ export const SPLIT_SKELETON_CELLS: TileSkeletonCell[] = [
   { span: 7, lines: 4 },
 ];
 
-export const COST_CENTERS_SKELETON_CELLS: TileSkeletonCell[] = [
+/** The centers are one list (D-CF51), as wide as the list is. */
+export const COST_CENTERS_SKELETON_CELLS: TileSkeletonCell[] = [{ span: 12, lines: 6 }];
+export const COST_CENTERS_SKELETON_CLASS = 'max-w-[920px] pt-1';
+
+/** Analisi spese: the period's tile over two rows, then the grid beside and under it. */
+export const ANALISI_SKELETON_CELLS: TileSkeletonCell[] = [
   { span: 5, rows: 2, lines: 8 },
-  { span: 7, lines: 6 },
-  { span: 7, lines: 3 },
+  { span: 4, lines: 6 },
+  { span: 3, lines: 4 },
+  { span: 3, lines: 3 },
+  { span: 4, lines: 5 },
+  { span: 12, lines: 8 },
 ];

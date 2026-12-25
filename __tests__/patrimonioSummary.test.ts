@@ -565,8 +565,11 @@ describe('describePatrimonioClosedAnswers (the landscape index)', () => {
       // No owner set on this fixture: the Intestatari row does not exist.
       [PATRIMONIO_SECTION_IDS.intestatari]: null,
       [PATRIMONIO_SECTION_IDS.investito]: null,
+      [PATRIMONIO_SECTION_IDS.portafogli]: null,
       [PATRIMONIO_SECTION_IDS.costi]: null,
     });
+    const pulse = { rows: [{ id: 'm', name: 'Medio', value: 1000, status: 'in linea', gain: 50, returnPct: 5, from: null, until: null }] };
+    expect(text(describePatrimonioClosedAnswers(input({ portfolioPulse: pulse }))[PATRIMONIO_SECTION_IDS.portafogli])).toMatch(/50\s€$/);
     expect(text(describePatrimonioClosedAnswers(input({ annualCost: 680 }))[PATRIMONIO_SECTION_IDS.costi])).toBe('costo annuo 680 €');
     for (const answer of Object.values(answers)) {
       if (!answer) continue;

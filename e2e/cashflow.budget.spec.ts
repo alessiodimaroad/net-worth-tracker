@@ -72,8 +72,7 @@ test('«?tab=budget» opens Tracciamento, and there is no Budget tab (CF10, D-CF
   await page.goto('/dashboard/cashflow?tab=budget');
   await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 30_000 });
   await expect(page).toHaveURL(/tab=tracking/);
-  // Tracciamento alone on this account (Dividendi is a page since 2026-12-24): one tab draws no bar.
-  await expect(page.getByRole('tablist', { name: 'Sezioni di Cashflow' }).getByRole('tab')).toHaveCount(0);
+  await expect(page.getByRole('tablist').first().getByRole('tab')).toHaveText(['Tracciamento', 'Analisi spese']);
   // The header has no «Aggiungi budget» any more: the pencil of the mosaic is the one way in.
   await expect(page.getByRole('button', { name: 'Aggiungi budget', exact: true })).toHaveCount(0);
 });
@@ -201,4 +200,34 @@ test('every cell of the mosaic is readable, with «+» past a budget and «−»
   } finally {
     for (const path of paths) await fetch(`${FIRESTORE}/${path}`, { method: 'DELETE', headers: auth });
   }
+});
+
+test('the two tiles at the top end inside a low window, seen whole without scrolling (D-CF52)', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  for (const tile of [mosaic(page), page.getByRole('region', { name: 'Andamento del mese' })]) {
+    await expect.poll(async () => { const box = (await tile.boundingBox())!; return box.y + box.height; }).toBeLessThanOrEqual(800);
+  }
+});
+
+test('the savings goal is set from the head of the page and splits Risparmio in two (D-CF54)', async ({ page }) => {
+  await page.getByRole('button', { name: 'Imposta un obiettivo' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Tetto e budget' });
+  const field = dialog.getByLabel('Ogni mese vorrei risparmiare (€)');
+  await expect(field).toBeFocused();
+  await field.fill('500');
+  await dialog.getByRole('button', { name: 'Salva', exact: true }).click();
+
+  const goal = page.getByRole('group', { name: 'Obiettivo di risparmio' });
+  await expect(goal).toContainText(/500[\s\u00a0]*€/);
+  await expect(goal).toContainText(/raggiunto/);
+  const res = await fetch(`${FIRESTORE}/budgets/test-user-1`, { headers: { Authorization: 'Bearer owner' } });
+  const doc = (await res.json()) as { fields: { savingsGoals: { arrayValue: { values: unknown[] } } } };
+  expect(doc.fields.savingsGoals.arrayValue.values).toHaveLength(1);
+
+  // Taken off from the same field: the split goes, the invitation comes back.
+  await goal.getByRole('button', { name: 'Modifica obiettivo di risparmio' }).click();
+  await field.fill('');
+  await dialog.getByRole('button', { name: 'Salva', exact: true }).click();
+  await expect(goal).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Imposta un obiettivo' })).toBeVisible();
 });
