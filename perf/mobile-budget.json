@@ -32,7 +32,8 @@
       "target": true
     },
     "analisi": {
-      "path": "/dashboard/analisi",
+      "path": "/dashboard/cashflow?tab=analisi",
+      "tab": "Analisi spese",
       "target": true
     },
     "buste-paga": {

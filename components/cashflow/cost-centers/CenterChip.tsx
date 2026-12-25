@@ -2,8 +2,7 @@ import type { CenterChip as CenterChipModel } from '@/lib/utils/costCenterNarrat
 import { cn } from '@/lib/utils';
 
 /**
- * The one chip a center row may carry — its lifecycle («fermo da 120 giorni»), or where it
- * stands against its ceiling. The words and the tone come from `describeCenterChip`; the
+ * The one chip a center row may carry: where it stands against its ceiling. The words and the tone come from `describeCenterChip`; the
  * tone paints the semantic tokens, never a chart slot (a slot is tuned against a plot area,
  * not against the card).
  */

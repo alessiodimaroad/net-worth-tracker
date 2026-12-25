@@ -61,14 +61,16 @@ async function measureFlussoOverflow(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/dashboard/analisi');
+  await page.goto('/dashboard/cashflow?tab=analisi');
   await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 30_000 });
 });
 
 test('stacks the tiles in the DOM\'s order with no horizontal overflow', async ({ page }) => {
-  // The DOM order is the reading order (The First-Screen Rule): the two category rows first (D-RU34).
+  // The DOM order is the reading order (The First-Screen Rule): the two category rows first (D-RU34). Only what is
+  // drawn: Tracciamento, visited or not, may hold a tile of the same name in its own hidden panel (D-CF50).
   const order = await page.evaluate(() =>
     Array.from(document.querySelectorAll('main section[aria-label]'))
+      .filter((section) => (section as HTMLElement).offsetParent !== null)
       .map((section) => ({ name: section.getAttribute('aria-label')!, top: section.getBoundingClientRect().top }))
       .filter((section) => ['Periodo', 'Fuori scala', 'Spese per categoria', 'Entrate per categoria', 'Calendario delle spese', 'Spese maggiori', 'Flusso'].includes(section.name))
       .sort((a, b) => a.top - b.top)
@@ -240,7 +242,7 @@ test.describe('Flusso in deficit at 390', () => {
   test.afterAll(removeDeficitRows);
 
   test('the income line sits on the bar where the income ends, its word inside the tile', async ({ page }) => {
-    await page.goto(`/dashboard/analisi?period=year&year=${PREVIOUS_YEAR}&month=3`);
+    await page.goto(`/dashboard/cashflow?tab=analisi&period=year&year=${PREVIOUS_YEAR}&month=3`);
     await page.locator('#analisi-flusso-trigger').click({ timeout: 30_000 });
     const flusso = page.getByRole('region', { name: 'Flusso', exact: true });
     const legend = flusso.getByRole('list', { name: 'Quote del flusso' });
@@ -262,7 +264,7 @@ test.describe('Flusso in deficit at 390', () => {
   });
 
   test('with no income there is no income line, and the caption says so', async ({ page }) => {
-    await page.goto(`/dashboard/analisi?period=year&year=${PREVIOUS_YEAR}&month=4`);
+    await page.goto(`/dashboard/cashflow?tab=analisi&period=year&year=${PREVIOUS_YEAR}&month=4`);
     await page.locator('#analisi-flusso-trigger').click({ timeout: 30_000 });
     const flusso = page.getByRole('region', { name: 'Flusso', exact: true });
     // Positive anchor: the bar's legend is drawn, so the missing line below is a decision, not a blank page.

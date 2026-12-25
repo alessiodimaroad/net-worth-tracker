@@ -186,7 +186,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   when the period sold exactly one). The sentence then puts the sale right after the variation, before the savings
   rate, and drops the market-vs-flows split the headline made redundant; Patrimonio's verdict follows the same rule.
   Tone stays `warning`: the market did not lose.
-- **A category row is a button that opens its Scheda on Analisi** (`/dashboard/analisi?focusType&focusCat`, the three
+- **A category row is a button that opens its Scheda on Analisi** (`/dashboard/cashflow?tab=analisi&focusType&focusCat`, the three
   flat params the Scheda writes itself). The type travels in the payload — `DashboardOverviewCategoryAmount.expenseType`,
   source version 17 — because a category has ONE type and the deep link needs it; a row from an older payload stays a
   row. The two category tiles read the concentration through `rankingFromOverview` → `describeCategoryShare` (the

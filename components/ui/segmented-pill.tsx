@@ -59,11 +59,20 @@ interface SegmentedPillProps<T extends string> {
    * 28px is never a target); on touch it is 44px. Colours, spring and keyboard are `md`'s.
    */
   size?: 'md' | 'sm';
+  /**
+   * `outline`: a thin bordered pill whose chosen segment is tinted with the theme's primary, for the switch in a tile's
+   * head that changes the DRAWING, told apart from the filled pill under it that picks its data (Andamento del mese,
+   * 2026-12-25). With a mouse 24px painted on a 32px target; on touch 44px. Few options: it does not scroll.
+   */
+  look?: 'filled' | 'outline';
 }
 
 /** Hover + fine pointer: the one media query that tells a mouse from a finger at any width (AGENTS → Accessibility). */
 const SM_OPTION_CLASS =
   'h-11 px-3 py-0 text-[11px] [@media(hover:hover)_and_(pointer:fine)]:h-7 [@media(hover:hover)_and_(pointer:fine)]:px-2.5 [@media(hover:hover)_and_(pointer:fine)]:before:absolute [@media(hover:hover)_and_(pointer:fine)]:before:inset-x-0 [@media(hover:hover)_and_(pointer:fine)]:before:-inset-y-0.5 [@media(hover:hover)_and_(pointer:fine)]:before:content-[\'\']';
+
+const OUTLINE_OPTION_CLASS =
+  'h-11 px-3 py-0 text-[11px] [@media(hover:hover)_and_(pointer:fine)]:h-6 [@media(hover:hover)_and_(pointer:fine)]:px-2.5 [@media(hover:hover)_and_(pointer:fine)]:before:absolute [@media(hover:hover)_and_(pointer:fine)]:before:inset-x-0 [@media(hover:hover)_and_(pointer:fine)]:before:-inset-y-1 [@media(hover:hover)_and_(pointer:fine)]:before:content-[\'\']';
 
 export function SegmentedPill<T extends string>({
   options,
@@ -76,6 +85,7 @@ export function SegmentedPill<T extends string>({
   semantics = 'tabs',
   optionClassName,
   size = 'md',
+  look = 'filled',
 }: SegmentedPillProps<T>) {
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   // Framer's `layoutId` is page-global: two mounted pills sharing one (Analisi renders its period
@@ -128,7 +138,8 @@ export function SegmentedPill<T extends string>({
       role={semantics === 'radio' ? 'radiogroup' : 'tablist'}
       aria-label={ariaLabel}
       className={cn(
-        'inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        'inline-flex max-w-full items-center rounded-full',
+        look === 'outline' ? 'border border-border' : 'gap-1 overflow-x-auto bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
         disabled && 'opacity-50',
         className
       )}
@@ -158,7 +169,7 @@ export function SegmentedPill<T extends string>({
             onKeyDown={(e) => handleKeyDown(e, index)}
             className={cn(
               'relative shrink-0 whitespace-nowrap font-medium rounded-full transition-colors',
-              size === 'sm' ? SM_OPTION_CLASS : 'px-3 py-1.5 text-sm',
+              look === 'outline' ? OUTLINE_OPTION_CLASS : size === 'sm' ? SM_OPTION_CLASS : 'px-3 py-1.5 text-sm',
               // The inactive label is the foreground at 70%, not `text-muted-foreground`: that
               // token is tuned against `--background`, and on the pill's `bg-muted` surface it
               // measured 4,34:1 in light (below AA) on the Panoramica's period pill, 2026-09-13.
@@ -169,7 +180,7 @@ export function SegmentedPill<T extends string>({
             {isSelected && (
               <motion.span
                 layoutId={instanceLayoutId}
-                className="absolute inset-0 rounded-full bg-segment-active shadow-sm"
+                className={cn('absolute inset-0 rounded-full', look === 'outline' ? 'bg-primary/20 ring-1 ring-primary/50' : 'bg-segment-active shadow-sm')}
                 transition={{ type: 'spring', stiffness: 400, damping: 35 }}
               />
             )}

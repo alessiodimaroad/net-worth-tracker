@@ -40,6 +40,7 @@ Several portfolios in one account, each with its target and orders (fork, 2026-1
 - The dividends are read only for an account with portfolios, after the portfolios: the recompute's one read in series.
 - Every write that moves a figure marks the summary stale: portfolios, direct assignments, the division of trades, the dividends' routes.
 - Words in `portfolioPulseNarrative.ts`, kept free of `portfolioNarrative`/`performanceNarrative`: it is in the Panoramica's first bundle.
+- The same tile, from the same payload, stands in Patrimonio beside Costi (2026-12-25, D-CF53).
 - Files: `components/dashboard/overview/PortafogliOggiTile.tsx`; tests `portfolioPulse`, E2E `rendimenti.portafogli{,.mobile}`.
 
 ## Per-page blind spots

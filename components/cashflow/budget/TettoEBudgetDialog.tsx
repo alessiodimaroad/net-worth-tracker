@@ -39,6 +39,8 @@ import { cn } from '@/lib/utils';
 export interface BudgetWindowValues {
   items: BudgetItem[];
   overallMonthlyAmount: number | undefined;
+  /** «Obiettivo di risparmio» of the running month (D-CF54); undefined = none. */
+  savingsGoal: number | undefined;
   alertsEnabled: boolean;
   alertThresholds: number[];
 }
@@ -46,6 +48,8 @@ export interface BudgetWindowValues {
 /** What the window opens on: a row to land on (the pencil of a tile row) or a section to add to. */
 export interface BudgetWindowIntent {
   focusItemId?: string;
+  /** Land on «Obiettivo di risparmio»: opened from the head of the page. */
+  focusSavingsGoal?: boolean;
   add?: BudgetSectionId;
 }
 
@@ -114,6 +118,7 @@ export function TettoEBudgetDialog({
   const bodyRef = useRef<HTMLDivElement | null>(null);
 
   const [overallText, setOverallText] = useState(saved.overallMonthlyAmount === undefined ? '' : String(saved.overallMonthlyAmount));
+  const [goalText, setGoalText] = useState(saved.savingsGoal === undefined ? '' : String(saved.savingsGoal));
   const [alertsEnabled, setAlertsEnabled] = useState(saved.alertsEnabled);
   const [thresholds, setThresholds] = useState<number[]>(saved.alertThresholds);
   // The rows, their typed amounts apart: a field mid-edit may be empty, the row is not.
@@ -134,6 +139,9 @@ export function TettoEBudgetDialog({
   const overall = parseAmount(overallText) ?? undefined;
   const overallInvalid = overallText.trim() !== '' && parseAmount(overallText) === null;
 
+  const goal = parseAmount(goalText) || undefined;
+  const goalInvalid = goalText.trim() !== '' && parseAmount(goalText) === null;
+
   // The draft's items: the rows with their typed amounts (an empty or invalid field keeps the row's amount).
   const draftItems = useMemo(() => rows.map((r) => ({ ...r, amount: parseAmount(texts[r.id]) ?? r.amount })), [rows, texts]);
   const rowsInvalid = rows.some((r) => parseAmount(texts[r.id]) === null);
@@ -141,19 +149,22 @@ export function TettoEBudgetDialog({
 
   const unchanged =
     overall === saved.overallMonthlyAmount &&
+    goal === saved.savingsGoal &&
     alertsEnabled === saved.alertsEnabled &&
     sameThresholds(thresholds, saved.alertThresholds) &&
     rows.length === saved.items.length &&
     draftItems.every((item) => saved.items.find((s) => s.id === item.id)?.amount === item.amount);
-  const canSave = !isDemo && validation.valid && !rowsInvalid && !overallInvalid && !unchanged;
+  const canSave = !isDemo && validation.valid && !rowsInvalid && !overallInvalid && !goalInvalid && !unchanged;
 
   // Land on the row the pencil of a tile row meant.
   const focusId = intent?.focusItemId;
+  const focusGoal = intent?.focusSavingsGoal ?? false;
   useEffect(() => {
-    if (!focusId) return;
-    const frame = requestAnimationFrame(() => bodyRef.current?.querySelector<HTMLInputElement>(`[data-amount-for="${focusId}"]`)?.focus());
+    if (!focusId && !focusGoal) return;
+    const target = focusGoal ? '#savings-goal' : `[data-amount-for="${focusId}"]`;
+    const frame = requestAnimationFrame(() => bodyRef.current?.querySelector<HTMLInputElement>(target)?.focus());
     return () => cancelAnimationFrame(frame);
-  }, [focusId]);
+  }, [focusId, focusGoal]);
 
   const choices = useMemo(() => (adding ? listBudgetChoices(adding, categories, draftItems) : []), [adding, categories, draftItems]);
 
@@ -225,7 +236,7 @@ export function TettoEBudgetDialog({
 
   const handleSave = () => {
     if (!canSave) return;
-    onSave({ items: draftItems, overallMonthlyAmount: overall, alertsEnabled, alertThresholds: thresholds });
+    onSave({ items: draftItems, overallMonthlyAmount: overall, savingsGoal: goal, alertsEnabled, alertThresholds: thresholds });
     onClose();
   };
 
@@ -273,6 +284,30 @@ export function TettoEBudgetDialog({
               placeholder="Nessun tetto"
               className="h-11 w-full max-w-[240px] font-mono tabular-nums desktop:h-9"
               aria-invalid={overallInvalid || !validation.valid ? true : undefined}
+            />
+          </div>
+        </section>
+
+        <section aria-label="Obiettivo di risparmio" className="flex flex-col gap-2.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <h3 className={TILE_EYEBROW_CLASS}>Obiettivo di risparmio</h3>
+            <span className="text-[11px] text-muted-foreground">accanto a «Risparmio», in cima a Cashflow</span>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="savings-goal" className="text-[13px]">
+              Ogni mese vorrei risparmiare (€)
+            </Label>
+            <Input
+              id="savings-goal"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              disabled={isDemo}
+              value={goalText}
+              onChange={(e) => setGoalText(e.target.value)}
+              placeholder="Nessun obiettivo"
+              className="h-11 w-full max-w-[240px] font-mono tabular-nums desktop:h-9"
+              aria-invalid={goalInvalid ? true : undefined}
             />
           </div>
         </section>

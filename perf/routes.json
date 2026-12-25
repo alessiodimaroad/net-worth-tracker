@@ -4,7 +4,6 @@
     { "name": "Panoramica", "href": "/dashboard" },
     { "name": "Patrimonio", "href": "/dashboard/assets" },
     { "name": "Cashflow", "href": "/dashboard/cashflow" },
-    { "name": "Analisi spese", "href": "/dashboard/analisi" },
     { "name": "Buste paga", "href": "/dashboard/buste-paga" },
     { "name": "Rendimenti", "href": "/dashboard/performance" },
     { "name": "Dividendi", "href": "/dashboard/dividends" },

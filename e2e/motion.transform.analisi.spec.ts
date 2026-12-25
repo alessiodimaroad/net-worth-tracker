@@ -20,7 +20,7 @@ import { test, expect, type Page } from '@playwright/test';
 const number = (text: string) => Number(text.replace(/[^\d,-]/g, '').replace(',', '.'));
 
 async function gotoAnalisi(page: Page, query = ''): Promise<void> {
-  await page.goto(`/dashboard/analisi${query}`);
+  await page.goto(`/dashboard/cashflow?tab=analisi${query}`);
   await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 30_000 });
 }
 

@@ -16,20 +16,14 @@ vi.mock('firebase/firestore', () => ({
 import type { Expense } from '@/types/expenses';
 import type { CostCenter } from '@/types/costCenters';
 import { narrativeToText, splitVerdict, type Narrative } from '@/lib/utils/narrative';
-import { COST_CENTER_SECTION_IDS, summarizeCenter, summarizeCostCenters, buildCenterMonthStack } from '@/lib/utils/costCenterSummary';
+import { COST_CENTER_SECTION_IDS, summarizeCenter, listCostCenters, buildCenterMonthStack } from '@/lib/utils/costCenterSummary';
 import { buildCategoryComposition, buildSubCategoryComposition } from '@/lib/utils/costCenterUtils';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import {
   CATEGORIE_CLOSED_ASIDE,
-  CENTRI_ASIDE,
-  CENTRI_CLOSED_ASIDE,
-  CENTRI_FOOTER,
-  DORMIENTI_CLOSED_ASIDE,
   EMPTY_CENTRI,
   describeSottocategorieClosedAside,
   buildCostCenterVerdict,
-  buildCostCentersVerdict,
-  describeArchiviati,
   describeArchivedRow,
   describeAverageKpi,
   describeBudgetCaptions,
@@ -40,7 +34,7 @@ import {
   describeCenterChip,
   describeCenterRow,
   describeCenterTrailingCaption,
-  describeCentri,
+  describeCentriAside,
   describeCiclo,
   describeColorClash,
   describeColorSwatch,
@@ -50,10 +44,6 @@ import {
   describeCosto,
   describeCostoAside,
   describeCostoFooter,
-  describeDormantRow,
-  describeDormienti,
-  describeIdle,
-  describeLastYearCaption,
   describeLinkEmpty,
   describeLinkLeaves,
   describeLinkOutcome,
@@ -68,12 +58,7 @@ import {
   describeMovimentiAside,
   describeSottocategorie,
   describeSottocategorieAside,
-  describeTotale,
-  describeTotaleAside,
-  describeTotaleFooter,
-  describeTrailingCaption,
   describeYearKpi,
-  describeCostCentersClosedAnswers,
   describeCostCenterDetailClosedAnswers,
 } from '@/lib/utils/costCenterNarrative';
 
@@ -120,232 +105,90 @@ const AUTO_ROWS: Expense[] = [
   expense({ date: day('2026-08-28'), amount: -50, isInstallment: true }),
 ];
 const CASA_ROWS = [expense({ date: day('2024-06-10'), amount: -1450 }), expense({ date: day('2026-06-10'), amount: -2650 })];
-// The same center with a 300 € instalment in November: nothing more is SPENT, the year ends 300 € higher.
-const CASA_ROWS_WITH_INSTALMENT = [...CASA_ROWS, expense({ date: day('2026-11-10'), amount: -300, isInstallment: true })];
 const BICI_ROWS = [expense({ date: day('2024-09-01'), amount: -700 }), expense({ date: day('2026-04-24'), amount: -300 })];
 
 // Automobile's default ceiling is 250: the 210 € booked hold, the instalment on the 28th crosses
 // it — the RISK as the page knows it since 2026-09-18 (the calendar, never a pace).
 const list = (
   overrides: Partial<Record<'auto' | 'casa' | 'bici', Partial<CostCenter>>> = {},
-  extra: { center: CostCenter; expenses: Expense[] }[] = [],
-  casaRows: Expense[] = CASA_ROWS,
 ) =>
-  summarizeCostCenters(
+  listCostCenters(
     [
-      { center: center({ id: 'auto', name: 'Automobile', budgetAmount: 250, budgetPeriod: 'monthly', ...overrides.auto }), expenses: AUTO_ROWS },
-      { center: center({ id: 'casa', name: 'Casa al mare', ...overrides.casa }), expenses: casaRows },
-      { center: center({ id: 'bici', name: 'Bici', ...overrides.bici }), expenses: BICI_ROWS },
-      ...extra,
+      { center: center({ id: 'auto', name: 'Automobile', budgetAmount: 250, budgetPeriod: 'monthly', ...overrides.auto }), expenses: AUTO_ROWS, income: [] },
+      { center: center({ id: 'casa', name: 'Casa al mare', ...overrides.casa }), expenses: CASA_ROWS, income: [expense({ date: day('2026-07-03'), amount: 500, type: 'income' })] },
+      { center: center({ id: 'bici', name: 'Bici', ...overrides.bici }), expenses: BICI_ROWS, income: [] },
     ],
     NOW,
   );
 
-// ─── The list's verdict ───────────────────────────────────────────────────────
+// ─── The list ─────────────────────────────────────────────────────────────────
 
-describe('buildCostCentersVerdict', () => {
-  it('opens on the center at risk, names the most expensive one and the longest-idle one', () => {
-    const v = buildCostCentersVerdict(list(), NOW);
-    expect(v.headline).toBe('Automobile supererà il tetto di agosto.');
-    expect(v.tone).toBe('warning');
-    expect(plain(v.sentence)).toBe(
-      '3 centri attivi per 10.300 € in totale: Automobile è il più caro (5.200 €, il 50%) e ad agosto arriva a 260 € su 250 € con le spese già in calendario; Bici è fermo da 120 giorni.',
-    );
-  });
-
-  // A phone never cuts these verdicts (since 2026-10-12): no strip (doc/guide/centri-di-costo.md), and «con le
-  // spese già in calendario» stays visible because nothing is hidden — even where the sentence has
-  // two («Nessuna spesa nei centri di costo.», `HOW_TO_LINK`). The closed rows speak in words.
-  // Seen red on 2026-10-12 with `leadLength` set half-way through the list's sentence.
-  it('is never cut on a phone, list and detail alike, and its closed rows speak in words', () => {
-    for (const v of [buildCostCentersVerdict(list(), NOW), buildCostCentersVerdict(list({ auto: { budgetAmount: undefined, budgetPeriod: undefined }, bici: { archivedAt: day('2026-05-01') } }), NOW)]) {
-      expect(v.leadLength).toBeUndefined();
-      expect(splitVerdict(v).rest).toEqual([]);
-      expect(v.sentence.some((segment) => segment.binding)).toBe(false);
-    }
-    const detail = buildCostCenterVerdict(summarizeCenter(center({ budgetAmount: 250, budgetPeriod: 'monthly' }), AUTO_ROWS, NOW), NOW);
-    expect(detail.leadLength).toBeUndefined();
-    expect(splitVerdict(detail).rest).toEqual([]);
-    expect(CENTRI_CLOSED_ASIDE).toBe(plain(CENTRI_ASIDE));
-    expect(DORMIENTI_CLOSED_ASIDE).toBe('senza spese da tempo');
-    expect(CATEGORIE_CLOSED_ASIDE).toBe('in totale');
-    expect(describeSottocategorieClosedAside(0)).toBe('in totale');
-    expect(describeSottocategorieClosedAside(2)).toBe('2 escluse');
-  });
-
-  it('never calls a risk what only a pace would cross: 260 € known on a 300 € ceiling holds', () => {
-    // Until 2026-09-18 this read «al ritmo attuale chiude a ~346 € su 300 €».
-    const v = buildCostCentersVerdict(list({ auto: { budgetAmount: 300 } }), NOW);
-    expect(v.headline).toBe('Automobile è il centro più caro.');
-    expect(plain(v.sentence)).not.toContain('ritmo');
-  });
-
-  it('states a crossed ceiling as a fact, before anything else', () => {
-    const v = buildCostCentersVerdict(list({ auto: { budgetAmount: 200 } }), NOW);
-    expect(v.headline).toBe('Automobile ha superato il tetto di agosto.');
-    expect(v.tone).toBe('negative');
-    expect(plain(v.sentence)).toBe(
-      '3 centri attivi per 10.300 € in totale: Automobile è a 260 € su 200 € ad agosto, 60 € oltre, ed è anche il più caro (5.200 €, il 50%); Bici è fermo da 120 giorni.',
-    );
-  });
-
-  it('names the most expensive center when every ceiling holds, and says that no one is at risk', () => {
-    const v = buildCostCentersVerdict(list({ auto: { budgetAmount: 800 } }), NOW);
-    expect(v.headline).toBe('Automobile è il centro più caro.');
-    expect(v.tone).toBe('neutral');
-    expect(plain(v.sentence)).toBe('3 centri attivi per 10.300 € in totale: Automobile pesa 5.200 € (il 50%) e nessun tetto è a rischio; Bici è fermo da 120 giorni.');
-  });
-
-  it('drops the ceiling clause without any ceiling and the dormant clause without any dormant center', () => {
-    const v = buildCostCentersVerdict(list({ auto: { budgetAmount: undefined, budgetPeriod: undefined }, bici: { archivedAt: day('2026-05-01') } }), NOW);
-    expect(v.headline).toBe('Automobile è il centro più caro.');
-    expect(plain(v.sentence)).toBe('2 centri attivi per 9.300 € in totale: Automobile pesa 5.200 € (il 56%).');
-  });
-
-  it('separates a second center at risk from the most expensive one', () => {
-    const v = buildCostCentersVerdict(
-      list({ auto: { budgetAmount: undefined, budgetPeriod: undefined }, casa: { budgetAmount: 2700, budgetPeriod: 'annual' } }, [], CASA_ROWS_WITH_INSTALMENT),
-      NOW,
-    );
-    expect(v.headline).toBe('Casa al mare supererà il tetto del 2026.');
-    expect(plain(v.sentence)).toBe(
-      '3 centri attivi per 10.300 € in totale: Automobile è il più caro (5.200 €, il 50%); Casa al mare nel 2026 arriva a 2.950 € su 2.700 € con le spese già in calendario; Bici è fermo da 120 giorni.',
-    );
-  });
-
-  it('counts two centers at risk or over', () => {
-    const v = buildCostCentersVerdict(list({ casa: { budgetAmount: 2700, budgetPeriod: 'annual' } }, [], CASA_ROWS_WITH_INSTALMENT), NOW);
-    expect(v.headline).toBe('2 centri supereranno il tetto.');
-    expect(v.tone).toBe('warning');
-    expect(plain(v.sentence)).toContain('Automobile e Casa al mare supereranno il tetto con le spese già in calendario');
-  });
-
-  it('says when there is nothing to judge', () => {
-    expect(buildCostCentersVerdict(summarizeCostCenters([], NOW), NOW)).toEqual({
-      headline: 'Nessun centro di costo.',
-      tone: 'neutral',
-      sentence: [{ text: 'Crea il primo centro per raggruppare le spese di un oggetto o di un progetto: il suo costo è il costo di sempre, senza periodo.' }],
-    });
-
-    const empty = summarizeCostCenters([{ center: center({ id: 'a', name: 'A' }), expenses: [] }, { center: center({ id: 'b', name: 'B' }), expenses: [] }], NOW);
-    const v = buildCostCentersVerdict(empty, NOW);
-    expect(v.headline).toBe('Nessuna spesa nei centri di costo.');
-    // The feature's entry point is a field of ANOTHER page's form: the sentence names it and its place.
-    expect(plain(v.sentence)).toBe('2 centri creati, ancora senza movimenti. Una spesa si collega dal suo form, in Tracciamento: campo «Centro di Costo», sotto «Impostazioni avanzate».');
-
-    const archivedOnly = summarizeCostCenters([{ center: center({ archivedAt: day('2025-01-10') }), expenses: AUTO_ROWS }], NOW);
-    const a = buildCostCentersVerdict(archivedOnly, NOW);
-    expect(a.headline).toBe('Nessun centro attivo.');
-    expect(plain(a.sentence)).toBe('1 centro archiviato per 5.200 €: ripristinalo dal suo dettaglio o creane uno nuovo.');
-  });
-
-  it('names a never-used center instead of inventing an idle count', () => {
-    const v = buildCostCentersVerdict(list({ auto: { budgetAmount: 800 }, bici: { archivedAt: day('2026-05-01') } }, [{ center: center({ id: 'nuovo', name: 'Nuovo' }), expenses: [] }]), NOW);
-    expect(plain(v.sentence)).toBe('3 centri attivi per 9.300 € in totale: Automobile pesa 5.200 € (il 56%) e nessun tetto è a rischio; Nuovo non ha ancora spese.');
-  });
-});
-
-// ─── The list's tiles ─────────────────────────────────────────────────────────
-
-describe('list readings', () => {
+describe('the list’s words', () => {
   const s = list();
 
-  const stack = buildCenterMonthStack(s.active, NOW, 12);
-
-  it('reads the total over TIME — since when, this year, the tallest bar — and leaves the shares to the verdict and to Centri', () => {
-    expect(plain(describeTotale(s, stack, NOW))).toBe('Da marzo 2023; quest’anno 4.810 €, il 47% del totale. Il mese più caro degli ultimi 12 è giugno (2.650 €).');
-    expect(plain(describeTotale(s, stack, NOW))).not.toContain('Automobile');
-    expect(plain(describeTotaleAside(s))).toBe('3 centri attivi · in totale');
-    expect(describeTotaleFooter(s)).toBeNull();
-    const withArchived = list({ bici: { archivedAt: day('2026-05-01') } });
-    expect(plain(describeTotaleFooter(withArchived)!)).toBe('Escluso 1 centro archiviato (1.000 €): è sotto la griglia.');
+  it('counts the active centers and names the window of both figures', () => {
+    expect(plain(describeCentriAside(s))).toBe('3 attivi · da sempre');
+    expect(plain(describeCentriAside(listCostCenters([{ center: center(), expenses: AUTO_ROWS, income: [] }], NOW)))).toBe('1 attivo · da sempre');
   });
 
-  it('reads a single center without a second share', () => {
-    const one = summarizeCostCenters([{ center: center(), expenses: AUTO_ROWS }], NOW);
-    // A peak of another year carries its year: «dicembre» alone would read as the one to come.
-    expect(plain(describeTotale(one, buildCenterMonthStack(one.active, NOW, 12), NOW))).toBe(
-      'Da marzo 2023; quest’anno 1.860 €, il 36% del totale. Il mese più caro degli ultimi 12 è dicembre 2025 (1.240 €).',
-    );
-    expect(plain(describeTotaleAside(one))).toBe('1 centro attivo · in totale');
-  });
-
-  it('says so when the running month is already the record, and drops «quest\'anno» on a history born this year', () => {
-    const young = summarizeCostCenters([{ center: center(), expenses: [expense({ date: day('2026-07-02'), amount: -200 }), expense({ date: day('2026-08-10'), amount: -900 })] }], NOW);
-    expect(plain(describeTotale(young, buildCenterMonthStack(young.active, NOW, 12), NOW))).toBe(
-      'Da luglio 2026. Agosto, ancora in corso, è già il mese più caro degli ultimi 12 (900 €).',
-    );
-  });
-
-  it('captions last year as whole only when the history covers it', () => {
-    expect(plain(describeLastYearCaption(NOW, day('2023-03-14')))).toBe('2025, intero');
-    expect(plain(describeLastYearCaption(NOW, day('2025-01-20')))).toBe('2025, intero');
-    expect(plain(describeLastYearCaption(NOW, null))).toBe('2025, intero');
-    // The owner's account: a first expense in September 2025 read «2025, intero» beside «Quest'anno».
-    expect(plain(describeLastYearCaption(NOW, day('2025-09-03')))).toBe('2025, da settembre');
-  });
-
-  it('gives Centri a scope of its own and an empty page the way in', () => {
-    expect(plain(CENTRI_ASIDE)).toBe('in ordine di costo');
-    expect(plain(CENTRI_ASIDE)).not.toBe(plain(describeTotaleAside(s)));
+  it('tells an empty page the way in', () => {
     expect(plain(EMPTY_CENTRI)).toBe('Nessun centro ancora. Dopo averne creato uno, una spesa si collega dal suo form, in Tracciamento: campo «Centro di Costo», sotto «Impostazioni avanzate».');
   });
 
-  it('captions the bars with the running month', () => {
-    expect(plain(describeTrailingCaption(buildCenterMonthStack(s.active, NOW, 12), NOW))).toBe('per centro · agosto in corso');
-    expect(plain(describeCenterTrailingCaption(buildCenterMonthStack(s.active.slice(0, 1), NOW, 12), NOW))).toBe('agosto in corso');
-    const empty = buildCenterMonthStack([], NOW, 12);
-    expect(plain(describeTrailingCaption(empty, NOW))).toBe('nessuna spesa negli ultimi 12 mesi');
+  it('captions the detail’s bars with the running month', () => {
+    expect(plain(describeCenterTrailingCaption(buildCenterMonthStack([s.active[0].summary], NOW, 12), NOW))).toBe('agosto in corso');
+    expect(plain(describeCenterTrailingCaption(buildCenterMonthStack([], NOW, 12), NOW))).toBe('nessuna spesa negli ultimi 12 mesi');
   });
 
-  it('reads the ranked list', () => {
-    expect(plain(describeCentri(s))).toBe('Automobile e Casa al mare fanno il 90% del totale; 1 centro ha un tetto.');
-    expect(CENTRI_FOOTER.length).toBeGreaterThan(0);
+  it('captions each row with its movements and the last one, never with how long it has been still', () => {
+    const [auto, casa, bici] = s.active;
+    expect(plain(describeCenterRow(auto, NOW))).toBe('7 movimenti · ultimo il 18/08 · con il calendario 260 € su 250 € ad agosto');
+    // The last movement of Casa is its income.
+    expect(plain(describeCenterRow(casa, NOW))).toBe('3 movimenti · ultimo il 03/07');
+    expect(plain(describeCenterRow(bici, NOW))).toBe('2 movimenti · ultimo il 24/04');
+    expect(describeCenterChip(auto.summary)).toEqual({ label: 'tetto mensile al 104%', tone: 'warning' });
+    expect(describeCenterChip(casa.summary)).toBeNull();
+    expect(describeCenterChip(bici.summary)).toBeNull();
   });
 
-  it('captions each row with its count, its last expense and its own window', () => {
-    const [auto, casa, bici] = s.active.map((row) => row.summary);
-    expect(plain(describeCenterRow(auto, NOW))).toBe('7 movimenti · ultima spesa il 18/08 · con il calendario 260 € su 250 € ad agosto');
-    expect(plain(describeCenterRow(casa, NOW))).toBe('2 movimenti · ultima spesa il 10/06 · quest’anno 2.650 €');
-    expect(plain(describeCenterRow(bici, NOW))).toBe('2 movimenti · ultima spesa il 24/04');
-    expect(describeCenterChip(auto)).toEqual({ label: 'tetto mensile al 104%', tone: 'warning' });
-    expect(describeCenterChip(casa)).toBeNull();
-    expect(describeCenterChip(bici)).toEqual({ label: 'fermo da 120 giorni', tone: 'neutral' });
+  it('gives a last movement of another year its year', () => {
+    const [old] = listCostCenters([{ center: center(), expenses: [expense({ date: day('2025-03-10'), amount: -20 })], income: [] }], NOW).active;
+    expect(plain(describeCenterRow(old, NOW))).toBe('1 movimento · ultimo il 10/03/2025');
   });
 
-  it('captions an exceeded ceiling and a holding one', () => {
-    const over = list({ auto: { budgetAmount: 200 } }).active[0].summary;
-    expect(plain(describeCenterRow(over, NOW))).toBe('7 movimenti · ultima spesa il 18/08 · 260 € su 200 € ad agosto, 60 € oltre');
-    expect(describeCenterChip(over)).toEqual({ label: 'oltre il tetto', tone: 'negative' });
-    const ok = list({ auto: { budgetAmount: 800 } }).active[0].summary;
-    expect(plain(describeCenterRow(ok, NOW))).toBe('7 movimenti · ultima spesa il 18/08 · al 33% del tetto mensile');
-    expect(describeCenterChip(ok)).toEqual({ label: 'tetto mensile al 33%', tone: 'neutral' });
-    const never = summarizeCenter(center(), [], NOW);
-    expect(plain(describeCenterRow(never, NOW))).toBe('nessuna spesa');
-    expect(describeCenterChip(never)).toEqual({ label: 'nessuna spesa', tone: 'neutral' });
+  it('captions an exceeded ceiling, and leaves a holding one to its chip', () => {
+    const over = list({ auto: { budgetAmount: 200 } }).active[0];
+    expect(plain(describeCenterRow(over, NOW))).toBe('7 movimenti · ultimo il 18/08 · 260 € su 200 € ad agosto, 60 € oltre');
+    expect(describeCenterChip(over.summary)).toEqual({ label: 'oltre il tetto', tone: 'negative' });
+    const ok = list({ auto: { budgetAmount: 800 } }).active[0];
+    expect(plain(describeCenterRow(ok, NOW))).toBe('7 movimenti · ultimo il 18/08');
+    expect(describeCenterChip(ok.summary)).toEqual({ label: 'tetto mensile al 33%', tone: 'neutral' });
   });
 
-  it('reads the dormant centers', () => {
-    expect(plain(describeDormienti(s))).toBe('1 centro fermo: Bici non ha spese da 120 giorni.');
-    expect(plain(describeDormantRow(s.dormant[0]))).toBe('ultima spesa il 24/04/2026 · 1.000 € in totale');
-    expect(describeIdle(s.dormant[0])).toEqual({ value: '120 giorni', caption: 'senza spese' });
-    const none = list({ bici: { archivedAt: day('2026-05-01') } });
-    expect(plain(describeDormienti(none))).toBe('Nessun centro fermo: tutti hanno spese negli ultimi 90 giorni.');
-    const never = summarizeCenter(center({ name: 'Nuovo' }), [], NOW);
-    expect(describeIdle(never)).toEqual({ value: 'mai', caption: 'nessuna spesa' });
-    expect(plain(describeDormantRow(never))).toBe('nessuna spesa registrata');
+  it('says when nothing happened yet, and what the calendar holds', () => {
+    const never = (expenses: Expense[]) => plain(describeCenterRow(listCostCenters([{ center: center(), expenses, income: [] }], NOW).active[0], NOW));
+    expect(never([])).toBe('nessun movimento');
+    expect(never([expense({ date: day('2026-09-10'), amount: -50 })])).toBe('nessun movimento, 1 in calendario');
   });
 
-  it('reads the archived disclosure', () => {
-    const withArchived = list({ bici: { archivedAt: day('2026-05-01') } });
-    expect(plain(describeArchiviati(withArchived))).toBe('1 centro · 1.000 € · escluso dal totale');
-    expect(plain(describeArchivedRow(withArchived.archived[0].summary))).toBe('archiviato il 01/05/2026 · 2 movimenti');
+  it('dates an archived center', () => {
+    expect(plain(describeArchivedRow(list({ bici: { archivedAt: day('2026-05-01') } }).archived[0]))).toBe('archiviato il 01/05/2026 · 2 movimenti');
   });
 });
 
 // ─── The detail's verdict ─────────────────────────────────────────────────────
 
 describe('buildCostCenterVerdict', () => {
+  // A phone never cuts it (since 2026-10-12): no strip (doc/guide/centri-di-costo.md). The closed rows speak in words.
+  it('is never cut on a phone, and its closed rows speak in words', () => {
+    const v = buildCostCenterVerdict(summarizeCenter(center({ budgetAmount: 250, budgetPeriod: 'monthly' }), AUTO_ROWS, NOW), NOW);
+    expect(v.leadLength).toBeUndefined();
+    expect(splitVerdict(v).rest).toEqual([]);
+    expect(CATEGORIE_CLOSED_ASIDE).toBe('in totale');
+    expect(describeSottocategorieClosedAside(0)).toBe('in totale');
+    expect(describeSottocategorieClosedAside(2)).toBe('2 escluse');
+  });
+
   it('judges a ceiling the calendar will cross as a risk, naming the day on a month, then tells the whole cost', () => {
     const v = buildCostCenterVerdict(summarizeCenter(center({ budgetAmount: 250, budgetPeriod: 'monthly' }), AUTO_ROWS, NOW), NOW);
     expect(v.headline).toBe('Automobile supererà il tetto di agosto.');
@@ -363,15 +206,13 @@ describe('buildCostCenterVerdict', () => {
     );
   });
 
-  it('ranks a risk above dormancy, so the detail and the list name the same center for the same reason', () => {
+  it('ranks a risk above dormancy: the detail says what the row of the list warns of', () => {
     // Idle since January, an instalment in November that crosses the annual ceiling.
     const rows = [expense({ date: day('2026-01-15'), amount: -800 }), expense({ date: day('2026-11-30'), amount: -300, isInstallment: true })];
     const idle = summarizeCenter(center({ name: 'Fenicottero', budgetAmount: 1000, budgetPeriod: 'annual' }), rows, NOW);
     expect(idle.lifecycle).toBe('dormant');
     expect(idle.budget!.atRisk).toBe(true);
     expect(buildCostCenterVerdict(idle, NOW).headline).toBe('Fenicottero supererà il tetto del 2026.');
-    const listed = buildCostCentersVerdict(summarizeCostCenters([{ center: idle.center, expenses: rows }], NOW), NOW);
-    expect(listed.headline).toBe('Fenicottero supererà il tetto del 2026.');
   });
 
   it('tells when a monthly ceiling was crossed by what is booked', () => {
@@ -597,32 +438,6 @@ describe('closed rows answers (Centri di Costo)', () => {
   const row = (iso: string, amount: number, extra: Partial<Expense> = {}) => expense({ date: noon(iso), amount: -amount, ...extra });
   const PROGETTI = { categoryId: 'p', categoryName: 'Progetti' };
   const BOLLETTE = { categoryId: 'b', categoryName: 'Bollette' };
-
-  describe('describeCostCentersClosedAnswers', () => {
-    const ACTIVE = { center: center({ id: 'fen', name: 'Fenicottero' }), expenses: [row('2026-08-05', 800)] };
-    const IDLE = { center: center({ id: 'orn', name: 'Ornitorinco' }), expenses: [row('2026-02-10', 200), row('2026-02-12', 70)] };
-    const UNUSED = { center: center({ id: 'nuo', name: 'Nuovo' }), expenses: [] as Expense[] };
-
-    it('should keep Centri its scope: the first center and its share are the verdict’s', () => {
-      expect(describeCostCentersClosedAnswers(summarizeCostCenters([ACTIVE, IDLE], NOW))[COST_CENTER_SECTION_IDS.centri]).toBeNull();
-    });
-
-    it('should answer Dormienti with how much lies idle in the longest-idle center, never its days', () => {
-      const answers = describeCostCentersClosedAnswers(summarizeCostCenters([ACTIVE, IDLE, UNUSED], NOW));
-      expect(answer(answers[COST_CENTER_SECTION_IDS.dormienti])).toBe('Ornitorinco 270 €');
-      expect(answers[COST_CENTER_SECTION_IDS.dormienti]).toEqual([{ text: 'Ornitorinco' }, { text: euroNbsp(270), mono: true }]);
-    });
-
-    it('should say «mai usato» for a never-used center and «nessuno fermo» without dormant ones', () => {
-      expect(answer(describeCostCentersClosedAnswers(summarizeCostCenters([ACTIVE, UNUSED], NOW))[COST_CENTER_SECTION_IDS.dormienti])).toBe('Nuovo mai usato');
-      expect(answer(describeCostCentersClosedAnswers(summarizeCostCenters([ACTIVE], NOW))[COST_CENTER_SECTION_IDS.dormienti])).toBe('nessuno fermo');
-    });
-
-    it('should keep the scope without an active center', () => {
-      const archived = { ...ACTIVE, center: center({ id: 'fen', name: 'Fenicottero', archivedAt: noon('2026-08-10') }) };
-      expect(describeCostCentersClosedAnswers(summarizeCostCenters([archived], NOW))[COST_CENTER_SECTION_IDS.dormienti]).toBeNull();
-    });
-  });
 
   describe('describeCostCenterDetailClosedAnswers', () => {
     const detail = (rows: Expense[], options: { archived?: boolean; excluded?: string[] } = {}) => {

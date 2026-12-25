@@ -206,7 +206,7 @@ test.describe('Cashflow › Tracciamento, composed for a phone', () => {
 
     // The three figures of the month (D-CF46), and no strip without a ceiling.
     await expect(strip(page, 'Tracciamento')).toHaveCount(0);
-    await expect(verdict).toContainText(/Entrate\s*2\.500\s?€\s*Uscite\s*1\.120\s?€\s*Risparmio\s*1\.380\s?€/);
+    await expect(verdict).toContainText(/Entrate\s*2\.500\s?€\s*Uscite\s*1\.120\s?€\s*Risparmio.*1\.380\s?€/);
 
     // THE tile is «Andamento del mese» (CF10, D-CF17): open, never a row, its pill and its plot drawn.
     const andamento = page.getByRole('region', { name: 'Andamento del mese' });

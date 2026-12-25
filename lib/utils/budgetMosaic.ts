@@ -584,7 +584,7 @@ export function fitMosaicLabel(
 // ─── Every cell readable (D-CF44) ────────────────────────────────────────────
 
 /** Line height of a cell's name and figure, the label's padding (both sides) and the chip with its gap, in px. */
-export const MOSAIC_LABEL = { line: 16, pad: 16, chip: 22 } as const;
+export const MOSAIC_LABEL = { line: 14, pad: 12, chip: 18 } as const;
 
 /** A cell's label as the layout measures it; `chip` is the chip's text, null without one. */
 export interface MosaicLabelText {
@@ -598,7 +598,7 @@ const PROPORTION_TOLERANCE = 0.02;
 
 /** The name on as many lines as `w` px need, words whole; null when a word alone is wider than the cell. */
 function nameLines(name: string, w: number): number | null {
-  const room = Math.floor((w - MOSAIC_LABEL.pad) / 7.4);
+  const room = Math.floor((w - MOSAIC_LABEL.pad) / 6.7);
   let lines = 1;
   let used = 0;
   for (const word of name.split(/\s+/).filter(Boolean)) {
@@ -611,28 +611,132 @@ function nameLines(name: string, w: number): number | null {
   return lines;
 }
 
+/** The narrowest cell the label fits: its figure, its chip and its longest word, each on one line. */
+function labelWidth(label: MosaicLabelText): number {
+  const word = Math.max(0, ...label.name.split(/\s+/).map((part) => part.length));
+  const chip = label.chip === null ? 0 : 6 * label.chip.length + 12;
+  return MOSAIC_LABEL.pad + Math.max(6.9 * label.figure.length, chip, 6.7 * word);
+}
+
+/** How tall the label is in a cell `w` px wide; null when it does not fit at any height. */
+function labelHeight(label: MosaicLabelText, w: number): number | null {
+  if (w < labelWidth(label)) return null;
+  const lines = nameLines(label.name, w);
+  return lines === null ? null : MOSAIC_LABEL.pad + (lines + 1) * MOSAIC_LABEL.line + (label.chip !== null ? MOSAIC_LABEL.chip : 0);
+}
+
 /** Whether a cell of `w × h` px holds its whole label: the name (wrapped), the figure on one line, the chip. */
 export function fitsWholeLabel(label: MosaicLabelText, w: number, h: number): boolean {
-  if (w < 7.6 * label.figure.length + MOSAIC_LABEL.pad) return false;
-  if (label.chip !== null && w < 6.4 * label.chip.length + 14 + MOSAIC_LABEL.pad) return false;
-  const lines = nameLines(label.name, w);
-  if (lines === null) return false;
-  return h >= MOSAIC_LABEL.pad + (lines + 1) * MOSAIC_LABEL.line + (label.chip !== null ? MOSAIC_LABEL.chip : 0);
+  const needed = labelHeight(label, w);
+  return needed !== null && h >= needed;
+}
+
+/** `total` shared in proportion to `values`, none under its floor; null when the floors alone do not fit. */
+function shareWithFloors(values: readonly number[], floors: readonly number[], total: number): number[] | null {
+  const held = new Set<number>();
+  for (;;) {
+    const room = total - [...held].reduce((sum, i) => sum + floors[i], 0);
+    if (room < -1e-6) return null;
+    const loose = values.reduce((sum, v, i) => (held.has(i) ? sum : sum + v), 0);
+    const shares = values.map((v, i) => (held.has(i) || loose <= 0 ? floors[i] : (v / loose) * room));
+    const short = shares.findIndex((share, i) => !held.has(i) && share < floors[i]);
+    if (short < 0) return shares;
+    held.add(short);
+  }
+}
+
+/** Every way to put `count` cells, largest first, in at most `columns` columns of at most `tallest`, none holding fewer than the one before. */
+function columnCounts(count: number, columns: number, tallest: number, least = 1): number[][] {
+  if (count === 0) return [[]];
+  if (count > columns * tallest) return [];
+  const out: number[][] = [];
+  for (let first = least; first <= Math.min(count, tallest); first += 1) {
+    for (const rest of columnCounts(count - first, columns - 1, tallest, first)) out.push([first, ...rest]);
+  }
+  return out;
+}
+
+/** How many ways of making the columns are tried at most: a month of ~20 categories has fewer. */
+const MAX_COLUMN_LAYOUTS = 250;
+/** What a cell four times longer than it is wide costs, against a share of the mosaic in the wrong cell. */
+const SLIVER_COST = 0.03;
+/** The ceiling's empty space stays visible, however little is left (the reading calls it «il vuoto dentro il tetto»). */
+const FREE_FLOOR = 12;
+
+/**
+ * The mosaic in columns, largest category first (D-CF52): each cell takes its share of the euro unless its label asks
+ * for more, so in a low mosaic the small categories are held at the size of their words and the large ones keep their
+ * order and their proportions. The free space closes the last column, or is one. Null when the labels do not fit.
+ */
+function layoutColumns(
+  cells: readonly { value: number; label: MosaicLabelText }[],
+  free: number,
+  w: number,
+  h: number,
+  gap: number,
+  costOf: (areas: readonly number[]) => number,
+): { rects: MosaicRect[]; cost: number } | null {
+  const order = cells.map((_, i) => i).sort((a, b) => cells[b].value - cells[a].value || a - b);
+  const least = cells.map((cell) => labelWidth(cell.label));
+  const narrowest = Math.min(...least) + gap;
+  const tallest = Math.floor(h / (MOSAIC_LABEL.pad + 2 * MOSAIC_LABEL.line + gap));
+  const groups = columnCounts(order.length, Math.floor(w / narrowest), tallest).slice(0, MAX_COLUMN_LAYOUTS).map((counts) => {
+    let from = 0;
+    return counts.map((count) => order.slice(from, (from += count)));
+  });
+  let best: { rects: MosaicRect[]; cost: number } | null = null;
+  for (const freeAlone of free > 0 ? [false, true] : [false]) {
+    for (const columns of groups) {
+      const values = columns.map((column, c) => column.reduce((sum, i) => sum + cells[i].value, 0) + (!freeAlone && c === columns.length - 1 ? free : 0));
+      const floors = columns.map((column) => Math.max(...column.map((i) => least[i])) + gap);
+      const widths = shareWithFloors(freeAlone ? [...values, free] : values, freeAlone ? [...floors, FREE_FLOOR] : floors, w);
+      if (!widths) continue;
+      const rects: MosaicRect[] = [];
+      let x = 0;
+      const fits = columns.every((column, c) => {
+        const closesWithFree = !freeAlone && free > 0 && c === columns.length - 1;
+        const needed = column.map((i) => labelHeight(cells[i].label, widths[c] - gap));
+        if (needed.some((height) => height === null)) return false;
+        const heights = shareWithFloors(
+          [...column.map((i) => cells[i].value), ...(closesWithFree ? [free] : [])],
+          [...needed.map((height) => height! + gap), ...(closesWithFree ? [FREE_FLOOR] : [])],
+          h,
+        );
+        if (!heights) return false;
+        let y = 0;
+        column.forEach((index, k) => {
+          rects.push({ index, x, y, w: widths[c], h: heights[k] });
+          y += heights[k];
+        });
+        x += widths[c];
+        return true;
+      });
+      if (!fits) continue;
+      const areas = cells.map(() => 0);
+      for (const rect of rects) areas[rect.index] = rect.w * rect.h;
+      const slivers = rects.reduce((sum, rect) => sum + Math.max(0, Math.max(rect.w / rect.h, rect.h / rect.w) - 2.5), 0) / rects.length;
+      const cost = costOf(areas) + SLIVER_COST * slivers;
+      if (!best || cost < best.cost) best = { rects, cost };
+    }
+  }
+  return best;
 }
 
 /**
  * The layout in which every cell shows its whole label, as close to the euro as it can be (D-CF44, D-CF47): a cell
  * too small for its own is enlarged by the least that makes it readable (the fill inside keeps its proportions, the
- * figure is written), and of all the heights the mosaic takes the LOWEST whose areas are within
+ * figure is written), on the squarified rectangles or in columns (`layoutColumns`), whichever is truer; and of all the heights the mosaic takes the LOWEST whose areas are within
  * `PROPORTION_TOLERANCE` of the truest ones — it grows before it lets a small category pass for a large one.
  * `whole` is false only when even `height.max` cannot hold the labels: the caller falls back on the line under it.
+ * Up to `height.fit` — the height the window still has (D-CF52) — the choice is free; a taller mosaic is taken only
+ * when none within it holds every label, and then the lowest.
  * `free` (the frame's own empty space) stays last, as in `layoutMosaic`.
  */
 export function layoutReadableMosaic(
   cells: readonly { value: number; label: MosaicLabelText }[],
   free: number,
   w: number,
-  height: { min: number; max: number },
+  height: { min: number; max: number; fit?: number },
   gap: number,
 ): { rects: MosaicRect[]; height: number; whole: boolean } {
   const at = (values: readonly number[], h: number) => {
@@ -642,15 +746,15 @@ export function layoutReadableMosaic(
       .map((r) => ({ ...r, index: order[r.index] }));
   };
   const natural = cells.map((c) => c.value);
-  const STEP = 24;
+  const fit = height.fit ?? height.max;
+  const STEP = 12;
   const GROWTH = 1.15;
   const TRIES = 30;
   const naturalTotal = natural.reduce((sum, v) => sum + v, 0) + free;
   /** How much of the mosaic sits in the wrong cell: 0 = every area in euro. */
-  const distortionOf = (values: readonly number[]) => {
-    const total = values.reduce((sum, v) => sum + v, 0) + free;
-    return values.reduce((sum, v, i) => sum + Math.max(0, v / total - natural[i] / naturalTotal), 0);
-  };
+  const shareInWrongCell = (areas: readonly number[], total: number) =>
+    areas.reduce((sum, area, i) => sum + Math.max(0, area / total - natural[i] / naturalTotal), 0);
+  const distortionOf = (values: readonly number[]) => shareInWrongCell(values, values.reduce((sum, v) => sum + v, 0) + free);
   const readable: { rects: MosaicRect[]; height: number; distortion: number }[] = [];
   for (let h = height.min; h <= height.max && w > 0; h += STEP) {
     const values = [...natural];
@@ -664,9 +768,14 @@ export function layoutReadableMosaic(
       for (const r of short) values[r.index] *= GROWTH;
     }
     if (readable.at(-1)?.distortion === 0) break;
+    const inColumns = layoutColumns(cells, free, w, h, gap, (areas) => shareInWrongCell(areas, w * h));
+    if (inColumns) readable.push({ rects: inColumns.rects, height: h, distortion: inColumns.cost });
+    if (readable.length > 0 && h + STEP > fit) break;
   }
   const truest = Math.min(...readable.map((r) => r.distortion));
-  const chosen = readable.find((r) => r.distortion <= truest + PROPORTION_TOLERANCE);
+  // The lowest height near enough to the truest, and there the truer of the two drawings.
+  const near = readable.filter((r) => r.distortion <= truest + PROPORTION_TOLERANCE);
+  const chosen = near.filter((r) => r.height === near[0].height).sort((a, b) => a.distortion - b.distortion)[0];
   if (chosen) return { rects: chosen.rects, height: chosen.height, whole: true };
   return { rects: at(natural, height.min), height: height.min, whole: false };
 }

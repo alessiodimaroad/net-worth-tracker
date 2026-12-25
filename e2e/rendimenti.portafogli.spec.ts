@@ -7,6 +7,15 @@ import { test, expect } from '@playwright/test';
 
 test.describe.configure({ mode: 'serial' });
 
+process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080';
+process.env.GCLOUD_PROJECT = 'demo-net-worth';
+
+async function admin() {
+  const { initializeApp, getApps } = await import('firebase-admin/app');
+  const { getFirestore } = await import('firebase-admin/firestore');
+  return getFirestore(getApps()[0] ?? initializeApp({ projectId: process.env.GCLOUD_PROJECT }));
+}
+
 const seed = (mode: 'data' | 'assigned' | 'returns') => {
   const run = spawnSync('npm', ['run', 'e2e:seed:portafogli', '--', mode], { shell: true });
   if (run.status !== 0) throw new Error(String(run.stderr));
@@ -49,6 +58,25 @@ test('the Panoramica says value, gain and status of each, and opens it in Alloca
   }
   await row('Lungo termine').getByRole('link').click();
   await expect(page.getByRole('region', { name: 'Verdetto di Lungo termine' })).toBeVisible({ timeout: 60_000 });
+});
+
+test('Patrimonio has the same rows beside Costi, on one line at 1440 (D-CF53)', async ({ page }) => {
+  // Costi exists once an instrument says what it costs.
+  const db = await admin();
+  await db.collection('assets').doc('pf-usa').update({ totalExpenseRatio: 0.2 });
+  await db.collection('dashboardOverviewSummaries').doc('portafogli-user').delete();
+  await page.goto('/dashboard/assets', { waitUntil: 'load' });
+  const list = page.getByRole('list', { name: 'Valore e guadagno di ogni portafoglio' });
+  await expect(list.getByRole('listitem').filter({ hasText: 'Lungo termine' })).toContainText(/16\.000\s€/, { timeout: 60_000 });
+  const costi = page.getByRole('region', { name: 'Costi', exact: true });
+  const [left, right] = [(await list.boundingBox())!, (await costi.boundingBox())!];
+  expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
+  expect(right.y).toBeLessThan(left.y + left.height);
+  if (process.env.SHOTS) {
+    await costi.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: `${process.env.SHOTS}/pat-1440.png` });
+  }
 });
 
 test('a failed read of the portfolios says so and leaves the page standing', async ({ page }) => {

@@ -16,10 +16,11 @@ const AndamentoChart = lazyComponent(() => import('@/components/cashflow/tiles/A
 
 const MonthsAtDayChart = lazyComponent(() => import('@/components/cashflow/tiles/MonthsAtDayChart').then((m) => m.MonthsAtDayChart));
 
-const VIEW_OPTIONS = [
-  { value: 'giorni', label: 'Giorno per giorno' },
-  { value: 'mesi', label: 'Mesi a confronto' },
-] as const;
+/** The two drawings (owner's words, 2026-12-25): the month on its own days, or every month at today's day. */
+const viewOptions = (day: number | null) => [
+  { value: 'giorni' as const, label: 'Andamento mensile' },
+  { value: 'mesi' as const, label: day !== null ? 'Confronto a oggi' : 'Confronto tra mesi' },
+];
 
 interface AndamentoTileProps {
   trend: SpendingTrend;
@@ -47,7 +48,7 @@ interface AndamentoTileProps {
 
 /**
  * «Sto spendendo più o meno del solito, a questo punto del mese?» — two drawings of one question (D-CF48): every month
- * at the same day («Mesi a confronto», MonthsAtDayChart.tsx), or the month's spending accumulated
+ * at the same day («Confronto a oggi», MonthsAtDayChart.tsx), or the month's spending accumulated
  * day by day as the fading area of Storico › Evoluzione, against ONE dashed comparison the pill picks
  * (D-AM3, D-AM11). Every figure is born in `lib/utils/spendingTrend.ts`, the reading in
  * `describeSpendingTrend`; the plot is the app's Recharts door, ticks in `CHART_TICK_STYLE`. With a
@@ -81,17 +82,20 @@ export function AndamentoTile({ trend, chosen, onChoose, reading, id, collapse, 
   return (
     <Tile
       eyebrow="Andamento del mese"
-      aside={<span className="font-mono tabular-nums">{monthName} {trend.year}</span>}
+      aside={
+        monthsAtDay ? (
+          <SegmentedPill look="outline" options={viewOptions(monthsAtDay.day)} value={view} onChange={onViewChange} layoutId="andamento-vista" ariaLabel="Vista del grafico" semantics="radio" />
+        ) : (
+          <span className="font-mono tabular-nums">{monthName} {trend.year}</span>
+        )
+      }
       reading={reading}
       {...(collapse ? { collapse } : { id })}
       asideWhenClosed={asideWhenClosed}
       className={className}
     >
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        {monthsAtDay && (
-          <SegmentedPill size="sm" options={VIEW_OPTIONS} value={view} onChange={onViewChange} layoutId="andamento-vista" ariaLabel="Vista del grafico" semantics="radio" />
-        )}
-        {!months && <SegmentedPill size="sm"
+      {!months && <div className="mt-3 flex">
+        <SegmentedPill size="sm"
           options={trend.comparisons.map((comparison) => ({
             value: comparison.id,
             label: comparison.label,
@@ -103,12 +107,12 @@ export function AndamentoTile({ trend, chosen, onChoose, reading, id, collapse, 
           layoutId="andamento-confronto"
           ariaLabel="Confronta con"
           semantics="radio"
-        />}
-      </div>
+        />
+      </div>}
 
       {/* The plot is the element that stretches: absolute inside a flex-1 box (Evoluzione's way), up to 640px at
           1440 (CF10): beside a taller mosaic the legend stays under the plot and the rest of the tile is blank. */}
-      <div className="relative mt-3 flex-1 max-desktop:min-h-[160px] desktop:min-h-[190px] desktop:max-h-[640px]">
+      <div className="relative mt-3 flex-1 max-desktop:min-h-[160px] desktop:min-h-[170px] desktop:max-h-[640px]">
         <div className="absolute inset-0">
           {months ? (
             <MonthsAtDayChart

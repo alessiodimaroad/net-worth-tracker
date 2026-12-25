@@ -229,7 +229,8 @@ This section wins over the ones below wherever they differ.
 - **Andamento del mese, the average is chosen by hand** (D-CF45): the reader takes a closed month out of the mean and puts it
   back (`AverageMonths.tsx`); the choice is on the account, `userPreferences` through `useTrendExcludedMonths.ts`. No band of
   minimum and maximum in this chart.
-- **«Giorno per giorno · Mesi a confronto»** (D-CF48): the second view has one point per month, what each had spent up to
+- **«Andamento mensile · Confronto a oggi»** (D-CF48, D-CF55; «Confronto tra mesi» on a closed month; a thin outlined switch
+  in the tile's top right corner, `SegmentedPill look="outline"`, apart from the filled pill of the comparison): the second view has one point per month, what each had spent up to
   today's day (`buildMonthsAtDay` in `spendingTrend.ts`, `MonthsAtDayChart.tsx`), with mean, minimum and maximum. The three
   lines are over the closed months still counted, never the running one; a month taken out leaves both views, because the
   exclusion is ONE. The view is remembered per device (`cashflow.andamento.vista`).
@@ -239,6 +240,23 @@ This section wins over the ones below wherever they differ.
   category in the mosaic's place (`CategoryEntriesTable.tsx`): its entries by subcategory, the totals, the sum of the
   budgets, what is past them and what has none; Movimenti is filtered on it (D-CF14). On a phone the table opens under the category's row. The totals of the
   whole period stand in the tile's head (`lib/utils/budgetMosaic.ts`, `budgetMosaicNarrative.ts`).
+
+## I due riquadri interi e l'obiettivo di risparmio (2026-12-25, D-CF52, D-CF54)
+
+- **Both top tiles end inside the window** at `desktop:`: `useRoomBelow` (`lib/hooks/useRoomBelow.ts`) says how much window is
+  left under the mosaic, `fitMosaicHeight` turns it into its height (240 to 460px of drawing), and Andamento stretches
+  beside it. A window too low for 240 scrolls. The layout has a second candidate for flat boxes, columns
+  (`layoutColumns` in `budgetMosaic.ts`); between two layouts of the same height the one truer to the euros wins. An open
+  category's table scrolls inside the same height.
+- **The savings goal** (`lib/utils/savingsGoal.ts`): `budgets/{ownerId}.savingsGoals`, one `{ from: 'YYYY-MM', amount }` per
+  change, so a closed month keeps the goal it had; amount 0 = taken off. Month periods only. `saveBudgetConfig` rewrites
+  the whole document: whoever calls it passes `savingsGoals` on, or loses them.
+- **How it reads** (`GoalSplit` in `PeriodFigures.tsx`): beside Risparmio at 1440, under the three figures on a phone; two
+  rows as tall as the figure, a bar in two pieces in place of a brace. Above what is over the goal («in più finora»), under it the goal, a deeper green, with the mosaic's chip. Not
+  reached: ONE row, what is saved «su 500 €» with «obiettivo non raggiunto», never a minus. The parts are computed from the
+  printed euro, so they add up.
+- It is set from «Imposta un obiettivo» (1440), its pencil, or «Tetto e budget». It drives no alert and no other figure.
+- Suites: `savingsGoal`, `budgetMosaic`, `e2e/cashflow.budget.spec.ts`.
 
 ## Buoni pasto (2026-12-24, D-CF49)
 

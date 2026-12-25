@@ -5,7 +5,7 @@ describe('navGroups — the one source of the menu groups (RU1)', () => {
   it('orders the groups by object: Panoramica loose, then four labelled groups', () => {
     expect(navGroups.map((g) => [g.label, g.items.map((i) => i.name)])).toEqual([
       [null, ['Panoramica']],
-      ['Entrate e spese', ['Cashflow', 'Analisi spese', 'Buste paga']],
+      ['Entrate e spese', ['Cashflow', 'Buste paga']],
       ['Investimenti', ['Patrimonio', 'Allocazione', 'Rendimenti', 'Dividendi']],
       ['Futuro', ['FIRE', 'Traguardi', 'Previdenza']],
       ['Storia', ['Storico', 'Hall of Fame']],
@@ -20,7 +20,7 @@ describe('navGroups — the one source of the menu groups (RU1)', () => {
 
   it('derives the «Altro» hrefs from the groups, without the pill routes', () => {
     for (const p of primaryNav) expect(secondaryHrefs).not.toContain(p.href);
-    expect(secondaryHrefs).toContain('/dashboard/analisi');
+    expect(secondaryHrefs).toContain('/dashboard/buste-paga');
     expect(secondaryHrefs).toContain('/dashboard/settings');
   });
 });

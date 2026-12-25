@@ -9,6 +9,16 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 - **Centri di Costo**: Centri di Costo `components/cashflow/{CostCentersTab,CostCenterDetail,CostCenterDialog}.tsx` + `cost-centers/*`, pure `lib/utils/{costCenterSummary,costCenterNarrative,costCenterUtils,costCenterColors,costCenterLinking}.ts` (`firstFreeColorKey`/`mapColorSlotUsage` = who wears which slot; `buildLinkCandidates`/`buildLinkPlan` = bulk link with its undo, UI `cost-centers/{LinkExpensesDialog,UnlinkSeriesDialog}.tsx`), `costCenterStyles.ts` (`CHART_TICK_STYLE`), specs `e2e/cashflow.centri{,.mobile}.spec.ts` on `npm run e2e:seed:centri`
 - **Suites to run after a change here — Centri di costo** (moved from `AGENTS.md` § Commands on 2026-09-30): `costCenterSummary`, `costCenterNarrative` (with `describeCostCenters{,Detail}ClosedAnswers`, the landscape index), `tabletComposition` (+ `patrimonioNarrative` for the articles, `budgetNarrative` for `dayRef`), `costCenterUtils`, `costCenterColors` · **Browser** `e2e/cashflow.centri{,.mobile}.spec.ts` (own account, `npm run e2e:seed:centri`)
 
+## L'elenco (2026-12-25, D-CF51)
+
+This section wins over the ones below wherever they differ.
+
+- The tab opens on ONE tile, «Centri» (`tiles/CentriTile.tsx`): the active centers, the most expensive first, each a row
+  (`CenterListRow.tsx`) with its ceiling's chip, how many entries, **Spese** and **Entrate**, side by side and never netted.
+  Under it the archived ones, closed (`ArchiviatiDisclosure.tsx`). «Nuovo centro» is in the page's actions.
+- No verdict, no Totale, no Dormienti, no compact grid and no closed rows on the list: `COST_CENTERS_SECTIONS` and the
+  list's narratives are gone (`listCostCenters` replaces the summary of all of them). The center's own page is unchanged.
+
 ## Centri di Costo (`CostCentersTab`, `CostCenterDetail`, `components/cashflow/cost-centers/*`, `lib/utils/{costCenterSummary,costCenterNarrative,costCenterUtils,costCenterColors}.ts`)
 - **NO period axis, by decision (2026-08-23).** A project's cost is its whole cost: every figure is lifetime («in
   totale») unless it names its window — `ytd`, `lastYear`, `trailingTotal`/`trailingAverage` (12 months), the
@@ -52,8 +62,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   saved edit or an archive reaches the detail with the refetch and an unknown id falls back to the list. The
   detail LANDS like a page — `main` scrolled to 0 (`main` is the scroller, and on a phone the row sits below
   the fold: the detail used to mount 530px down its own length) and the focus on the back link; coming back,
-  the list finds the opener by `data-center-row` and focuses it (the first match in DOM order: a center sits
-  in Centri AND in Dormienti when idle).
+  the list finds the opener by `data-center-row` and focuses it.
 - **A new center opens on a FREE colour**: `firstFreeColorKey(centers)` (`costCenterColors.ts`) = the first slot
   no ACTIVE center holds (an archived one frees its slot; with all eight taken, the least crowded). Every center
   used to be born `chart-1`. `mapColorSlotUsage` names who wears each slot: a worn swatch carries a hole (the
@@ -138,7 +147,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   means «counts in the total» (`aria-pressed={!excluded}`, the constant prefix «Conta nel totale:» in its
   name) — it was the other way round, so a screen reader heard «premuto» on the rows taken out.
 - **Rows that open a center are `<button>`s whose accessible name is their content** («Apri Fenicottero …»):
-  a center sits in Centri AND in Dormienti when idle, so a spec scopes the locator to the tile
+  a spec scopes the locator to the tile
   (`getByRole('region', { name: 'Centri', exact: true })`) or `.first()` trips strict mode.
 
 ## Entrate e «Le tue analisi» (2026-12-24)
@@ -155,7 +164,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 
 Composed on 2026-10-12 (PR #454; its spec, retired the same day, is in `git log -- doc/mobile/`; the primitives in doc/guide/hall-of-fame.md § Composizione mobile): the list and the detail are each one sequence, the desktop DOM (the `order-*` of both went that day — DESIGN.md → The First-Screen Rule). The rules are DESIGN.md's (§ 5 → Small-Screen Composition: The First-Screen, Lifted-Figure, Closed-Row and Binding-Clause Rules); here is what this page does with them. Not reached, and declared: the spec's «≤ 1,5 screens» at 390 — the fixture measures 1,55 (doc/guide/prima-schermata-misure.md § Il fixture).
 
-- **THE tile**: Totale (`cdc-totale`) on the list, Costo (`cdc-centro-costo`) on the detail — open at every width (DESIGN.md → The First-Screen Rule), their charts as they are.
+- **Since 2026-12-25 only the DETAIL is composed**: the list is one tile at every width (§ L'elenco); what follows about the list is history.
+- **THE tile**: Costo (`cdc-centro-costo`) on the detail — open at every width (DESIGN.md → The First-Screen Rule), their charts as they are.
 - **The strip**: none (the owner's choice, 2026-10-10): Totale's three figures each name their own window and none is the verdict's; the verdict is whole, no cut, no axis.
 - **Lifted blocks**: none — with no strip no cell repeats a figure, so neither Totale nor Costo takes `liftedFigures`.
 - **The rows and their aside, in DOM order** (`COST_CENTERS_SECTIONS`, `DETAIL_SECTIONS` / `DETAIL_SECTIONS_WITHOUT_CATEGORIES`, module-level; ids `COST_CENTER_SECTION_IDS`, the words in `lib/utils/costCenterNarrative.ts`): the list's `cdc-centri` («in ordine di costo») and `cdc-dormienti` («senza spese da tempo»); the detail's `cdc-centro-categorie` («in totale», not rendered when one category is the hero said again), `cdc-centro-ciclo` (its own aside, «attivo» / «fermo» / «archiviato» from `describeCicloAside`, open or closed), `cdc-centro-sottocategorie` («in totale», or `describeSottocategorieClosedAside`: «2 escluse» while a lens is set), `cdc-centro-movimenti` (`describeMovimentiAside`, the count). «Apri Fenicottero» lives inside the Centri row: a spec opens the row first.
@@ -167,7 +177,6 @@ Composed on 2026-10-12 (PR #454; its spec, retired the same day, is in `git log 
 - **768 and the landscape stage** (since 2026-10-16; `lib/utils/tabletComposition.ts`, `useTabletComposition` + `useTabletStage`; DESIGN.md → The First-Screen and Closed-Row Rules, AGENTS.md § Tailwind Breakpoints and Responsive Layout; the landscape tablet's spec, retired on 2026-10-16, is in `git log -- doc/mobile/`): the list and the centre's detail alike — at 768 two columns, THE tile (Totale, Costo) on both, «Il resto» on a row of its own, the rows two by two, an open row and a closed one left alone whole. **On a tablet in landscape** (a content box ≥ 880px below 1440: 936 at 1024×768 beside the icon rail) each is a STAGE: on the left the whole verdict and THE tile under it, 16px apart, sticky while the page scrolls when the left stack fits the screen, the tile reaching the fold; on the right the 360px INDEX, ONE card with «Il resto» and the rows (two on the list, three or four on the detail) flat under hairlines, each opening in place.
 - **The closed rows answer in the index** (DESIGN.md → The Closed-Row Rule, 2026-10-16, landscape only; `describeCostCentersClosedAnswers(summary)` for the list and `describeCostCenterDetailClosedAnswers({ center, composition, subComposition, excludedKeys, netSubTotal })` for the detail, `costCenterNarrative.ts`, through `RowAnswers`; a `null` keeps the row's aside, and below landscape every row keeps it):
   - Centri: null — it keeps its scope (the first centre and its share are the verdict's; owner, 2026-10-16).
-  - Dormienti: the longest-idle centre «{centre} {€ compact}» (how much lies idle, never the days), «{centre} mai usato» for one never used, «nessuno fermo» without any; null without an active centre.
   - Per categoria (detail): «{category} {%}» (`Math.round`, the «Altro» tail skipped); null with fewer than two slices.
   - Ciclo di vita (detail): «ultima spesa oggi», «ultima spesa ieri», «ultima {n} giorni fa» while active; null when dormant or archived (the aside keeps «fermo» / «archiviato»).
   - Per sottocategoria (detail): «{subcategory} {%}» (integer, of the included total); null with one slice, «Senza sottocategoria» first, any exclusion on («2 escluse» stays) or a total ≤ 0.

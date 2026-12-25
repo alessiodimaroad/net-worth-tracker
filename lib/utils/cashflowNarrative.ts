@@ -1008,7 +1008,7 @@ export function describeSpendingTrend(reading: TrendReading): Narrative {
 }
 
 /**
- * The reading of «Mesi a confronto»: the month against the mean at the same day, then its place among the months
+ * The reading of «Confronto a oggi»: the month against the mean at the same day, then its place among the months
  * considered. «Al 24 dicembre hai speso 2.000 €, 400 € in meno della tua media: meno che in ognuno degli 11 mesi.»
  */
 export function describeMonthsAtDay(view: MonthsAtDay): Narrative {

@@ -12,7 +12,7 @@ import { SANKEY_SIGNATURE, probeChunks } from './chunkProbe';
 
 test('Analisi at 390 draws the Flusso as a bar and rows and never downloads the Sankey', async ({ page }) => {
   const sankey = probeChunks(page, SANKEY_SIGNATURE);
-  await page.goto('/dashboard/analisi', { waitUntil: 'load' });
+  await page.goto('/dashboard/cashflow?tab=analisi', { waitUntil: 'load' });
 
   // The phone's drawing of the Flusso is on screen: the page, and the tile's own chunks, are all in.
   // A closed row since 2026-10-14: closed, the legend is not in the DOM and the absence of

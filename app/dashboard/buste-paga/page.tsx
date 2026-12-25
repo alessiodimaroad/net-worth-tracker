@@ -3,7 +3,7 @@
 /**
  * Buste paga — the payslips the person uploaded, read on the device and checked (doc/buste-paga/README.md § 11).
  *
- * Lives in «Entrate e spese» after Analisi spese; its view area is `bustePaga`, off in Essenziale (D-BP11). Two tabs
+ * Lives in «Entrate e spese» after Cashflow; its view area is `bustePaga`, off in Essenziale (D-BP11). Two tabs
  * (`?tab=`): Cedolini (the Esploso, Dove va il lordo and the history tiles) and Anno fiscale (the December settlement, BP7).
  * «Carica cedolino» is the page's one filled button and lives in the header's actions slot.
  */

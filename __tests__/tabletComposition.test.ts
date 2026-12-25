@@ -90,7 +90,7 @@ const COMPOSED_GRID_FILES = [
   'components/allocation/AccumuloTab.tsx',
   'app/dashboard/hall-of-fame/page.tsx',
   'components/cashflow/ExpenseTrackingTab.tsx',
-  'components/cashflow/CostCentersTab.tsx',
+  'components/cashflow/CostCenterDetail.tsx',
   'components/cashflow/CostCenterDetail.tsx',
   'components/cashflow/ExpenseSplitTab.tsx',
   'components/cashflow/AnalisiTab.tsx',

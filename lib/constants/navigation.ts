@@ -2,7 +2,6 @@ import {
   LayoutDashboard,
   Wallet,
   ArrowRightLeft,
-  BarChart3,
   PieChart,
   TrendingUp,
   CalendarRange,
@@ -46,7 +45,6 @@ export const navGroups: NavGroup[] = [
     label: 'Entrate e spese',
     items: [
       cashflow,
-      { name: 'Analisi spese', href: '/dashboard/analisi', icon: BarChart3 },
       // The Buste paga page (D-BP11): a view area of its own, off in Essenziale.
       { name: 'Buste paga', href: '/dashboard/buste-paga', icon: Receipt },
     ],

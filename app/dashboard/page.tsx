@@ -217,8 +217,8 @@ export default function DashboardPage() {
   const openCategoryInAnalisi = useCallback(
     (category: DashboardOverviewCategoryAmount) => {
       if (!category.categoryKey || !category.expenseType) return;
-      const params = new URLSearchParams({ focusType: category.expenseType, focusCat: category.categoryKey });
-      router.push(`/dashboard/analisi?${params.toString()}`);
+      const params = new URLSearchParams({ tab: 'analisi', focusType: category.expenseType, focusCat: category.categoryKey });
+      router.push(`/dashboard/cashflow?${params.toString()}`);
     },
     [router],
   );
@@ -541,7 +541,7 @@ export default function DashboardPage() {
   const analisiFooter = (
     <>
       Tutte le categorie in{' '}
-      <Link href="/dashboard/analisi" className="text-foreground underline-offset-2 hover:underline">
+      <Link href="/dashboard/cashflow?tab=analisi" className="text-foreground underline-offset-2 hover:underline">
         Analisi
       </Link>
       .

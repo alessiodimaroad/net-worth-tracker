@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * «Mesi a confronto» of Andamento del mese (D-CF48): one point per month, its spending up to the same day, against the
+ * «Confronto a oggi» of Andamento del mese (D-CF48): one point per month, its spending up to the same day, against the
  * mean, the lowest and the highest of the closed ones. Its scale does not start at zero: a line reads the difference
  * among months, which at zero would be a ripple. A chunk of its own, like the day-by-day plot (recharts).
  */

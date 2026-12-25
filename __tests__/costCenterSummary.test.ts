@@ -3,9 +3,9 @@ import type { Expense } from '@/types/expenses';
 import type { CostCenter } from '@/types/costCenters';
 import {
   buildCenterMonthStack,
+  listCostCenters,
   resolveYearCalendar,
   summarizeCenter,
-  summarizeCostCenters,
 } from '@/lib/utils/costCenterSummary';
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
@@ -208,57 +208,37 @@ describe('summarizeCenter', () => {
 
 // ─── The list ─────────────────────────────────────────────────────────────────
 
-describe('summarizeCostCenters', () => {
+describe('listCostCenters', () => {
+  const income = (iso: string, amount: number) => expense({ date: day(iso), amount, type: 'income', categoryName: 'Rimborsi' });
   const rows = [
-    { center: center({ id: 'auto', name: 'Automobile', budgetAmount: 250, budgetPeriod: 'monthly' as const }), expenses: AUTO_ROWS },
-    { center: center({ id: 'casa', name: 'Casa al mare' }), expenses: [expense({ date: day('2026-06-10'), amount: -2000 }), expense({ date: day('2025-06-10'), amount: -500 })] },
-    { center: center({ id: 'bici', name: 'Bici' }), expenses: [expense({ date: day('2026-04-24'), amount: -300 })] },
-    { center: center({ id: 'trasloco', name: 'Trasloco', archivedAt: day('2025-01-10') }), expenses: [expense({ date: day('2024-05-01'), amount: -1800 })] },
-    { center: center({ id: 'vuoto', name: 'Vuoto' }), expenses: [] },
+    { center: center({ id: 'bici', name: 'Bici' }), expenses: [expense({ date: day('2026-04-24'), amount: -300 })], income: [income('2026-05-02', 40)] },
+    // 100 € booked, 60 € dated after today: only the first has come in.
+    { center: center({ id: 'auto', name: 'Automobile' }), expenses: AUTO_ROWS, income: [income('2026-08-20', 100), income('2026-09-01', 60)] },
+    { center: center({ id: 'trasloco', name: 'Trasloco', archivedAt: day('2025-01-10') }), expenses: [expense({ date: day('2024-05-01'), amount: -1800 })], income: [] },
+    { center: center({ id: 'vuoto', name: 'Vuoto' }), expenses: [], income: [] },
+    { center: center({ id: 'affitto', name: 'Affitto' }), expenses: [], income: [income('2026-08-01', 700)] },
   ];
 
-  it('ranks the active centers by lifetime cost and measures shares on the active total', () => {
-    const s = summarizeCostCenters(rows, NOW);
-    expect(s.active.map((r) => r.summary.center.id)).toEqual(['casa', 'auto', 'bici', 'vuoto']);
-    expect(s.total).toBe(2500 + 1310 + 300);
-    expect(s.active[0].share).toBeCloseTo((2500 / 4110) * 100, 6);
-    expect(s.active[0].rank).toBe(100);
-    expect(s.active[1].rank).toBeCloseTo((1310 / 2500) * 100, 6);
-    expect(s.count).toBe(8);
+  it('lists the active centers by cost, then by name, and the archived ones apart', () => {
+    const list = listCostCenters(rows, NOW);
+    expect(list.active.map((r) => r.summary.center.id)).toEqual(['auto', 'bici', 'affitto', 'vuoto']);
+    expect(list.archived.map((r) => r.summary.center.id)).toEqual(['trasloco']);
   });
 
-  it('keeps the archived centers apart, with their own total', () => {
-    const s = summarizeCostCenters(rows, NOW);
-    expect(s.archived.map((r) => r.summary.center.id)).toEqual(['trasloco']);
-    expect(s.archivedTotal).toBe(1800);
+  it('gives each center its own spending and income, booked up to today', () => {
+    const [auto, bici, affitto, vuoto] = listCostCenters(rows, NOW).active;
+    expect([auto.summary.total, auto.income]).toEqual([1310, 100]);
+    expect([bici.summary.total, bici.income]).toEqual([300, 40]);
+    expect([affitto.summary.total, affitto.income]).toEqual([0, 700]);
+    expect([vuoto.summary.total, vuoto.income]).toEqual([0, 0]);
   });
 
-  it('reads this year, last year and the trailing twelve months over the active centers', () => {
-    const s = summarizeCostCenters(rows, NOW);
-    expect(s.ytd).toBe(830 + 2000 + 300);
-    expect(s.lastYear).toBe(380 + 500);
-    // Sep 2025 → Aug 2026: Dec 380 + this year's 3130.
-    expect(s.trailingTotal).toBe(380 + 3130);
-    expect(s.trailingAverage).toBeCloseTo((380 + 3130) / 12, 6);
-  });
-
-  it('lists the dormant centers longest-idle first, the never-used ones last', () => {
-    const s = summarizeCostCenters(rows, NOW);
-    expect(s.dormant.map((r) => r.center.id)).toEqual(['bici', 'vuoto']);
-    expect(s.dormant[0].idleDays).toBe(120);
-  });
-
-  it('separates the centers over their ceiling from those at risk', () => {
-    const s = summarizeCostCenters(rows, NOW);
-    // Automobile's 250 ceiling holds on the 210 booked; the instalment on the 28th is the risk.
-    expect(s.over).toEqual([]);
-    expect(s.atRisk.map((r) => r.center.id)).toEqual(['auto']);
-    expect(s.withBudget).toBe(1);
-  });
-
-  it('names the first expense across the active centers', () => {
-    expect(summarizeCostCenters(rows, NOW).firstDate).toEqual(day('2023-03-14'));
-    expect(summarizeCostCenters([], NOW).firstDate).toBeNull();
+  it('counts the movements of both kinds and dates the last one, whichever it is', () => {
+    const [auto, bici, affitto, vuoto] = listCostCenters(rows, NOW).active;
+    expect([auto.movements, auto.lastMovement]).toEqual([6, day('2026-08-20')]);
+    expect([bici.movements, bici.lastMovement]).toEqual([2, day('2026-05-02')]);
+    expect([affitto.movements, affitto.lastMovement]).toEqual([1, day('2026-08-01')]);
+    expect([vuoto.movements, vuoto.lastMovement]).toEqual([0, null]);
   });
 });
 
@@ -266,15 +246,12 @@ describe('summarizeCostCenters', () => {
 
 describe('buildCenterMonthStack', () => {
   it('builds twelve gap-free months ending on the running one, stacked by center', () => {
-    const s = summarizeCostCenters(
-      [
-        { center: center({ id: 'auto', name: 'Automobile', color: 'chart-1' }), expenses: AUTO_ROWS },
-        { center: center({ id: 'casa', name: 'Casa al mare' }), expenses: [expense({ date: day('2026-06-10'), amount: -2000 })] },
-        { center: center({ id: 'vuoto', name: 'Vuoto' }), expenses: [] },
-      ],
-      NOW,
-    );
-    const stack = buildCenterMonthStack(s.active, NOW, 12);
+    const summaries = [
+      summarizeCenter(center({ id: 'casa', name: 'Casa al mare' }), [expense({ date: day('2026-06-10'), amount: -2000 })], NOW),
+      summarizeCenter(center({ id: 'auto', name: 'Automobile', color: 'chart-1' }), AUTO_ROWS, NOW),
+      summarizeCenter(center({ id: 'vuoto', name: 'Vuoto' }), [], NOW),
+    ];
+    const stack = buildCenterMonthStack(summaries, NOW, 12);
     expect(stack.months).toHaveLength(12);
     expect(stack.months[0].key).toBe('2025-09');
     expect(stack.months[11].key).toBe('2026-08');

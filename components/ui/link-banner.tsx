@@ -25,7 +25,7 @@ export interface LinkBannerProps {
  *
  * @example
  * <LinkBanner
- *   href="/dashboard/analisi"
+ *   href="/dashboard/cashflow?tab=analisi"
  *   title="Vai all'Analisi Cashflow"
  *   description="Sankey, trend, categorie e confronti"
  *   onClick={() => setOpen(false)}
