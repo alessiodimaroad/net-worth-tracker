@@ -255,7 +255,7 @@ This section wins over the ones below wherever they differ.
   rows as tall as the figure, a bar in two pieces in place of a brace. Above what is over the goal («in più finora»), under it the goal, a deeper green, with the mosaic's chip. Not
   reached: ONE row, what is saved «su 500 €» with «obiettivo non raggiunto», never a minus. The parts are computed from the
   printed euro, so they add up.
-- It is set from «Imposta un obiettivo» (1440), its pencil, or «Tetto e budget». It drives no alert and no other figure.
+- It is set from «Imposta un obiettivo di risparmio» under the figures (every width), its pencil, or «Tetto e budget». It drives no alert and no other figure.
 - Suites: `savingsGoal`, `budgetMosaic`, `e2e/cashflow.budget.spec.ts`.
 
 ## Buoni pasto (2026-12-24, D-CF49)
