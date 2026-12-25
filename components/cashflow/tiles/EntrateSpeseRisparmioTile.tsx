@@ -105,8 +105,7 @@ function SavingsBars({ months, highlightKey, onSelectMonth }: { months: MonthFlo
     <div className="flex flex-1 flex-col">
       <div
         ref={widthRef}
-        // The amounts live in the padding above the tallest bar and, with a deficit, below the deepest one.
-        className={cn('relative min-h-[112px] flex-1 pt-4 desktop:min-h-[144px]', bottom < 0 && 'pb-4', onSelectMonth && 'cursor-pointer')}
+        className={cn('relative min-h-[112px] flex-1 desktop:min-h-[144px]', onSelectMonth && 'cursor-pointer')}
         onClick={
           onSelectMonth
             ? (event) => {
@@ -119,7 +118,9 @@ function SavingsBars({ months, highlightKey, onSelectMonth }: { months: MonthFlo
         }
         {...(hover.enabled ? hover.handlers : {})}
       >
-        <div className="relative h-full">
+        {/* The amounts live in the 16px above the tallest bar and, with a deficit, below the deepest one. Pinned to the
+            edges, never `h-full`: a percentage of a min-height is zero where nothing stretches the tile (a phone). */}
+        <div data-savings-plot className={cn('absolute inset-x-0 top-4', bottom < 0 ? 'bottom-4' : 'bottom-0')}>
         <svg viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full" role="img" aria-label={`Risparmio per mese. ${label}`}>
           <CurrentSlotBand index={months.findIndex((m) => m.key === highlightKey)} slot={slot} height={VIEW_H} />
           {hover.index !== null && <rect x={hover.index * slot} y={0} width={slot} height={VIEW_H} fill="var(--foreground)" opacity={0.06} />}

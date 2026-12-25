@@ -210,7 +210,7 @@ test('the two tiles at the top end inside a low window, seen whole without scrol
 });
 
 test('the savings goal is set from the head of the page and splits Risparmio in two (D-CF54)', async ({ page }) => {
-  await page.getByRole('button', { name: 'Imposta un obiettivo' }).click();
+  await page.getByRole('button', { name: 'Imposta un obiettivo di risparmio' }).click();
   const dialog = page.getByRole('dialog', { name: 'Tetto e budget' });
   const field = dialog.getByLabel('Ogni mese vorrei risparmiare (€)');
   await expect(field).toBeFocused();
@@ -229,5 +229,5 @@ test('the savings goal is set from the head of the page and splits Risparmio in 
   await field.fill('');
   await dialog.getByRole('button', { name: 'Salva', exact: true }).click();
   await expect(goal).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Imposta un obiettivo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Imposta un obiettivo di risparmio' })).toBeVisible();
 });

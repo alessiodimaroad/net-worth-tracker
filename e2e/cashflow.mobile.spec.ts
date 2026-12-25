@@ -101,3 +101,28 @@ test('the filters count what is left of the period, in the reading and on the pr
   await expect(reading).toHaveText(/^Nessun filtro attivo/);
   await expect(dialog.getByRole('button', { name: 'Ripristina' })).toBeDisabled();
 });
+
+test('Risparmio draws its bars on a phone, where nothing stretches the tile', async ({ page }) => {
+  await page.locator('#trk-periodo-trigger').click();
+  await page.getByRole('radio', { name: 'Risparmio', exact: true }).click();
+  // Seen at zero with `h-full` inside a min-height: the amounts were printed over an empty plot.
+  const plot = (await page.locator('[data-savings-plot]').boundingBox())!;
+  expect(plot.height).toBeGreaterThan(70);
+});
+
+test('the savings goal is set from a phone too, and splits Risparmio', async ({ page }) => {
+  const invite = page.getByRole('button', { name: 'Imposta un obiettivo di risparmio' });
+  expect((await invite.boundingBox())!.height).toBeGreaterThanOrEqual(43.9);
+  await invite.click();
+  const dialog = page.getByRole('dialog', { name: 'Tetto e budget' });
+  const field = dialog.getByLabel('Ogni mese vorrei risparmiare (€)');
+  await field.fill('500');
+  await dialog.getByRole('button', { name: 'Salva', exact: true }).click();
+  const goal = page.getByRole('group', { name: 'Obiettivo di risparmio' });
+  await expect(goal).toContainText(/500[\s\u00a0]*€/);
+  expect(await measureOverflow(page)).toEqual({ scroll: 0, culprits: [] });
+  await goal.getByRole('button', { name: 'Modifica obiettivo di risparmio' }).click();
+  await field.fill('');
+  await dialog.getByRole('button', { name: 'Salva', exact: true }).click();
+  await expect(invite).toBeVisible();
+});

@@ -93,7 +93,7 @@ export function PeriodFigures({ subject, totals, scheduled, goal = null, onEditG
   return (
     <div className={cn('@container w-full', goal ? 'max-w-[1040px]' : 'max-w-[860px]')}>
       <h2 className="sr-only">{`${subject}: entrate, uscite e risparmio`}</h2>
-      <div className={cn('grid grid-cols-3 gap-3', goal ? 'desktop:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] desktop:gap-x-5' : 'desktop:gap-10')}>
+      <div className={cn('grid grid-cols-3 gap-3', goal ? 'desktop:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] desktop:gap-x-5' : 'desktop:gap-x-10 desktop:gap-y-2')}>
         <div className="flex min-w-0 flex-col gap-2">
           <p className={TILE_SUB_EYEBROW_CLASS}><SeriesDot color="var(--flow-in)" />Entrate</p>
           <p className={cn(VALUE_CLASS, income > 0 ? 'text-income-figure' : 'text-muted-foreground')}>
@@ -123,17 +123,18 @@ export function PeriodFigures({ subject, totals, scheduled, goal = null, onEditG
               <span className="font-mono tabular-nums">{rate}</span> delle entrate
             </p>
           )}
-          {!goal && onEditGoal && (
-            <button
-              ref={goalRef}
-              type="button"
-              onClick={onEditGoal}
-              className="hidden self-start text-[12px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring desktop:block"
-            >
-              Imposta un obiettivo
-            </button>
-          )}
         </div>
+        {/* The way in, at every width (owner, 2026-12-25): from a phone the goal could not be found. */}
+        {!goal && onEditGoal && (
+          <button
+            ref={goalRef}
+            type="button"
+            onClick={onEditGoal}
+            className="col-span-3 -my-2 flex min-h-11 items-center justify-self-end text-[13px] text-foreground underline decoration-muted-foreground/50 underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring desktop:col-span-1 desktop:col-start-3 desktop:my-0 desktop:min-h-0 desktop:justify-self-start desktop:text-[12px] desktop:text-muted-foreground desktop:no-underline desktop:hover:text-foreground desktop:hover:underline"
+          >
+            Imposta un obiettivo di risparmio
+          </button>
+        )}
         {goal && (
           // At 1440 the split starts where the figure does: under the eyebrow (16px) and its gap (8px).
           <div className="col-span-3 desktop:col-span-1 desktop:pt-6">
