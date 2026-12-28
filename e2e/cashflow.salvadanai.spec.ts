@@ -1,6 +1,6 @@
 /**
- * Salvadanai (doc/guide/salvadanai.md, D-CF56): an income put in one, money taken from an account and a spending paid
- * from it are rows of Movimenti in a colour and with a chip of their own, and none moves the month's three figures.
+ * Salvadanai (doc/guide/salvadanai.md, D-CF56): an income put in one and a spending paid from it
+ * are rows of Movimenti in a colour and with a chip of their own, and none moves the month's three figures.
  * What was already there is the salvadanaio's own starting money, no movement. The account is planted, all is removed.
  */
 import { test, expect, type Page } from '@playwright/test';
@@ -43,7 +43,7 @@ async function openPicker(page: Page, card: RegExp) {
   return page.getByRole('dialog');
 }
 
-test('income, savings and spending of a salvadanaio stay out of the month', async ({ page }) => {
+test('income and spending of a salvadanaio stay out of the month', async ({ page }) => {
   test.setTimeout(90_000);
   page.setDefaultTimeout(15_000);
   page.setDefaultNavigationTimeout(60_000); // a cold dev server compiles the page first
@@ -64,18 +64,15 @@ test('income, savings and spending of a salvadanaio stay out of the month', asyn
   const tile = page.locator('[data-savings-jars]');
   await expect(tile).toContainText('1.050,00');
 
-  // Savings, from an account whose balance goes down.
+  // The «Salvadanaio» card only creates one, with or without money already in it.
   dialog = await openPicker(page, /^Salvadanaio/);
-  await dialog.getByRole('radio', { name: 'Dai risparmi' }).click();
-  await dialog.getByLabel(/^Importo/).fill('200');
-  await dialog.getByRole('button', { name: 'Registra' }).click();
-  await expect(dialog).toContainText('Scegli il conto da cui prendi i soldi.');
-  await dialog.getByLabel(/^Da quale conto/).click();
-  await page.getByRole('option', { name: 'Conto Ornitorinco' }).click();
-  await dialog.getByRole('button', { name: 'Registra' }).click();
+  await expect(dialog.getByLabel(/^Importo/)).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Crea', exact: true }).click();
+  await expect(dialog).toContainText('Dai un nome al salvadanaio.');
+  await dialog.getByLabel(/^Nome/).fill('Bicicletta');
+  await dialog.getByRole('button', { name: 'Crea', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(tile).toContainText('1.250,00');
-  expect(await balance()).toBe(1800);
+  await expect(tile.getByRole('button', { name: /Bicicletta/ })).toContainText('ancora vuoto');
 
   // A spending: more than there is is refused in words, the right one goes through.
   dialog = await openPicker(page, /^Spesa/);
@@ -83,23 +80,29 @@ test('income, savings and spending of a salvadanaio stay out of the month', asyn
   await dialog.getByLabel(/^Importo/).fill('5000');
   await dialog.getByLabel(/^Note/).fill('Biglietti Ornitorinco');
   await dialog.getByRole('button', { name: 'Registra' }).click();
-  await expect(dialog).toContainText('ci sono 1.250,00');
+  await expect(dialog).toContainText('ci sono 1.050,00');
   await dialog.getByLabel(/^Importo/).fill('100');
   await dialog.getByRole('button', { name: 'Registra' }).click();
   await expect(dialog).toBeHidden();
-  await expect(tile).toContainText('1.150,00');
+  await expect(tile).toContainText('950,00');
 
   // The month never moved, and the rows are there, marked.
   expect(await figures(page).innerText()).toBe(before);
   await expect(page.getByText('Regalo Ornitorinco')).toBeVisible();
-  await expect(page.getByText('Nel salvadanaio', { exact: true })).toHaveCount(2);
+  await expect(page.getByText('Nel salvadanaio', { exact: true })).toHaveCount(1);
   await expect(page.getByText('Dal salvadanaio', { exact: true })).toHaveCount(1);
 
-  // From its salvadanaio the savings movement is deleted: the money is back on the account.
+  // A «Dai risparmi» movement recorded before D-CF60 can still be deleted: the money is back on the account.
+  const db = await admin();
+  const saved = (await db.collection('savingsJars').doc(OWNER).get()).data()!;
+  const old = { id: 'vecchio', jarId: saved.jars[0].id, kind: 'savings', amount: 200, date: saved.movements[0].date, accountId: ACCOUNT, createdAt: saved.movements[0].createdAt };
+  await db.collection('savingsJars').doc(OWNER).update({ movements: [...saved.movements, old] });
+  await page.goto('/dashboard/cashflow');
+  await expect(tile).toContainText('1.150,00', { timeout: 30_000 });
   await tile.getByRole('button', { name: /Viaggio/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: /Dai risparmi/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Elimina' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Conferma' }).click();
   await expect(tile).toContainText('950,00');
-  expect(await balance()).toBe(2000);
+  expect(await balance()).toBe(2200);
 });

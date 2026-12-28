@@ -10,10 +10,13 @@ export const MAX_JAR_MOVEMENTS = 3000;
 
 /**
  * `income` = money that arrived and went straight in (no account, not an income of the month);
- * `savings` = money already saved, taken from an account, whose balance goes down;
+ * `savings` = money already saved, taken from an account, whose balance goes down: no new one since 2026-12-28 (D-CF60),
+ * the ones recorded before are kept, corrected and deleted;
  * `spending` = money taken out for an expense (no account, not a spending of the month).
  */
 export type JarMovementKind = 'income' | 'savings' | 'spending';
+
+export type NewJarMovementKind = Exclude<JarMovementKind, 'savings'>;
 
 export interface SavingsJar {
   id: string;
@@ -33,6 +36,8 @@ export interface JarMovementInput {
   note?: string;
   /** On `savings` only: the account the money left. */
   accountId?: string;
+  /** On `income` and `spending`: the cost center that counts it. The id alone: a center deleted since matches nothing. */
+  costCenterId?: string;
 }
 
 export interface JarMovement extends JarMovementInput {
@@ -52,7 +57,7 @@ export interface JarInput {
 
 /** Every write of the feature. A new movement can bring its jar along, and a new jar can come with no movement. */
 export type SavingsJarsChange =
-  | { action: 'add'; jar: { id: string } | { create: JarInput }; movement: Omit<JarMovementInput, 'jarId'> | null }
+  | { action: 'add'; jar: { id: string } | { create: JarInput }; movement: (Omit<JarMovementInput, 'jarId' | 'kind'> & { kind: NewJarMovementKind }) | null }
   | { action: 'updateMovement'; id: string; movement: JarMovementInput }
   | { action: 'deleteMovement'; id: string }
   | { action: 'updateJar'; id: string; jar: JarInput }

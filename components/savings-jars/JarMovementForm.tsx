@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * One movement of a salvadanaio (doc/guide/salvadanai.md): what kind it is, how much, when, in which one. The same
- * form records it from «Nuova voce» and corrects it from its row; creating the salvadanaio is a choice of the form,
- * with what was already in it, so the old money needs neither an income nor an accantonamento.
+ * One movement of a salvadanaio (doc/guide/salvadanai.md): how much, when, in which one, for which cost center.
+ * The same form records it from «Nuova voce» (an income or a spending) and corrects it from its row. The salvadanaio can
+ * be created here too; alone, it is `JarCreateForm`. `savings` is only corrected: nothing records a new one (D-CF60).
  */
 
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -11,42 +11,45 @@ import { toast } from 'sonner';
 import { DateField } from '@/components/ui/date-field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { CostCenterSelect, NO_COST_CENTER } from '@/components/cashflow/cost-centers/CostCenterSelect';
 import { useAssets } from '@/lib/hooks/useAssets';
 import { useChangeSavingsJars, useSavingsJars } from '@/lib/hooks/useSavingsJars';
+import { useCostCenters } from '@/lib/hooks/useCostCenters';
+import { useSettings } from '@/lib/hooks/useSettings';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { describeWriteError, type ModalStatus } from '@/lib/utils/dialogNarrative';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
-import { describeJarKind, JAR_KIND_LABELS, summarizeJars } from '@/lib/utils/savingsJars';
-import type { JarMovement, JarMovementKind, SavingsJarsChange } from '@/types/savingsJars';
+import { describeJarKind, summarizeJars } from '@/lib/utils/savingsJars';
+import type { JarMovement, NewJarMovementKind, SavingsJarsChange } from '@/types/savingsJars';
 
 const NEW_JAR = '__new__';
-const EVERY_KIND: readonly JarMovementKind[] = ['income', 'savings', 'spending'];
 
 interface JarMovementFormProps {
   id: string;
   ownerId: string;
-  /** The kinds offered; one alone hides the choice (the income form offers only the income). */
-  kinds?: readonly JarMovementKind[];
+  /** What a new movement is; one being corrected keeps its own. */
+  kind?: NewJarMovementKind;
   /** The movement being corrected; absent = a new one. */
   editing?: JarMovement;
   /** What the reader had already typed in the ordinary form. */
-  initial?: { amount?: number; date?: string; note?: string };
+  initial?: { amount?: number; date?: string; note?: string; costCenterId?: string };
   /** Above the fields: the way back to the ordinary form. */
   header?: ReactNode;
   onStatus: (status: ModalStatus) => void;
   onDone: () => void;
 }
 
-export function JarMovementForm({ id, ownerId, kinds = EVERY_KIND, editing, initial, header, onStatus, onDone }: Readonly<JarMovementFormProps>) {
+export function JarMovementForm({ id, ownerId, kind: newKind = 'income', editing, initial, header, onStatus, onDone }: Readonly<JarMovementFormProps>) {
   const { data: document } = useSavingsJars(ownerId);
   const { data: assets } = useAssets(ownerId);
+  const { data: centers } = useCostCenters(ownerId);
+  const centersEnabled = useSettings(ownerId).data?.costCentersEnabled ?? false;
   const change = useChangeSavingsJars(ownerId);
   const items = summarizeJars(document);
   const accounts = (assets ?? []).filter((asset) => asset.type === 'cash' && asset.assetClass === 'cash' && asset.currency === 'EUR' && !asset.mealVouchers?.length);
 
-  const [kind, setKind] = useState<JarMovementKind>(editing?.kind ?? kinds[0]);
+  const kind = editing?.kind ?? newKind;
   const [amount, setAmount] = useState(() => {
     const start = editing?.amount ?? initial?.amount;
     return start !== undefined && start > 0 ? String(start) : '';
@@ -54,12 +57,17 @@ export function JarMovementForm({ id, ownerId, kinds = EVERY_KIND, editing, init
   const [date, setDate] = useState(() => editing?.date ?? initial?.date ?? getItalyDateIso(new Date()));
   const [note, setNote] = useState(editing?.note ?? initial?.note ?? '');
   const [accountId, setAccountId] = useState(editing?.accountId ?? '');
+  const [centerId, setCenterId] = useState(editing?.costCenterId ?? initial?.costCenterId ?? NO_COST_CENTER);
   const [jarChoice, setJarChoice] = useState<string | null>(editing?.jarId ?? null);
   const [name, setName] = useState('');
   const [opening, setOpening] = useState('');
 
   const jarId = jarChoice ?? (items.length > 0 ? items[0].jar.id : NEW_JAR);
   const isNew = jarId === NEW_JAR;
+
+  const linkableCenters = (centers ?? []).filter((center) => !center.archivedAt || center.id === centerId);
+  // A center deleted since reads as none, and the next save drops it; not yet read, it is kept.
+  const shownCenterId = !centers || linkableCenters.some((center) => center.id === centerId) ? centerId : NO_COST_CENTER;
 
   const refuse = (message: string) => onStatus({ phase: 'error', message });
 
@@ -69,13 +77,13 @@ export function JarMovementForm({ id, ownerId, kinds = EVERY_KIND, editing, init
     if (isNew && !name.trim()) return 'Dai un nome al salvadanaio.';
     if (isNew && !(already >= 0)) return '«Quanto c’è già» non può essere negativo.';
     const jar = isNew ? { create: { name: name.trim(), opening: already } } : { id: jarId };
-    if (amount.trim() === '') return isNew ? { action: 'add', jar, movement: null } : 'Scrivi l’importo.';
+    if (amount.trim() === '') return 'Scrivi l’importo.';
     const value = Number(amount);
     if (!(value > 0)) return 'L’importo deve essere maggiore di zero.';
     if (date > getItalyDateIso(new Date())) return 'La data è nel futuro: scegli oggi o un giorno passato.';
     if (kind === 'savings' && !accountId) return 'Scegli il conto da cui prendi i soldi.';
-    const movement = { kind, amount: value, date, note: note.trim() || undefined, accountId: kind === 'savings' ? accountId : undefined };
-    return editing ? { action: 'updateMovement', id: editing.id, movement: { ...movement, jarId } } : { action: 'add', jar, movement };
+    const movement = { kind, amount: value, date, note: note.trim() || undefined, accountId: kind === 'savings' ? accountId : undefined, costCenterId: kind === 'savings' || shownCenterId === NO_COST_CENTER ? undefined : shownCenterId };
+    return editing ? { action: 'updateMovement', id: editing.id, movement: { ...movement, jarId } } : { action: 'add', jar, movement: { ...movement, kind: newKind } };
   };
 
   const submit = async (event: FormEvent) => {
@@ -90,7 +98,7 @@ export function JarMovementForm({ id, ownerId, kinds = EVERY_KIND, editing, init
       refuse(describeWriteError(error));
       return;
     }
-    toast.success(editing ? 'Movimento aggiornato' : next.action === 'add' && !next.movement ? 'Salvadanaio creato' : 'Registrato nel salvadanaio');
+    toast.success(editing ? 'Movimento aggiornato' : kind === 'spending' ? 'Spesa pagata dal salvadanaio' : 'Entrata messa nel salvadanaio');
     onStatus({ phase: 'idle' });
     onDone();
   };
@@ -99,20 +107,6 @@ export function JarMovementForm({ id, ownerId, kinds = EVERY_KIND, editing, init
     <form id={id} onSubmit={(event) => void submit(event)} className="space-y-5" noValidate>
       {header}
 
-      {kinds.length > 1 && (
-        <div className="space-y-2">
-          <p className="text-sm font-medium">Che cosa registri?</p>
-          <SegmentedPill
-            size="sm"
-            semantics="radio"
-            options={kinds.map((value) => ({ value, label: JAR_KIND_LABELS[value] }))}
-            value={kind}
-            onChange={setKind}
-            layoutId={`${id}-kind`}
-            ariaLabel="Che cosa registri nel salvadanaio"
-          />
-        </div>
-      )}
       <p className="text-xs leading-[1.5] text-muted-foreground">{describeJarKind(kind)}</p>
 
       <div className="space-y-2">
@@ -128,7 +122,7 @@ export function JarMovementForm({ id, ownerId, kinds = EVERY_KIND, editing, init
                   {jar.name} ({cachedFormatCurrencyEUR(balance)})
                 </SelectItem>
               ))}
-              {!editing && <SelectItem value={NEW_JAR}>Nuovo salvadanaio</SelectItem>}
+              {!editing && kind === 'income' && <SelectItem value={NEW_JAR}>Nuovo salvadanaio</SelectItem>}
             </SelectContent>
           </Select>
         )}
@@ -146,7 +140,7 @@ export function JarMovementForm({ id, ownerId, kinds = EVERY_KIND, editing, init
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="min-w-0 space-y-2">
           <Label htmlFor={`${id}-amount`}>
-            Importo (euro) {isNew ? <span className="font-normal text-muted-foreground">(vuoto: crei solo il salvadanaio)</span> : '*'}
+            Importo (euro) *
           </Label>
           <Input id={`${id}-amount`} type="number" step="0.01" min="0" placeholder="0,00" value={amount} onChange={(event) => setAmount(event.target.value)} />
         </div>
@@ -175,6 +169,16 @@ export function JarMovementForm({ id, ownerId, kinds = EVERY_KIND, editing, init
           ) : (
             <p className="text-xs text-muted-foreground">Non hai conti in euro: creane uno in Patrimonio.</p>
           )}
+        </div>
+      )}
+
+      {kind !== 'savings' && centersEnabled && linkableCenters.length > 0 && (
+        <div className="space-y-2">
+          <Label htmlFor={`${id}-center`}>
+            Centro di Costo <span className="font-normal text-muted-foreground">(opzionale)</span>
+          </Label>
+          <CostCenterSelect id={`${id}-center`} centers={linkableCenters} value={shownCenterId} onChange={setCenterId} />
+          <p className="text-xs text-muted-foreground">Nel centro si conta, nel mese no.</p>
         </div>
       )}
 

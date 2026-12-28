@@ -44,8 +44,7 @@ import type { ExternalPortfolio } from '@/types/externalPortfolios';
 import { PaymentField } from '@/components/external-portfolios/PaymentField';
 import { fromPaymentChoice, NO_PAYMENT, suggestPaymentChoice, toPaymentChoice } from '@/lib/utils/externalPaymentChoice';
 import { CostCenter } from '@/types/costCenters';
-import { resolveCostCenterColor } from '@/lib/utils/costCenterColors';
-import { useChartColors } from '@/lib/hooks/useChartColors';
+import { CostCenterSelect } from '@/components/cashflow/cost-centers/CostCenterSelect';
 import { useExternalPortfolios } from '@/lib/hooks/useExternalPortfolios';
 import { useCostCenters } from '@/lib/hooks/useCostCenters';
 import { useAssets } from '@/lib/hooks/useAssets';
@@ -76,10 +75,10 @@ import { resolveEquivalentCategory } from '@/lib/utils/expenseCategoryMatching';
 import { queryKeys } from '@/lib/query/queryKeys';
 import { deleteField } from 'firebase/firestore';
 import { CategoryManagementDialog } from '@/components/expenses/CategoryManagementDialog';
+import { JarCreateForm } from '@/components/savings-jars/JarCreateForm';
 import { JarMovementForm } from '@/components/savings-jars/JarMovementForm';
 import { useSavingsJars } from '@/lib/hooks/useSavingsJars';
 import { JARS_READING } from '@/lib/utils/savingsJars';
-import type { JarMovementKind } from '@/types/savingsJars';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -388,6 +387,9 @@ interface ExpenseTypePickerProps {
   onSelectJar: () => void;
 }
 
+/** The dialog's salvadanaio forms: a new one from the picker, a movement from an income or a spending. */
+type JarMode = 'create' | 'income' | 'spending';
+
 const JAR_FORM_ID = 'expense-jar-form';
 const INCOME_JAR_OPTIONS = [
   { value: 'counted', label: 'Nelle entrate' },
@@ -402,7 +404,7 @@ const SPENDING_JAR_OPTIONS = [
 const PICKER_OPTIONS: (TypeOption & { accrual: boolean; jar?: true })[] = [
   ...TYPE_OPTIONS.map((option) => ({ ...option, accrual: false })),
   { value: 'variable', label: PROVISION_LABEL, description: PROVISION_TYPE_DESCRIPTION, Icon: CalendarClock, accrual: true },
-  { value: 'income', label: 'Salvadanaio', description: 'Soldi messi via, fuori da entrate, spese e patrimonio', Icon: PiggyBank, accrual: false, jar: true },
+  { value: 'income', label: 'Salvadanaio', description: 'Creane uno nuovo, vuoto o con quello che c’è già', Icon: PiggyBank, accrual: false, jar: true },
 ];
 
 /**
@@ -649,7 +651,6 @@ function ExpenseFormBody({
   // under the React Compiler the parent hands down unchanged props and this body would never
   // re-render to show a field's error (seen in e2e/cashflow.tracciamento.spec.ts, 2026-10-05).
   const { errors } = useFormState({ control });
-  const chartColors = useChartColors();
   // An archived center is closed: it takes no new expense. The one this expense is ALREADY
   // linked to stays listed, or opening an old row would show «Nessun centro» and unlink it on save.
   const linkableCostCenters = costCenters.filter((center) => !center.archivedAt || center.id === selectedCostCenterId);
@@ -1534,29 +1535,7 @@ function ExpenseFormBody({
           {costCentersEnabled && linkableCostCenters.length > 0 && (
             <div className="space-y-2">
               <Label htmlFor="costCenter">Centro di Costo</Label>
-              <Select value={selectedCostCenterId} onValueChange={setSelectedCostCenterId}>
-                <SelectTrigger id="costCenter">
-                  <SelectValue placeholder="Nessun centro di costo" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">Nessun centro di costo</SelectItem>
-                  {linkableCostCenters.map((center) => (
-                    <SelectItem key={center.id} value={center.id}>
-                      <span className="flex items-center gap-2">
-                        {/* The stored colour is a SLOT («chart-1»), not a CSS colour: painted as it
-                            is, the dot was invisible. Same resolver, same swatch as the Centri tile. */}
-                        <span
-                          className="inline-block h-2 w-2 shrink-0 rounded-[2px]"
-                          style={{ background: resolveCostCenterColor(center.color, center.id, chartColors) }}
-                          aria-hidden="true"
-                        />
-                        {center.name}
-                        {center.archivedAt && <span className="text-muted-foreground">· archiviato</span>}
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <CostCenterSelect id="costCenter" centers={linkableCostCenters} value={selectedCostCenterId} onChange={setSelectedCostCenterId} />
             </div>
           )}
 
@@ -1674,7 +1653,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
 
   // ─── Salvadanai (doc/guide/salvadanai.md) ───
   /** The movement kinds the salvadanaio form offers while it stands in for the ordinary one; null = the ordinary form. */
-  const [jarKinds, setJarKinds] = useState<readonly JarMovementKind[] | null>(null);
+  const [jarMode, setJarMode] = useState<JarMode | null>(null);
   const hasJars = (useSavingsJars(ownerId, { enabled: readsEnabled }).data?.jars.length ?? 0) > 0;
 
   // ─── Accantonamenti (lib/utils/provisions.ts, D-CF43) ───
@@ -1830,7 +1809,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     setOpenSubject({ open, expense, renewalOf });
     if (open) {
       setStatus({ phase: 'idle' });
-      setJarKinds(null);
+      setJarMode(null);
       setStep(expense || renewalOf ? 2 : 1);
       const subject = expense ?? renewalOf?.template;
       setAdvancedOpen(isAdvancedPrePopulated(subject));
@@ -2585,7 +2564,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
   };
 
   const isTypePicker = !isEdit && !isRenewal && step === 1;
-  const inJar = !isTypePicker && jarKinds !== null;
+  const inJar = !isTypePicker && jarMode !== null;
 
   // Both titles follow the SELECTED type, not the stored one: in edit mode the type is
   // now changeable, and a header still saying "Modifica entrata" while the form has
@@ -2666,17 +2645,22 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     [handleTypeChange, setValue, setStep, setIsAccrual]
   );
 
-  /** To the salvadanaio form; `null` = from the picker, where the kind is the form's first question. */
-  const openJar = (kind: JarMovementKind | null) => {
+  const openJar = (mode: JarMode) => {
     setStatus({ phase: 'idle' });
-    setJarKinds(kind ? [kind] : ['income', 'savings', 'spending']);
+    setJarMode(mode);
     setStep(2);
   };
   const backToPicker = () => {
     setStatus({ phase: 'idle' });
-    setJarKinds(null);
+    setJarMode(null);
     setStep(1);
   };
+  const backButton = (
+    <button type="button" onClick={backToPicker} className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors duration-150 hover:text-foreground">
+      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+      Cambia tipo
+    </button>
+  );
   // A single new income or spending can go through a salvadanaio; the spending only once there is one to spend from.
   const canUseJar = !isEdit && !isRenewal && !isAccrual && (selectedType === 'income' || (selectedType === 'variable' && hasJars));
   const jarPill = (
@@ -2685,7 +2669,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       semantics="radio"
       options={selectedType === 'income' ? INCOME_JAR_OPTIONS : SPENDING_JAR_OPTIONS}
       value={inJar ? 'jar' : 'counted'}
-      onChange={(next) => (next === 'jar' ? openJar(selectedType === 'income' ? 'income' : 'spending') : setJarKinds(null))}
+      onChange={(next) => (next === 'jar' ? openJar(selectedType === 'income' ? 'income' : 'spending') : setJarMode(null))}
       layoutId="expense-jar"
       ariaLabel="Dove conta questo movimento"
     />
@@ -2839,28 +2823,27 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
                 Annulla
               </Button>
               <Button type="submit" form={inJar ? JAR_FORM_ID : 'expense-form'} disabled={isSubmitting || (inJar && status.phase === 'submitting')}>
-                {inJar ? 'Registra' : submitLabel}
+                {jarMode === 'create' && inJar ? 'Crea' : inJar ? 'Registra' : submitLabel}
               </Button>
             </>
           )
         }
       >
         {isTypePicker ? (
-          <ExpenseTypePicker selectedType={selectedType} accrualSelected={isAccrual} onSelect={handleTypeSelect} onSelectJar={() => openJar(null)} />
-        ) : inJar && ownerId ? (
+          <ExpenseTypePicker selectedType={selectedType} accrualSelected={isAccrual} onSelect={handleTypeSelect} onSelectJar={() => openJar('create')} />
+        ) : ownerId && jarMode === 'create' ? (
+          <JarCreateForm id={JAR_FORM_ID} ownerId={ownerId} header={backButton} onStatus={setStatus} onDone={onClose} />
+        ) : ownerId && (jarMode === 'income' || jarMode === 'spending') ? (
           <JarMovementForm
-            key={jarKinds.join()}
+            key={jarMode}
             id={JAR_FORM_ID}
             ownerId={ownerId}
-            kinds={jarKinds}
-            initial={{ amount: watchedAmount, date: selectedDate ? getItalyDateIso(selectedDate) : undefined, note: getValues('notes') }}
+            kind={jarMode}
+            initial={{ amount: watchedAmount, date: selectedDate ? getItalyDateIso(selectedDate) : undefined, note: getValues('notes'), costCenterId: selectedCostCenterId }}
             header={
               <>
-                <button type="button" onClick={backToPicker} className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors duration-150 hover:text-foreground">
-                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                  Cambia tipo
-                </button>
-                {jarKinds.length === 1 && jarPill}
+                {backButton}
+                {jarPill}
               </>
             }
             onStatus={setStatus}

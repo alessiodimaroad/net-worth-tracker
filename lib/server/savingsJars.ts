@@ -48,7 +48,7 @@ function buildJar(input: JarInput, now: string): SavingsJar {
   return { id: crypto.randomUUID(), name: input.name, opening: roundToCents(input.opening), createdAt: now };
 }
 
-/** The stored shape: cents, the account on a `savings` movement alone. */
+/** The stored shape: cents, the account on a `savings` movement alone, the center on the other two. */
 function buildMovement(input: JarMovementInput, id: string, createdAt: string): JarMovement {
   if (input.date > getItalyDateIso(new Date())) throw new SavingsJarError(422, 'La data è nel futuro: scegli oggi o un giorno passato.');
   if (input.kind === 'savings' && !input.accountId) throw new SavingsJarError(422, 'Scegli il conto da cui prendi i soldi.');
@@ -61,6 +61,7 @@ function buildMovement(input: JarMovementInput, id: string, createdAt: string): 
     date: input.date,
     note: input.note || undefined,
     accountId: input.kind === 'savings' ? input.accountId : undefined,
+    costCenterId: input.kind === 'savings' ? undefined : input.costCenterId,
   };
 }
 
@@ -96,6 +97,7 @@ function apply(current: SavingsJarsDocument, change: SavingsJarsChange, now: str
     }
     case 'updateMovement': {
       const before = movementOrThrow(current, change.id);
+      if (change.movement.kind === 'savings' && before.kind !== 'savings') throw new SavingsJarError(422, 'Un salvadanaio si riempie solo da un’entrata.');
       const after = buildMovement(change.movement, before.id, before.createdAt);
       return { next: { ...current, movements: current.movements.map((entry) => (entry.id === before.id ? after : entry)) }, before, after };
     }

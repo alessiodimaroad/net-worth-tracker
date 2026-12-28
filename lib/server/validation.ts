@@ -575,6 +575,7 @@ const jarMovementFields = {
   date: isoDaySchema,
   note: z.string().trim().max(200).optional(),
   accountId: documentIdSchema.optional(),
+  costCenterId: documentIdSchema.optional(),
 };
 
 export const savingsJarsChangeSchema = z.discriminatedUnion('action', [
@@ -582,7 +583,8 @@ export const savingsJarsChangeSchema = z.discriminatedUnion('action', [
     .object({
       action: z.literal('add'),
       jar: z.union([z.object({ id: documentIdSchema }).strict(), z.object({ create: jarInputSchema }).strict()]),
-      movement: z.object(jarMovementFields).strict().nullable(),
+      // An income alone fills a salvadanaio (D-CF60): `savings` stays for the movements recorded before.
+      movement: z.object({ ...jarMovementFields, kind: z.enum(['income', 'spending']) }).strict().nullable(),
     })
     .strict(),
   z.object({ action: z.literal('updateMovement'), id: documentIdSchema, movement: z.object({ jarId: documentIdSchema, ...jarMovementFields }).strict() }).strict(),

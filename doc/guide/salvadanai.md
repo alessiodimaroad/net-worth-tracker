@@ -1,6 +1,6 @@
 # Salvadanai
 
-Money the reader keeps in sight and the app never counts (D-CF56–D-CF58, 2026-12-27, fork). The decisions are in
+Money the reader keeps in sight and the app never counts (D-CF56–D-CF60, 2026-12-27, fork). The decisions are in
 `doc/cashflow-revisione/README.md` § 8. Not an accantonamento (`doc/guide/accantonamenti.md`): that one IS a spending
 of its month; a salvadanaio is in no month at all.
 
@@ -10,12 +10,18 @@ of its month; a salvadanaio is in no month at all.
   of Movimenti (`toJarRows`).
 - `lib/server/savingsJars.ts` behind `app/api/savings-jars` — the one door; `lib/services/savingsJarService.ts` and
   `lib/hooks/useSavingsJars.ts` on the client.
-- `components/savings-jars/` — `JarMovementForm` (in «Nuova voce» and in the movement's own window),
+- `components/savings-jars/` — `JarCreateForm` (the «Salvadanaio» card of «Nuova voce»), `JarMovementForm` (an income or a
+  spending of «Nuova voce», and the movement's own window),
   `SavingsJarDialog`, `SalvadanaiTile`.
 - Tests: `__tests__/savingsJars.test.ts` (with the list of the files allowed to read the document),
   `e2e/cashflow.salvadanai.spec.ts` and `.mobile.spec.ts`.
 
 ## The rules
+
+0. **An income alone fills a salvadanaio** (D-CF60, 2026-12-28, the owner's call «per adesso»): Entrata → «Nel salvadanaio».
+   No screen records a new `savings` movement and the server refuses one, on a new row and on an edit; the ones recorded
+   before are still read, corrected and deleted, with everything written about them here. The «Salvadanaio» card of the
+   picker only creates one: a name and what is already in it.
 
 1. **Three movements.** `income` = money just arrived, put straight in; `savings` = money already on an account, whose
    balance goes down; `spending` = money taken out for an expense. None is an income or a spending of the month, for any
@@ -30,6 +36,10 @@ of its month; a salvadanaio is in no month at all.
 5. **Never in the future**: no recurrence, no calendar.
 6. Deleting or editing a `savings` movement moves its account back, in the same transaction. Deleting a whole
    salvadanaio does NOT: the accounts stay as they are, and the dialog says so.
+7. **A cost center on `income` and `spending`** (`costCenterId`, D-CF59): the CENTER counts the movement like any other row
+   (total, ceiling, charts, «Movimenti collegati» in violet), the month never does. `toCenterJarRows` makes those rows for
+   `CostCentersTab` alone. Only the id is stored: a deleted center matches nothing, a renamed one needs no write.
+   «Scollega» there writes the movement (`withCostCenter`), never `expenses`; «Collega voci…» does not list them.
 
 ## Data
 

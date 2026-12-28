@@ -37,7 +37,7 @@
  */
 'use client';
 
-import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
+import { Fragment, useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBudgetConfig, saveBudgetConfig } from '@/lib/services/budgetService';
 import { useAuth } from '@/contexts/AuthContext';
@@ -1484,9 +1484,10 @@ export function ExpenseTrackingTab({
     </div>
   );
 
-  // The dialogs sit in the same place of both returns below, so an open one survives a reread.
+  // One key in both returns below, so an open dialog survives the end of the first read: by position alone it was
+  // remounted there, and a form being typed went back to its first step (2026-12-28).
   const dialogs = (
-    <>
+    <Fragment key="dialogs">
       {/* Only over what was read: opened on an unread document, a save would drop its budgets and its goal. */}
       {budgetWindowOpen && budgetConfigRead && (
         <TettoEBudgetDialog
@@ -1567,7 +1568,7 @@ export function ExpenseTrackingTab({
           onLinked={() => void onRefresh()}
         />
       )}
-    </>
+    </Fragment>
   );
 
   if (surface !== 'ready') {
