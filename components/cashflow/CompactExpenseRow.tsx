@@ -1,12 +1,13 @@
 'use client';
 
 import { Suspense, type Ref } from 'react';
-import { Pencil } from 'lucide-react';
+import { Pencil, PiggyBank } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { EXPENSE_BUDGET_EXCLUSION_CHIP } from '@/lib/utils/dialogNarrative';
 import { cn } from '@/lib/utils';
 import { cachedFormatCurrencyEUR, splitEuroCents } from '@/lib/utils/formatters';
 import { LAZY_CATEGORY_ICONS } from '@/components/expenses/IconPickerPopover';
+import { isJarRow, jarChip } from '@/lib/utils/savingsJars';
 import type { Expense } from '@/types/expenses';
 import { rowSubtitle, rowTitle } from '@/lib/utils/expenseRowSubtitle';
 import { EXPENSE_TYPE_DOT_CLASS as TYPE_DOT_CLASS } from '@/lib/constants/expenseTypeColors';
@@ -76,19 +77,21 @@ export function CompactExpenseRow({
   const isIncome = expense.type === 'income';
   const isTransfer = expense.type === 'transfer';
 
+  // A salvadanaio's movement: in sight, in no total (doc/guide/salvadanai.md).
+  const jar = isJarRow(expense) ? expense : null;
   // «categoria · conto» (D-CF13); on a phone the category alone.
-  const subtitle = rowSubtitle(expense, accountName);
-  const compactSubtitle = rowSubtitle(expense, accountName, true);
+  const subtitle = jar ? (accountName ? `${jar.jarName} · da ${accountName}` : jar.jarName) : rowSubtitle(expense, accountName);
+  const compactSubtitle = jar ? subtitle : rowSubtitle(expense, accountName, true);
 
   const title = rowTitle(expense);
   // The amount is the price paid; how much of it the month already had is said here.
   const coveredLine = describeCoveredRow(expense);
 
-  const amountLabel = `${isIncome ? '+' : ''}${cachedFormatCurrencyEUR(displayAmountOf(expense))}`;
+  const amountLabel = `${isIncome || (jar && jar.jarMovement.kind !== 'spending') ? '+' : ''}${cachedFormatCurrencyEUR(displayAmountOf(expense))}`;
   // The cents are drawn smaller (D-CF13); the two pieces joined are the label a reader hears.
   const { whole, cents } = splitEuroCents(amountLabel);
 
-  const CatIcon = categoryIcon ? LAZY_CATEGORY_ICONS[categoryIcon] : undefined;
+  const CatIcon = isJarRow(expense) ? PiggyBank : categoryIcon ? LAZY_CATEGORY_ICONS[categoryIcon] : undefined;
   const rowName = title;
 
   return (
@@ -99,7 +102,7 @@ export function CompactExpenseRow({
         data-expense-id={expense.id}
         className="flex min-w-0 flex-1 items-center gap-3 rounded-md py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={() => onSelect(expense)}
-        aria-label={coveredLine ? `${title}, ${amountLabel}, ${coveredLine}` : `${title}, ${amountLabel}`}
+        aria-label={jar ? `${title}, ${amountLabel}, ${jarChip(jar)}` : coveredLine ? `${title}, ${amountLabel}, ${coveredLine}` : `${title}, ${amountLabel}`}
       >
         {/* The category's icon on a NEUTRAL square (D-CF13): the colour of a category belongs to the mosaic,
             a list of rows in forty colours is noise. The icon is a LOOKUP in the shared module-level map,
@@ -140,6 +143,11 @@ export function CompactExpenseRow({
                 {ownerLabel}
               </Badge>
             )}
+            {jar && (
+              <Badge variant="outline" className="h-4 flex-shrink-0 border-jar-figure/40 px-1.5 py-0 text-[11px] text-jar-figure">
+                {jarChip(jar)}
+              </Badge>
+            )}
             {expense.provision === 'accrual' && (
               <Badge variant="outline" className="h-4 flex-shrink-0 px-1.5 py-0 text-[11px] text-muted-foreground">
                 {PROVISION_CHIP}
@@ -165,7 +173,7 @@ export function CompactExpenseRow({
         <span
           className={cn(
             'flex-shrink-0 font-mono text-[15px] font-bold tabular-nums',
-            scheduled || isTransfer ? 'text-muted-foreground' : isIncome ? 'text-feed-income-figure' : 'text-feed-expense-figure',
+            jar ? 'text-jar-figure' : scheduled || isTransfer ? 'text-muted-foreground' : isIncome ? 'text-feed-income-figure' : 'text-feed-expense-figure',
           )}
         >
           {whole}

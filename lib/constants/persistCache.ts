@@ -21,7 +21,7 @@
  * the TYPE of a field in a persisted payload — everything under `PERSISTED_QUERY_PREFIXES`: an
  * asset (the mortgage instalments under its key too), an expense, a snapshot, a category, the
  * settings document, a contribution, a trade, the ledger's meta document, a cost centre, the Hall
- * of Fame rankings, a goal, a dividend receipt, the overview payload, Rendimenti's
+ * of Fame rankings, a goal, a dividend receipt, the salvadanai, the overview payload, Rendimenti's
  * `PerformanceData` and its dividend yields, the ECB market anchors. A client that restores an
  * older shape would read it as truth until the refetch lands. A new optional field whose absence means the default does not need it
  * (AGENTS.md § Caching, beside `CACHE_MATH_VERSION`).
@@ -81,6 +81,8 @@ export const PERSISTED_QUERY_PREFIXES: readonly (readonly string[])[] = [
   ['asset-transactions-meta'],
   // Allocazione gates on it: without it the page would wait for one read before its first figure.
   ['portfolios'],
+  // Rendimenti gates on it (`jarWithdrawals`), and Tracciamento paints its tile from it.
+  ['savings-jars'],
   ['cost-centers'],
   ['hall-of-fame'],
   ['goal-data'],

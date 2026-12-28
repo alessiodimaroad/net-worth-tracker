@@ -90,6 +90,7 @@
   --color-income-figure: var(--income-figure);
   --color-feed-income-figure: var(--feed-income-figure);
   --color-feed-expense-figure: var(--feed-expense-figure);
+  --color-jar-figure: var(--jar-figure);
   --color-switch-on: var(--switch-on);
   --color-expense-figure: var(--expense-figure);
   /* The period's savings (a residual, so a judgement): neutral unless a theme signs it. */
@@ -238,6 +239,8 @@
      incoming «+» in the gain green, an outgoing amount in ink — the feed exception, 2026-11-02). */
   --feed-income-figure: var(--income-figure);
   --feed-expense-figure: var(--expense-figure);
+  /* Money of a salvadanaio, in every theme the same violet: neither a gain nor a cost, it is not counted. */
+  --jar-figure: oklch(0.45 0.16 300);
   /* The phone's top bar as a band (doc/fascia/README.md): the bar's fill and its ink. Off by default —
      the page's own ground and ink, so a theme that names none looks as before; Lime Frost and Graphite
      paint it in the net-worth colour. */
@@ -299,6 +302,7 @@
 }
 
 .dark {
+  --jar-figure: oklch(0.8 0.11 300);
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);

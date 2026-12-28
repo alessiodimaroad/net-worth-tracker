@@ -564,3 +564,29 @@ export function parseOr400<T>(
     ),
   };
 }
+
+// ─── Salvadanai (app/api/savings-jars) ──
+const jarInputSchema = z
+  .object({ name: z.string().trim().min(1, 'Serve un nome.').max(40), opening: z.number().finite().min(0).max(1e9) })
+  .strict();
+const jarMovementFields = {
+  kind: z.enum(['income', 'savings', 'spending']),
+  amount: z.number().finite().min(0.01).max(1e9),
+  date: isoDaySchema,
+  note: z.string().trim().max(200).optional(),
+  accountId: documentIdSchema.optional(),
+};
+
+export const savingsJarsChangeSchema = z.discriminatedUnion('action', [
+  z
+    .object({
+      action: z.literal('add'),
+      jar: z.union([z.object({ id: documentIdSchema }).strict(), z.object({ create: jarInputSchema }).strict()]),
+      movement: z.object(jarMovementFields).strict().nullable(),
+    })
+    .strict(),
+  z.object({ action: z.literal('updateMovement'), id: documentIdSchema, movement: z.object({ jarId: documentIdSchema, ...jarMovementFields }).strict() }).strict(),
+  z.object({ action: z.literal('deleteMovement'), id: documentIdSchema }).strict(),
+  z.object({ action: z.literal('updateJar'), id: documentIdSchema, jar: jarInputSchema }).strict(),
+  z.object({ action: z.literal('deleteJar'), id: documentIdSchema }).strict(),
+]);

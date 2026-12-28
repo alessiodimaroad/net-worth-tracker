@@ -124,6 +124,10 @@ import { DEFAULT_ALERT_THRESHOLDS } from '@/types/budget';
 import { monthKeyOf } from '@/lib/utils/budgetHistory';
 import { readSavingsGoal, savingsGoalAt, withSavingsGoal } from '@/lib/utils/savingsGoal';
 import { getItalyMonthYear, getItalyYear } from '@/lib/utils/dateHelpers';
+import { SalvadanaiTile } from '@/components/savings-jars/SalvadanaiTile';
+import { SavingsJarDialog, type JarTarget } from '@/components/savings-jars/SavingsJarDialog';
+import { useSavingsJars } from '@/lib/hooks/useSavingsJars';
+import { isJarRow, summarizeJars, toJarRows, withJarRows } from '@/lib/utils/savingsJars';
 import { AccantonamentiTile } from '@/components/cashflow/tiles/AccantonamentiTile';
 import { ProvisionDialog } from '@/components/cashflow/ProvisionDialog';
 import { useProvisions } from '@/lib/hooks/useProvisions';
@@ -211,18 +215,17 @@ const TRACKING_SECTIONS: readonly SectionSpec[] = [
 ];
 /** Not a month: «Entrate, spese e risparmio» leads, the other three are the rows. */
 const TRACKING_SECTIONS_WITHOUT_TREND: readonly SectionSpec[] = TRACKING_SECTIONS.filter((section) => section.id !== TRACKING_SECTION_IDS.periodo);
-/** The rows are always on the composed tab: their DOM order is the tablet's (since 2026-10-16). */
-const TRACKING_ORDER = TRACKING_SECTIONS.map((section) => section.id);
-const TRACKING_ORDER_WITHOUT_TREND = TRACKING_SECTIONS_WITHOUT_TREND.map((section) => section.id);
-/** With an accantonamento open, its row sits before Movimenti (D-CF43); without one there is no tile and no row. */
-const withProvisionRow = (sections: readonly SectionSpec[]): readonly SectionSpec[] =>
-  sections.flatMap((section) =>
-    section.id === TRACKING_SECTION_IDS.movimenti ? [{ id: TRACKING_SECTION_IDS.accantonamenti, eyebrow: 'Accantonamenti' }, section] : [section],
-  );
-const TRACKING_SECTIONS_PROVISIONS = withProvisionRow(TRACKING_SECTIONS);
-const TRACKING_SECTIONS_WITHOUT_TREND_PROVISIONS = withProvisionRow(TRACKING_SECTIONS_WITHOUT_TREND);
-const TRACKING_ORDER_PROVISIONS = TRACKING_SECTIONS_PROVISIONS.map((section) => section.id);
-const TRACKING_ORDER_WITHOUT_TREND_PROVISIONS = TRACKING_SECTIONS_WITHOUT_TREND_PROVISIONS.map((section) => section.id);
+/**
+ * The rows of the composed tab, in DOM order (the tablet's since 2026-10-16). An open accantonamento and a salvadanaio
+ * bring a row of their own before Movimenti (D-CF43, D-CF56); without them there is no tile and no row.
+ */
+function trackingSectionsOf(hasTrend: boolean, hasProvisions: boolean, hasJars: boolean): readonly SectionSpec[] {
+  const extra: SectionSpec[] = [
+    ...(hasProvisions ? [{ id: TRACKING_SECTION_IDS.accantonamenti, eyebrow: 'Accantonamenti' }] : []),
+    ...(hasJars ? [{ id: TRACKING_SECTION_IDS.salvadanai, eyebrow: 'Salvadanai' }] : []),
+  ];
+  return (hasTrend ? TRACKING_SECTIONS : TRACKING_SECTIONS_WITHOUT_TREND).flatMap((section) => (section.id === TRACKING_SECTION_IDS.movimenti ? [...extra, section] : [section]));
+}
 
 /**
  * Where each cell sits at 1440 (D-CF16): placed explicitly, because the DOM keeps the phone's order (Andamento,
@@ -365,6 +368,33 @@ function applyListFilters(expenses: Expense[], filters: ListFilters): Expense[] 
   }
 
   return filtered;
+}
+
+/** A salvadanaio's movement has no category, type or member: a filter on one of those leaves it out. */
+function filterJarRows(rows: Expense[], filters: ListFilters): Expense[] {
+  if (filters.selectedTypes.length > 0 || filters.selectedCatIds.length > 0 || filters.ownerId !== OWNER_FILTER_ALL) return [];
+  return applyListFilters(rows, filters);
+}
+
+type MobileSortKey = 'date-desc' | 'date-asc' | 'amount-desc' | 'amount-asc' | 'category-asc';
+
+function sortRows(rows: readonly Expense[], sortKey: MobileSortKey): Expense[] {
+  return [...rows].sort((a, b) => {
+    switch (sortKey) {
+      case 'date-desc':
+        return getExpenseDate(b.date).getTime() - getExpenseDate(a.date).getTime();
+      case 'date-asc':
+        return getExpenseDate(a.date).getTime() - getExpenseDate(b.date).getTime();
+      case 'amount-desc':
+        return displayAmountOf(b) - displayAmountOf(a);
+      case 'amount-asc':
+        return displayAmountOf(a) - displayAmountOf(b);
+      case 'category-asc':
+        return a.categoryName.localeCompare(b.categoryName, 'it');
+      default:
+        return 0;
+    }
+  });
 }
 
 // Module-level loader: an `import()` inside the component keeps the React Compiler from compiling it.
@@ -516,12 +546,13 @@ export function ExpenseTrackingTab({
   const openProvisions = useMemo(() => provisions.items.filter((item) => item.left > 0), [provisions]);
   const hasProvisions = openProvisions.length > 0;
   const [provisionOpenId, setProvisionOpenId] = useState<string | null>(null);
-  const trackingSections = hasProvisions
-    ? hasTrend ? TRACKING_SECTIONS_PROVISIONS : TRACKING_SECTIONS_WITHOUT_TREND_PROVISIONS
-    : hasTrend ? TRACKING_SECTIONS : TRACKING_SECTIONS_WITHOUT_TREND;
-  const trackingOrder = hasProvisions
-    ? hasTrend ? TRACKING_ORDER_PROVISIONS : TRACKING_ORDER_WITHOUT_TREND_PROVISIONS
-    : hasTrend ? TRACKING_ORDER : TRACKING_ORDER_WITHOUT_TREND;
+  // The salvadanai (D-CF56): in sight here, in no figure of the page.
+  const { data: jarsDocument } = useSavingsJars(ownerId);
+  const jars = useMemo(() => summarizeJars(jarsDocument), [jarsDocument]);
+  const hasJars = jars.length > 0;
+  const [jarTarget, setJarTarget] = useState<JarTarget | null>(null);
+  const trackingSections = useMemo(() => trackingSectionsOf(hasTrend, hasProvisions, hasJars), [hasTrend, hasProvisions, hasJars]);
+  const trackingOrder = useMemo(() => trackingSections.map((section) => section.id), [trackingSections]);
   const sections = useMobileSections({
     route: 'cashflow',
     tab: 'tracking',
@@ -611,9 +642,7 @@ export function ExpenseTrackingTab({
   const [searchQuery, setSearchQuery] = useState('');
 
   // Sort key for the mobile/tablet flat list.
-  const [mobileSortKey, setMobileSortKey] = useState<
-    'date-desc' | 'date-asc' | 'amount-desc' | 'amount-asc' | 'category-asc'
-  >('date-desc');
+  const [mobileSortKey, setMobileSortKey] = useState<MobileSortKey>('date-desc');
 
   // Multi-select category filter: selectedTypes covers all categories of a type;
   // selectedCatIds covers individually picked categories.
@@ -982,6 +1011,14 @@ export function ExpenseTrackingTab({
   // themselves derived) and the skip would have un-memoized the whole component.
   const filteredExpenses = applyListFilters(expenses, listFilters);
 
+  // The salvadanai's movements join the LIST alone: never `expenses` or `filteredExpenses`, which every figure, the
+  // reading and the CSV read. They have no category, type or member, so a filter on one of those leaves them out.
+  const jarRows = filterExpensesByPeriod(toJarRows(jarsDocument, ownerId ?? ''), period);
+  const listedJarRows = filterJarRows(jarRows, listFilters);
+  // Newest first, the order the table is given; without salvadanai the list is the one read.
+  const listedExpenses = listedJarRows.length === 0 ? filteredExpenses : sortRows([...filteredExpenses, ...listedJarRows], 'date-desc');
+  const listableCount = expenses.length + jarRows.length;
+
   // The feed shows the first page again whenever the filters change (the stored window
   // belongs to the filters it was opened under).
   const filterKey = JSON.stringify([period, selectedTypes, selectedCatIds, selectedSubCategoryId, searchQuery, effectiveAccountId, effectiveOwnerId]);
@@ -1001,24 +1038,7 @@ export function ExpenseTrackingTab({
 
   // Sort the filtered list for the mobile/tablet flat list.
   // date-desc also gets an explicit sort — never rely on Firestore document order.
-  const mobileSortedExpenses = useMemo(() => {
-    return [...filteredExpenses].sort((a, b) => {
-      switch (mobileSortKey) {
-        case 'date-desc':
-          return getExpenseDate(b.date).getTime() - getExpenseDate(a.date).getTime();
-        case 'date-asc':
-          return getExpenseDate(a.date).getTime() - getExpenseDate(b.date).getTime();
-        case 'amount-desc':
-          return displayAmountOf(b) - displayAmountOf(a);
-        case 'amount-asc':
-          return displayAmountOf(a) - displayAmountOf(b);
-        case 'category-asc':
-          return a.categoryName.localeCompare(b.categoryName, 'it');
-        default:
-          return 0;
-      }
-    });
-  }, [filteredExpenses, mobileSortKey]);
+  const mobileSortedExpenses = sortRows(listedExpenses, mobileSortKey);
 
   // ─── Tile figures (lib/utils/tracciamentoSummary.ts) and words (cashflowNarrative.ts) ──
 
@@ -1231,7 +1251,7 @@ export function ExpenseTrackingTab({
 
   // The inventory describes what is LISTED: with a filter on, the reading counts the filtered
   // rows. `now` splits them into happened and scheduled — the clause the tiles above need.
-  const movementsSummary = useMemo(() => summarizeMovements(filteredExpenses, now), [filteredExpenses, now]);
+  const movementsSummary = summarizeMovements(filteredExpenses, now);
 
   // ─── The phone composition (2026-10-12) ───────────────────────────────────────────
   // The head's three figures stand at every width (D-CF46); with the ceiling leading the sentence a phone adds the
@@ -1515,6 +1535,8 @@ export function ExpenseTrackingTab({
         />
       )}
 
+      {ownerId && <SavingsJarDialog target={jarTarget} ownerId={ownerId} isDemo={isDemo} onTarget={setJarTarget} />}
+
       {/* «Solo questa o tutte?» — for a row of an instalment plan or a recurring series deleted from the feed */}
       <SeriesDeleteDialog
         request={seriesRequest}
@@ -1562,13 +1584,14 @@ export function ExpenseTrackingTab({
     <TransactionFeed
       transactions={mobileSortedExpenses}
       now={now}
-      totalCount={filteredExpenses.length}
+      totalCount={listedExpenses.length}
       showCount={mobileShowCount}
       onLoadMore={showMore}
       grouped={mobileSortKey === 'date-desc' || mobileSortKey === 'date-asc'}
       upcomingGroup={period.kind === 'month'}
       onEdit={handleEditExpense}
       onDelete={handleDeleteExpense}
+      onOpenJar={(id) => setJarTarget({ kind: 'movement', id })}
       onLinkSeries={(expense, target) => {
         const mode = resolveSeriesDeleteMode(expense);
         if (mode) setLinkRequest({ expense, mode, target });
@@ -1621,8 +1644,8 @@ export function ExpenseTrackingTab({
       selectedOwnerId={effectiveOwnerId}
       onOwnerChange={handleOwnerChange}
       activeFilterCount={mobileActiveFilterCount}
-      shownCount={filteredExpenses.length}
-      totalCount={expenses.length}
+      shownCount={listedExpenses.length}
+      totalCount={listableCount}
       onReset={handleResetFilters}
       mobileSortKey={mobileSortKey}
       onSortChange={(v) => handleSortChange(v as typeof mobileSortKey)}
@@ -1922,7 +1945,7 @@ export function ExpenseTrackingTab({
         )}
 
         {hasProvisions && (
-          <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.accantonamenti), 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-3')}>
+          <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.accantonamenti), hasJars ? 'desktop:col-span-6' : 'desktop:col-span-12', 'desktop:col-start-1 desktop:row-start-3')}>
             <AccantonamentiTile
               items={openProvisions}
               onOpen={setProvisionOpenId}
@@ -1931,15 +1954,21 @@ export function ExpenseTrackingTab({
           </div>
         )}
 
-        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.movimenti), LAYOUT.movimenti, hasProvisions && 'desktop:row-start-4')}>
+        {hasJars && (
+          <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.salvadanai), hasProvisions ? 'desktop:col-span-6 desktop:col-start-7' : 'desktop:col-span-12 desktop:col-start-1', 'desktop:row-start-3')}>
+            <SalvadanaiTile items={jars} onOpen={(id) => setJarTarget({ kind: 'jar', id })} collapse={sections.collapse(TRACKING_SECTION_IDS.salvadanai)} />
+          </div>
+        )}
+
+        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.movimenti), LAYOUT.movimenti, (hasProvisions || hasJars) && 'desktop:row-start-4')}>
           <div className={cn(TILE_CELL_CLASS, 'flex-1')}>
           <MovimentiTile
-            aside={describeMovementsCount(filteredExpenses.length, expenses.length)}
-            reading={(mosaicFilterLabel ? describeFilteredMovements(mosaicFilterLabel, filteredExpenses, period, now) : null) ?? describeMovements(movementsSummary)}
+            aside={describeMovementsCount(listedExpenses.length, listableCount)}
+            reading={withJarRows((mosaicFilterLabel ? describeFilteredMovements(mosaicFilterLabel, filteredExpenses, period, now) : null) ?? describeMovements(movementsSummary), listedJarRows.length)}
             toolbar={movimentiToolbar}
             mobileToolbar={mobileToolbar}
             collapse={sections.collapse(TRACKING_SECTION_IDS.movimenti)}
-            asideWhenClosed={narrativeToText(describeMovementsCount(filteredExpenses.length, expenses.length))}
+            asideWhenClosed={narrativeToText(describeMovementsCount(listedExpenses.length, listableCount))}
           >
             {mosaicFilterLabel && (
               <div className="mb-2 flex desktop:hidden">
@@ -1961,9 +1990,9 @@ export function ExpenseTrackingTab({
                 {/* The table is a desktop view: below `desktop:` the switch is not offered, so the feed renders. */}
                 <div className="hidden desktop:block">
                   <ExpenseTable
-                    expenses={filteredExpenses}
+                    expenses={listedExpenses}
                     now={now}
-                    onEdit={handleEditExpense}
+                    onEdit={(row) => (isJarRow(row) ? setJarTarget({ kind: 'movement', id: row.jarMovement.id }) : handleEditExpense(row))}
                     onRefresh={onRefresh}
                     isDemo={isDemo}
                     hasActiveFilters={hasActiveFilters}

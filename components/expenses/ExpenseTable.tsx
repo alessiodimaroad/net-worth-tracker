@@ -26,6 +26,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useActiveAccount } from '@/contexts/ActiveAccountContext';
 import { Expense, ExpenseCategory } from '@/types/expenses';
+import { isJarRow, jarChip } from '@/lib/utils/savingsJars';
 import { LAZY_CATEGORY_ICONS } from '@/components/expenses/IconPickerPopover';
 import {
   deleteExpenseRows,
@@ -53,7 +54,7 @@ import { RestingBin } from '@/components/ui/resting-bin';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Edit, Calendar, ChevronLeft, ChevronRight, ExternalLink, ArrowUp, ArrowDown, ChevronsUpDown } from 'lucide-react';
+import { Edit, PiggyBank, Calendar, ChevronLeft, ChevronRight, ExternalLink, ArrowUp, ArrowDown, ChevronsUpDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { it } from 'date-fns/locale';
@@ -119,7 +120,8 @@ function GroupHeaderRow({ label, total }: { label: string; total: string | null 
 
 /** «+3.100» + small «,00 €» for an income, the same without the plus for the rest: the feed's amount (D-CF13). */
 function amountParts(expense: Expense) {
-  const { whole, cents } = splitEuroCents(`${expense.type === 'income' ? '+' : ''}${cachedFormatCurrencyEUR(displayAmountOf(expense))}`);
+  const plus = expense.type === 'income' || (isJarRow(expense) && expense.jarMovement.kind !== 'spending');
+  const { whole, cents } = splitEuroCents(`${plus ? '+' : ''}${cachedFormatCurrencyEUR(displayAmountOf(expense))}`);
   return (
     <>
       {whole}
@@ -159,6 +161,7 @@ interface ExpenseTableRowProps {
  */
 function ExpenseTableRow({ expense, scheduled, ownerLabel, accountName, inUpcomingGroup, categoryMeta, isDemo, busy, added, onEdit, onDelete, announce }: ExpenseTableRowProps) {
   const rowName = rowTitle(expense);
+  const jar = isJarRow(expense) ? expense : null;
   const isSeries = resolveSeriesDeleteMode(expense) !== null;
   const deleteRef = useRef<HTMLButtonElement | null>(null);
   const { armed, onClick: onArmedClick, onBlur } = useArmedDelete(deleteRef, () => onDelete(expense));
@@ -179,7 +182,7 @@ function ExpenseTableRow({ expense, scheduled, ownerLabel, accountName, inUpcomi
   const disabled = isDemo || busy;
   // A LOOKUP in the module-level map, never a call: a component obtained from a call during
   // render is a new type every render (`react-hooks/static-components`).
-  const CatIcon = categoryMeta?.icon ? LAZY_CATEGORY_ICONS[categoryMeta.icon] : undefined;
+  const CatIcon = isJarRow(expense) ? PiggyBank : categoryMeta?.icon ? LAZY_CATEGORY_ICONS[categoryMeta.icon] : undefined;
 
   return (
     <TableRow data-row="" data-row-added={added ? '' : undefined} className={cn(armed && 'bg-destructive/5')}>
@@ -204,6 +207,11 @@ function ExpenseTableRow({ expense, scheduled, ownerLabel, accountName, inUpcomi
           {ownerLabel && (
             <Badge variant="outline" className="flex-shrink-0 text-[11px] font-normal text-muted-foreground">
               {ownerLabel}
+            </Badge>
+          )}
+          {jar && (
+            <Badge variant="outline" className="flex-shrink-0 border-jar-figure/40 text-[11px] font-normal text-jar-figure">
+              {jarChip(jar)}
             </Badge>
           )}
           {expense.excludeFromBudget && (
@@ -252,7 +260,7 @@ function ExpenseTableRow({ expense, scheduled, ownerLabel, accountName, inUpcomi
         <span
           className={cn(
             'font-medium',
-            scheduled || expense.type === 'transfer' ? 'text-muted-foreground' : expense.type === 'income' ? 'text-feed-income-figure' : 'text-feed-expense-figure',
+            jar ? 'text-jar-figure' : scheduled || expense.type === 'transfer' ? 'text-muted-foreground' : expense.type === 'income' ? 'text-feed-income-figure' : 'text-feed-expense-figure',
           )}
         >
           {amountParts(expense)}
@@ -275,6 +283,8 @@ function ExpenseTableRow({ expense, scheduled, ownerLabel, accountName, inUpcomi
               <Edit className="h-4 w-4" aria-hidden="true" />
             </Button>
           )}
+          {/* A salvadanaio's movement is corrected and deleted in its own window. */}
+          {!jar && (
           <Button
             ref={deleteRef}
             variant={armed ? 'destructive' : 'ghost'}
@@ -297,6 +307,7 @@ function ExpenseTableRow({ expense, scheduled, ownerLabel, accountName, inUpcomi
           >
             {armed ? <span className="px-1 text-xs">Conferma</span> : <RestingBin />}
           </Button>
+          )}
         </div>
       </TableCell>
     </TableRow>

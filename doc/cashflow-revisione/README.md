@@ -607,6 +607,9 @@ AQBc9uMYyBPPCxHE9jUycN).
 | D-CF53 | «Portafogli» anche in Patrimonio, accanto a Costi, metà e metà | Proprietario, 2026-12-25 |
 | D-CF54 | Obiettivo di risparmio mensile: accanto a Risparmio, due righe una sull'altra alte quanto la cifra, quanto è in più sopra e l'obiettivo sotto con l'etichetta «raggiunto»; se non è raggiunto una riga sola, quanto c'è finora, con «obiettivo non raggiunto». Vale dal mese in cui si imposta; i mesi chiusi tengono il loro | Proprietario, 2026-12-25 |
 | D-CF55 | L'interruttore del tipo di grafico sta in alto a destra nel riquadro, sottile e di un altro colore: «Andamento mensile · Confronto a oggi». Sotto resta la scelta del mese con cui confrontare | Proprietario, 2026-12-25 |
+| D-CF56 | I «Salvadanai» sono una sezione diversa dagli accantonamenti: soldi di cui si tiene traccia ma che non contano in entrate, uscite e patrimonio. Un'entrata messa in salvadanaio e una spesa pagata da lì si vedono nei Movimenti con un colore e un'etichetta propri | Proprietario, 2026-12-27 |
+| D-CF57 | Quello che c'era già in un salvadanaio si scrive quando lo si crea, senza una nuova entrata né un accantonamento | Proprietario, 2026-12-27 |
+| D-CF58 | Un salvadanaio si riempie con un'entrata o con una parte dei risparmi presa da un conto di liquidità: in quel caso il saldo del conto scende, mentre entrate, spese e risparmio del mese restano come sono, e i Rendimenti lo leggono come un prelievo | Proprietario, 2026-12-27 (richiesta); effetto su mese e Rendimenti proposto in chat |
 
 D-CF26–D-CF32 prese nel thread «Definire la quota mensile dei budget annuali» il 15/12/2026: fila (23:18, «mi convince la fila»),
 fumetto senza «Apri» (23:18), colori «combo 1» (23:30), «su 6.000 €» e fumetto con le categorie (commenti alla pagina,

@@ -42,6 +42,7 @@ vi.mock('@/lib/services/pensionContributionService', () => ({ getPensionContribu
 vi.mock('@/lib/services/assetTransactionService', () => ({ getAssetTransactions: readers.getAssetTransactions }));
 vi.mock('@/lib/services/expenseTotalsClient', () => ({ readExpenseFlows: readers.readExpenseFlows }));
 vi.mock('@/lib/services/dividendReceiptsService', () => ({ getDividendReceipts: readers.getDividendReceipts }));
+vi.mock('@/lib/services/savingsJarService', () => ({ readSavingsJars: async () => ({ jars: [], movements: [] }) }));
 
 import { getAllPerformanceData, resolvePerformanceSetup, resolveYieldPeriods, type PerformanceInputs } from '@/lib/services/performanceService';
 import type { Asset, AssetAllocationSettings, MonthlySnapshot } from '@/types/assets';

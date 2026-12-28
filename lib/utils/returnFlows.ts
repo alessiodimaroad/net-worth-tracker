@@ -25,6 +25,8 @@
  *   - T_distributions: the tax withheld on the registry's distributions of the month, likewise —
  *     only when a dividend income category is set (without it the net amount is ordinary income
  *     in `netCashFlow`, i.e. a contribution, and the gross never reaches the gain).
+ *   - Salvadanai: what «Dai risparmi» took off an account leaves the wealth with no cashflow row, a
+ *     withdrawal of the cashflow branch alone — in a measured month the balance already says it.
  *   - D_gross: in a measured month an account inside the base that receives a distribution reads
  *     its rise as a deposit; removing the gross leaves only `−tax` as a withdrawal. With the account
  *     outside the base (or no account) nothing was measured, and `−D_gross` counts the distribution
@@ -60,6 +62,8 @@ export interface ReturnFlowContext {
   trades: AssetTransaction[];
   /** The `assetId`s outside the base (`PerformanceBaseResolution.excludedAssetIds`). */
   excludedAssetIds: string[];
+  /** Money moved from an account into a salvadanaio, outside the wealth (`jarWithdrawals`, lib/utils/savingsJars.ts). */
+  jarWithdrawals?: ReadonlyArray<{ date: Date; amount: number }>;
 }
 
 export const EMPTY_RETURN_FLOW_CONTEXT: ReturnFlowContext = { dividends: [], trades: [], excludedAssetIds: [] };
@@ -147,6 +151,10 @@ export function buildReturnFlowAdjustments(
     add(trade.date, -trade.withheldTaxEur, 0);
   }
 
+  for (const withdrawal of context.jarWithdrawals ?? []) {
+    if (inWindow(withdrawal.date)) add(withdrawal.date, -withdrawal.amount, 0);
+  }
+
   // The registry: D_gross (payer inside the base) and T_distributions.
   const namedRows = new Set<string>();
   for (const dividend of context.dividends) {
@@ -213,6 +221,7 @@ export function returnFlowTokens(context: ReturnFlowContext, cutoff: Date | null
   for (const trade of context.trades) {
     if (trade.type === 'sell' && trade.withheldTaxEur) tokens.push(`t${monthKeyOf(trade.date)}:${Math.round(trade.withheldTaxEur * 100)}`);
   }
+  for (const { date, amount } of context.jarWithdrawals ?? []) tokens.push(`j${date.toISOString().slice(0, 10)}:${Math.round(amount * 100)}`);
   tokens.sort();
   tokens.push(`x${[...context.excludedAssetIds].sort().join(',')}`);
   tokens.push(`c${cutoff ? cutoff.toISOString().slice(0, 10) : 'none'}`);

@@ -33,6 +33,8 @@ import {
   performanceYieldsQueryOptions,
 } from '@/lib/query/performanceQueries';
 import { queryKeys } from '@/lib/query/queryKeys';
+import { savingsJarsQueryOptions, useSavingsJars } from '@/lib/hooks/useSavingsJars';
+import { jarWithdrawals } from '@/lib/utils/savingsJars';
 import { composeReadState } from '@/lib/utils/readState';
 import type { PerformanceYieldPeriod } from '@/lib/utils/dividendYield';
 
@@ -60,6 +62,8 @@ export function usePerformanceData(ownerId: string | undefined) {
   // Not gated on the ledger's migration: the base resolution reads the ledger whatever its state.
   const tradesQuery = useAssetTransactions(ownerId);
 
+  const jarsQuery = useSavingsJars(ownerId);
+
   // «Today» for the dividend windows, fixed for the life of the page and moved by a refresh: read
   // on every render it would rename the yields query each time, and ask the route again.
   const [clock, setClock] = useState(() => new Date());
@@ -71,6 +75,7 @@ export function usePerformanceData(ownerId: string | undefined) {
   const contributions = contributionsQuery.data;
   const trades = tradesQuery.data;
   const dividends = dividendsQuery.data;
+  const jars = jarsQuery.data;
 
   // The settings document may not exist (`null`): only `undefined` means «not read yet».
   // The risk-free rate is the ECB estimate unless one is typed: the metrics wait for the anchors' read, or the first
@@ -78,10 +83,10 @@ export function usePerformanceData(ownerId: string | undefined) {
   const { anchors, ready: anchorsReady } = useMarketAnchorsState();
   const inputs = useMemo<PerformanceInputs | null>(
     () =>
-      snapshots && assets && settings !== undefined && contributions && trades && dividends && (anchorsReady || settings?.riskFreeRate !== undefined)
-        ? { snapshots, assets, settings, contributions, trades, dividends, anchors }
+      snapshots && assets && settings !== undefined && contributions && trades && dividends && jars && (anchorsReady || settings?.riskFreeRate !== undefined)
+        ? { snapshots, assets, settings, contributions, trades, dividends, anchors, jarWithdrawals: jarWithdrawals(jars) }
         : null,
-    [snapshots, assets, settings, contributions, trades, dividends, anchors, anchorsReady],
+    [snapshots, assets, settings, contributions, trades, dividends, jars, anchors, anchorsReady],
   );
   // The SAME resolution the service runs: the base the page's charts read and the key its payload is named by.
   const setup = useMemo(() => (inputs ? resolvePerformanceSetup(inputs) : null), [inputs]);
@@ -98,7 +103,7 @@ export function usePerformanceData(ownerId: string | undefined) {
 
   // Every query the figures depend on gates the page (doc/guide/stati.md). The yields gate the
   // wait but not the failure: without them the page shows its metrics, as it always did.
-  const inputQueries = [snapshotsQuery, assetsQuery, settingsQuery, contributionsQuery, dividendsQuery, tradesQuery] as const;
+  const inputQueries = [snapshotsQuery, assetsQuery, settingsQuery, contributionsQuery, dividendsQuery, tradesQuery, jarsQuery] as const;
   const readState = composeReadState([...inputQueries, dataQuery]);
   const loadFailed = readState.loadFailed;
   const loading = readState.loading || yieldsQuery.isLoading || (!loadFailed && !performanceData);
@@ -123,17 +128,19 @@ export function usePerformanceData(ownerId: string | undefined) {
         pensionContributionsQueryOptions(ownerId),
         assetTransactionsQueryOptions(ownerId),
         dividendReceiptsQueryOptions(ownerId),
+        savingsJarsQueryOptions(ownerId),
       ] as const;
       // Invalidated FIRST, so `fetchQuery` reads anew instead of answering from the cache; the
       // hooks above are the same entries and receive the same fresh lists.
       await Promise.all(stageOne.map((options) => queryClient.invalidateQueries({ queryKey: options.queryKey })));
-      const [freshSnapshots, freshAssets, freshSettings, freshContributions, freshTrades, freshDividends] = await Promise.all([
+      const [freshSnapshots, freshAssets, freshSettings, freshContributions, freshTrades, freshDividends, freshJars] = await Promise.all([
         queryClient.fetchQuery(stageOne[0]),
         queryClient.fetchQuery(stageOne[1]),
         queryClient.fetchQuery(stageOne[2]),
         queryClient.fetchQuery(stageOne[3]),
         queryClient.fetchQuery(stageOne[4]),
         queryClient.fetchQuery(stageOne[5]),
+        queryClient.fetchQuery(stageOne[6]),
       ]);
       const freshInputs: PerformanceInputs = {
         snapshots: freshSnapshots,
@@ -143,6 +150,7 @@ export function usePerformanceData(ownerId: string | undefined) {
         trades: freshTrades,
         dividends: freshDividends,
         anchors,
+        jarWithdrawals: jarWithdrawals(freshJars),
       };
       const freshSetup = resolvePerformanceSetup(freshInputs);
       const freshPeriods = resolveYieldPeriods(freshSetup.base.snapshots, now);

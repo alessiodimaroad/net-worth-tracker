@@ -138,6 +138,8 @@ export const ROUTE_TABLE: RouteRow[] = [
   { route: 'portfolios', method: 'POST', kind: 'owner', request: body({ portfolio: {} }) },
   { route: 'portfolios', method: 'PATCH', kind: 'owner', request: body({ patch: {} }) },
   { route: 'portfolios/[portfolioId]/move', method: 'POST', kind: 'owner', request: (account) => ({ body: { userId: account, inNetWorth: false }, params: { portfolioId: 'p-1' } }) },
+  { route: 'savings-jars', method: 'GET', kind: 'owner', request: query(), note: 'salvadanai' },
+  { route: 'savings-jars', method: 'POST', kind: 'owner', request: body({ change: {} }) },
   { route: 'external-portfolios', method: 'GET', kind: 'owner', request: (account) => ({ query: { userId: account } }) },
   { route: 'external-portfolios', method: 'POST', kind: 'owner', request: body({ portfolio: {} }) },
   { route: 'external-portfolios/sync', method: 'POST', kind: 'owner', request: body({}) },

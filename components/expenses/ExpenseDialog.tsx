@@ -76,6 +76,10 @@ import { resolveEquivalentCategory } from '@/lib/utils/expenseCategoryMatching';
 import { queryKeys } from '@/lib/query/queryKeys';
 import { deleteField } from 'firebase/firestore';
 import { CategoryManagementDialog } from '@/components/expenses/CategoryManagementDialog';
+import { JarMovementForm } from '@/components/savings-jars/JarMovementForm';
+import { useSavingsJars } from '@/lib/hooks/useSavingsJars';
+import { JARS_READING } from '@/lib/utils/savingsJars';
+import type { JarMovementKind } from '@/types/savingsJars';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -111,6 +115,7 @@ import {
   Tag,
   TrendingUp,
   type LucideIcon,
+  CalendarClock,
   PiggyBank,
 } from 'lucide-react';
 import { getLazyIcon } from '@/components/expenses/IconPickerPopover';
@@ -380,12 +385,24 @@ interface ExpenseTypePickerProps {
   /** The accantonamento was picked: a spending row of its own kind (lib/utils/provisions.ts). */
   accrualSelected: boolean;
   onSelect: (type: ExpenseType, accrual: boolean) => void;
+  onSelectJar: () => void;
 }
 
+const JAR_FORM_ID = 'expense-jar-form';
+const INCOME_JAR_OPTIONS = [
+  { value: 'counted', label: 'Nelle entrate' },
+  { value: 'jar', label: 'Nel salvadanaio' },
+] as const;
+const SPENDING_JAR_OPTIONS = [
+  { value: 'counted', label: 'Nelle spese' },
+  { value: 'jar', label: 'Dal salvadanaio' },
+] as const;
+
 /** The picker's cards: the stored types, and the accantonamento after «Spesa» (it is stored as one). */
-const PICKER_OPTIONS: (TypeOption & { accrual: boolean })[] = [
+const PICKER_OPTIONS: (TypeOption & { accrual: boolean; jar?: true })[] = [
   ...TYPE_OPTIONS.map((option) => ({ ...option, accrual: false })),
-  { value: 'variable', label: PROVISION_LABEL, description: PROVISION_TYPE_DESCRIPTION, Icon: PiggyBank, accrual: true },
+  { value: 'variable', label: PROVISION_LABEL, description: PROVISION_TYPE_DESCRIPTION, Icon: CalendarClock, accrual: true },
+  { value: 'income', label: 'Salvadanaio', description: 'Soldi messi via, fuori da entrate, spese e patrimonio', Icon: PiggyBank, accrual: false, jar: true },
 ];
 
 /**
@@ -396,7 +413,7 @@ const PICKER_OPTIONS: (TypeOption & { accrual: boolean })[] = [
  * `AssetDialog`'s picker does. One column on a phone, two from `sm:` up — five cards means the
  * last one spans both columns rather than leaving a hole in the grid.
  */
-function ExpenseTypePicker({ selectedType, accrualSelected, onSelect }: Readonly<ExpenseTypePickerProps>) {
+function ExpenseTypePicker({ selectedType, accrualSelected, onSelect, onSelectJar }: Readonly<ExpenseTypePickerProps>) {
   return (
     // No introductory paragraph: the modal's reading line already says what the type decides,
     // and a second copy of it a row below is the same job done twice.
@@ -406,13 +423,13 @@ function ExpenseTypePicker({ selectedType, accrualSelected, onSelect }: Readonly
         aria-label="Tipo di voce"
         className="grid grid-cols-1 sm:grid-cols-2 gap-3"
       >
-        {PICKER_OPTIONS.map(({ value, label, description, Icon, accrual }, index) => (
+        {PICKER_OPTIONS.map(({ value, label, description, Icon, accrual, jar }, index) => (
           <button
             key={label}
             type="button"
             role="radio"
-            aria-checked={selectedType === value && accrual === accrualSelected}
-            onClick={() => onSelect(value, accrual)}
+            aria-checked={!jar && selectedType === value && accrual === accrualSelected}
+            onClick={() => (jar ? onSelectJar() : onSelect(value, accrual))}
             className={cn(
               'flex items-start gap-3 rounded-lg border border-border bg-card p-4 text-left',
               'transition-colors duration-150 ease-out hover:bg-muted/40 hover:border-primary/30',
@@ -527,6 +544,8 @@ interface FormBodyProps {
   setProvisionDue: (month: string) => void;
   /** «Usa un accantonamento», or null when the category has none open. */
   provisionBlock: ReactNode;
+  /** «Nelle entrate · Nel salvadanaio»; null where the row cannot be a salvadanaio's. */
+  jarChoice: ReactNode;
   /** The saved row uses an accantonamento: its type is settled until it lets go of it. */
   typeLocked: boolean;
   /** Re-points the category selection when the type changes. */
@@ -605,6 +624,7 @@ function ExpenseFormBody({
   provisionDue,
   setProvisionDue,
   provisionBlock,
+  jarChoice,
   typeLocked,
   onTypeChange,
   onBackToTypePicker,
@@ -700,6 +720,8 @@ function ExpenseFormBody({
           )}
         </div>
       )}
+
+      {jarChoice}
 
       {/* ---- Importo + Data ----
            With «Acquisto rateale» on, the plan declares the cost («Importo totale») and this
@@ -1650,6 +1672,11 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
   // 1 = type picker, 2 = form. Edit mode never leaves step 2 (see the file header).
   const [step, setStep] = useState<1 | 2>(() => (expense || renewalOf ? 2 : 1));
 
+  // ─── Salvadanai (doc/guide/salvadanai.md) ───
+  /** The movement kinds the salvadanaio form offers while it stands in for the ordinary one; null = the ordinary form. */
+  const [jarKinds, setJarKinds] = useState<readonly JarMovementKind[] | null>(null);
+  const hasJars = (useSavingsJars(ownerId, { enabled: readsEnabled }).data?.jars.length ?? 0) > 0;
+
   // ─── Accantonamenti (lib/utils/provisions.ts, D-CF43) ───
   const [isAccrual, setIsAccrual] = useState(false);
   const [provisionDue, setProvisionDue] = useState('');
@@ -1803,6 +1830,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     setOpenSubject({ open, expense, renewalOf });
     if (open) {
       setStatus({ phase: 'idle' });
+      setJarKinds(null);
       setStep(expense || renewalOf ? 2 : 1);
       const subject = expense ?? renewalOf?.template;
       setAdvancedOpen(isAdvancedPrePopulated(subject));
@@ -2557,6 +2585,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
   };
 
   const isTypePicker = !isEdit && !isRenewal && step === 1;
+  const inJar = !isTypePicker && jarKinds !== null;
 
   // Both titles follow the SELECTED type, not the stored one: in edit mode the type is
   // now changeable, and a header still saying "Modifica entrata" while the form has
@@ -2564,6 +2593,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
   // type has been chosen yet, so the header names the flow instead.
   const dialogTitle = isTypePicker
     ? 'Che cosa vuoi registrare?'
+    : inJar
+      ? 'Salvadanaio'
     : isRenewal
       ? 'Rinnova la ricorrenza'
       : isAccrual
@@ -2579,10 +2610,10 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
   const dialogEyebrow = isTypePicker
     ? 'Nuova voce · Passo 1 di 2'
     // Step 2 keeps the counter: the eyebrow used to drop from «Passo 1 di 2» to the type alone.
-    : `${isEdit ? 'Modifica voce' : isRenewal ? 'Rinnovo' : 'Nuova voce · Passo 2 di 2'} · ${isAccrual ? PROVISION_LABEL : (TYPE_OPTIONS.find((o) => o.value === selectedType)?.label ?? '')}`;
+    : `${isEdit ? 'Modifica voce' : isRenewal ? 'Rinnovo' : 'Nuova voce · Passo 2 di 2'} · ${inJar ? 'Salvadanaio' : isAccrual ? PROVISION_LABEL : (TYPE_OPTIONS.find((o) => o.value === selectedType)?.label ?? '')}`;
 
   const reading = describeModalStatus(isSubmitting ? { phase: 'submitting' } : status, {
-    idle: isTypePicker ? EXPENSE_TYPE_PICKER_READING : isAccrual ? [{ text: describeAccrualIntent(selectedDate) }] : describeExpenseIntent(selectedType),
+    idle: isTypePicker ? EXPENSE_TYPE_PICKER_READING : inJar ? [{ text: JARS_READING }] : isAccrual ? [{ text: describeAccrualIntent(selectedDate) }] : describeExpenseIntent(selectedType),
     submitting: isEdit ? 'Sto salvando le modifiche.' : 'Sto registrando la voce.',
   });
 
@@ -2633,6 +2664,31 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       setStep(2);
     },
     [handleTypeChange, setValue, setStep, setIsAccrual]
+  );
+
+  /** To the salvadanaio form; `null` = from the picker, where the kind is the form's first question. */
+  const openJar = (kind: JarMovementKind | null) => {
+    setStatus({ phase: 'idle' });
+    setJarKinds(kind ? [kind] : ['income', 'savings', 'spending']);
+    setStep(2);
+  };
+  const backToPicker = () => {
+    setStatus({ phase: 'idle' });
+    setJarKinds(null);
+    setStep(1);
+  };
+  // A single new income or spending can go through a salvadanaio; the spending only once there is one to spend from.
+  const canUseJar = !isEdit && !isRenewal && !isAccrual && (selectedType === 'income' || (selectedType === 'variable' && hasJars));
+  const jarPill = (
+    <SegmentedPill
+      size="sm"
+      semantics="radio"
+      options={selectedType === 'income' ? INCOME_JAR_OPTIONS : SPENDING_JAR_OPTIONS}
+      value={inJar ? 'jar' : 'counted'}
+      onChange={(next) => (next === 'jar' ? openJar(selectedType === 'income' ? 'income' : 'spending') : setJarKinds(null))}
+      layoutId="expense-jar"
+      ariaLabel="Dove conta questo movimento"
+    />
   );
 
   /**
@@ -2719,6 +2775,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     provisionDue,
     setProvisionDue,
     typeLocked: expense?.provision === 'use',
+    jarChoice: canUseJar ? jarPill : null,
     provisionBlock:
       availableProvisions.length > 0 && selectedDate ? (
         <ProvisionUseBlock
@@ -2740,7 +2797,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         />
       ) : null,
     onTypeChange: handleTypeChange,
-    onBackToTypePicker: isEdit || isRenewal ? undefined : () => setStep(1),
+    onBackToTypePicker: isEdit || isRenewal ? undefined : backToPicker,
     isRenewal,
     canStart,
     typeChangeNotice,
@@ -2781,15 +2838,34 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
               <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
                 Annulla
               </Button>
-              <Button type="submit" form="expense-form" disabled={isSubmitting}>
-                {submitLabel}
+              <Button type="submit" form={inJar ? JAR_FORM_ID : 'expense-form'} disabled={isSubmitting || (inJar && status.phase === 'submitting')}>
+                {inJar ? 'Registra' : submitLabel}
               </Button>
             </>
           )
         }
       >
         {isTypePicker ? (
-          <ExpenseTypePicker selectedType={selectedType} accrualSelected={isAccrual} onSelect={handleTypeSelect} />
+          <ExpenseTypePicker selectedType={selectedType} accrualSelected={isAccrual} onSelect={handleTypeSelect} onSelectJar={() => openJar(null)} />
+        ) : inJar && ownerId ? (
+          <JarMovementForm
+            key={jarKinds.join()}
+            id={JAR_FORM_ID}
+            ownerId={ownerId}
+            kinds={jarKinds}
+            initial={{ amount: watchedAmount, date: selectedDate ? getItalyDateIso(selectedDate) : undefined, note: getValues('notes') }}
+            header={
+              <>
+                <button type="button" onClick={backToPicker} className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors duration-150 hover:text-foreground">
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                  Cambia tipo
+                </button>
+                {jarKinds.length === 1 && jarPill}
+              </>
+            }
+            onStatus={setStatus}
+            onDone={onClose}
+          />
         ) : (
           <ExpenseFormBody {...formBodyProps} />
         )}

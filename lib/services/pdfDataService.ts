@@ -59,6 +59,8 @@ import {
   compareAllocations,
   getSettings,
 } from './assetAllocationService';
+import { readSavingsJars } from './savingsJarService';
+import { jarWithdrawals } from '@/lib/utils/savingsJars';
 import { getAllExpenses } from './expenseService';
 import { getPensionContributions } from './pensionContributionService';
 import { getAssetTransactions } from './assetTransactionService';
@@ -612,12 +614,13 @@ async function preparePerformanceData(
     // the measured boundary flows prefer — the SAME inputs the page and the service give the base,
     // or the report prints a different TWR under the same title (the owner's own export showed
     // 26,05% against the page's 27,08% while the ledger was left out, 2026-09-07).
-    const [settings, contributions, trades, dividends, anchors] = await Promise.all([
+    const [settings, contributions, trades, dividends, anchors, jars] = await Promise.all([
       getSettings(userId),
       getPensionContributions(userId),
       getAssetTransactions(userId),
       getDividendReceipts(userId),
       readMarketAnchors(),
+      readSavingsJars(userId),
     ]);
     // Typed rate, else the ECB estimate: the SAME resolution the page runs (`resolvePerformanceSetup`).
     const riskFreeRate = resolveRiskFreeRate(settings?.riskFreeRate, anchors).value;
@@ -637,7 +640,7 @@ async function preparePerformanceData(
       base.pensionFlows,
       base.portfolioFlows,
       // The page's branch corrections (doc/rendimenti-misura § 5.2): registry, ledger, exclusions.
-      { dividends, trades, excludedAssetIds: base.excludedAssetIds }
+      { dividends, trades, excludedAssetIds: base.excludedAssetIds, jarWithdrawals: jarWithdrawals(jars) }
     );
 
     // Early exit if insufficient data (< 2 snapshots)
