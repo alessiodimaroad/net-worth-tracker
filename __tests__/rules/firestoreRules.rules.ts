@@ -231,8 +231,8 @@ describe('per-account documents keyed by uid', () => {
     await assertFails(setDoc(doc(db(A), 'portfolios', A), { userId: A }))
     await assertFails(getDoc(doc(db(M), 'portfolios', A)))
   })
-  it('externalPortfolios, externalTrades, market-closes: closed to every client, the owner included', async () => {
-    for (const [collection, id] of [['externalPortfolios', A], ['externalTrades', 'expense_e1'], ['market-closes', 'VWCE.DE']]) {
+  it('externalPortfolios, externalTrades, market-closes, savingsJars: closed to every client, the owner included', async () => {
+    for (const [collection, id] of [['externalPortfolios', A], ['externalTrades', 'expense_e1'], ['market-closes', 'VWCE.DE'], ['savingsJars', A]]) {
       await assertFails(getDoc(doc(db(A), collection, id)))
       await assertFails(setDoc(doc(db(A), collection, id), { userId: A }))
     }

@@ -59,6 +59,7 @@ export const BACKUP_COLLECTIONS: readonly BackupCollection[] = [
   { name: 'modelPortfolios', ownership: 'docId', cache: false, note: 'portafoglio modello' },
   { name: 'portfolios', ownership: 'docId', cache: false, note: 'portafogli separati: target, regola, liquidità e assegnazioni dirette' },
   { name: 'externalPortfolios', ownership: 'docId', cache: false, note: 'portafogli fuori dal patrimonio: target, strumenti e categoria collegata' },
+  { name: 'savingsJars', ownership: 'docId', cache: false, note: 'salvadanai e i loro movimenti' },
   { name: 'userPreferences', ownership: 'docId', cache: false, note: 'preferenze (tema, fascia)' },
   { name: 'assistantMemory', ownership: 'docId', cache: false, note: "memoria dell'assistente" },
   { name: 'allowed-users', ownership: 'docId', cache: false, note: 'utente ammesso (S2)' },

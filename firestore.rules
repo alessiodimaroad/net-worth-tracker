@@ -350,6 +350,10 @@ service cloud.firestore {
     match /externalTrades/{tradeId} {
       allow read, write: if false;
     }
+    // Salvadanai (doc id = ownerUid): solo /api/savings-jars (Admin SDK).
+    match /savingsJars/{userId} {
+      allow read, write: if false;
+    }
     match /market-closes/{ticker} {
       allow read, write: if false;
     }

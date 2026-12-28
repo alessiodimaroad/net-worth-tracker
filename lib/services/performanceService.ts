@@ -5,6 +5,8 @@ import type { AssetTransaction } from '@/types/assetTransactions';
 import type { PensionContribution } from '@/types/pension';
 import { Expense } from '@/types/expenses';
 import { toCashRows } from '@/lib/utils/provisions';
+import { readSavingsJars } from './savingsJarService';
+import { jarWithdrawals } from '@/lib/utils/savingsJars';
 import {
   PerformanceMetrics,
   CashFlowData,
@@ -1407,6 +1409,8 @@ export interface PerformanceInputs {
   dividends: DividendReceipt[];
   /** The ECB anchors the risk-free estimate reads when the settings hold no typed rate; absent = the frozen ones. */
   anchors?: MonteCarloAnchors;
+  /** Money moved from the accounts into the salvadanai: a withdrawal (doc/guide/salvadanai.md). */
+  jarWithdrawals?: ReadonlyArray<{ date: Date; amount: number }>;
 }
 
 /**
@@ -1416,7 +1420,7 @@ export interface PerformanceInputs {
  * isError branch), never an empty one silently measured from the quantities alone.
  */
 async function readPerformanceInputs(userId: string): Promise<PerformanceInputs> {
-  const [snapshots, settings, assets, contributions, trades, dividends, anchors] = await Promise.all([
+  const [snapshots, settings, assets, contributions, trades, dividends, anchors, jars] = await Promise.all([
     getUserSnapshots(userId),
     getSettings(userId),
     getAllAssets(userId),
@@ -1424,8 +1428,9 @@ async function readPerformanceInputs(userId: string): Promise<PerformanceInputs>
     getAssetTransactions(userId),
     getDividendReceipts(userId),
     readMarketAnchors(),
+    readSavingsJars(userId),
   ]);
-  return { snapshots, settings, assets, contributions, trades, dividends, anchors };
+  return { snapshots, settings, assets, contributions, trades, dividends, anchors, jarWithdrawals: jarWithdrawals(jars) };
 }
 
 /** What the inputs decide before any metric is computed: the base, the two settings, the cache key. */
@@ -1462,7 +1467,7 @@ export function resolvePerformanceSetup(inputs: PerformanceInputs): PerformanceS
   const riskFreeRate = resolveRiskFreeRate(settings?.riskFreeRate, inputs.anchors).value;
   const dividendCategoryId = settings?.dividendIncomeCategoryId;
 
-  const returnFlows: ReturnFlowContext = { dividends: inputs.dividends ?? [], trades, excludedAssetIds: base.excludedAssetIds };
+  const returnFlows: ReturnFlowContext = { dividends: inputs.dividends ?? [], trades, excludedAssetIds: base.excludedAssetIds, jarWithdrawals: inputs.jarWithdrawals };
   const cutoff = resolveFlowCutoff(base.snapshots, new Date());
 
   const cacheKey = buildCacheKey({ snapshots: base.snapshots, base, riskFreeRate, dividendCategoryId, returnFlows, cutoff });

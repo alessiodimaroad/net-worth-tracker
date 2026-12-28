@@ -40,6 +40,7 @@ import { isScheduledRow } from '@/lib/utils/tracciamentoSummary';
 import { UPCOMING_GROUP_LABEL, describeDayTotal, describeUpcomingTotal, splitUpcoming } from '@/lib/utils/movementGroups';
 import { resolveOwnerLabel } from '@/lib/utils/movementsOwnerFilter';
 import { appliedBalanceEffectsOf } from '@/lib/utils/cashSettlement';
+import { isJarRow } from '@/lib/utils/savingsJars';
 import type { Expense, ExpenseType } from '@/types/expenses';
 import { CompactExpenseRow } from '@/components/cashflow/CompactExpenseRow';
 import type { LinkSeriesTarget } from '@/components/expenses/LinkSeriesDialog';
@@ -379,6 +380,8 @@ export interface TransactionFeedProps {
   upcomingGroup?: boolean;
   onEdit: (expense: Expense) => void;
   onDelete: (expense: Expense) => void;
+  /** A salvadanaio's movement tapped: it has a dialog of its own, never this list's detail. */
+  onOpenJar: (movementId: string) => void;
   /** «Collega la serie…» from a series row's detail; absent = not offered. */
   onLinkSeries?: (expense: Expense, target: LinkSeriesTarget) => void;
   /** Cash account names by id, for the detail's «Conto» row. */
@@ -428,6 +431,7 @@ export function TransactionFeed({
   upcomingGroup = false,
   onEdit,
   onDelete,
+  onOpenJar,
   onLinkSeries,
   accountNames,
   propertyNames,
@@ -553,7 +557,7 @@ export function TransactionFeed({
               <div key={expense.id} className="px-2">
                 <CompactExpenseRow
                   expense={expense}
-                  onSelect={(selected) => setDetail({ expense: selected, open: true })}
+                  onSelect={(selected) => (isJarRow(selected) ? onOpenJar(selected.jarMovement.id) : setDetail({ expense: selected, open: true }))}
                   onEdit={surface === 'flat' ? onEdit : undefined}
                   editDisabled={isDemo}
                   categoryIcon={catMeta?.icon}

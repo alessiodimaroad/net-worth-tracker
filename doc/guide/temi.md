@@ -252,6 +252,7 @@ intra tema»). Charter and before/after: the artifact «Carta del tema Graphite�
 and `--switch-on` (the checked `Switch`; default `--primary`, in `.dark` the old blue-600, so the `dark:bg-blue-600`
 class could go). Lime Frost and Graphite set the feed pair to `--positive` / `--foreground`: **the feed exception**
 to «sign = judgement only» — an incoming movement wears a green «+», an outgoing one stays ink, never red.
+`--jar-figure` (violet, one value in light and one in dark for every theme) is the amount of a salvadanaio's movement.
 
 ## The browser's chrome follows the page (2026-10-17)
 

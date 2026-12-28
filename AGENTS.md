@@ -446,6 +446,10 @@ file used to carry.
 - What is left is computed from the rows, never stored; «Rendi risparmio» and «Sposta» change the month it was set aside in.
 - Il resto — the refusals, the budget note, the blind spots — in `doc/guide/accantonamenti.md`.
 
+### Salvadanai → `doc/guide/salvadanai.md`
+- Money in sight and never counted: `savingsJars/{ownerId}`, only through `/api/savings-jars`. Its rows of Movimenti join the LIST alone, never `expenses` or `filteredExpenses`.
+- Only «Dai risparmi» moves an account; Rendimenti reads it as a withdrawal (`jarWithdrawals`), in the page, the PDF and the emails.
+
 ### Budget (no tab since CF10) → `doc/guide/cashflow-budget.md`
 - The Budget tab is gone (2026-12-16, D-CF1): `?tab=budget` is an alias of Tracciamento; the ceiling and the budgets are read there and edited in «Tetto e budget» (`TettoEBudgetDialog`) from the mosaic's pencil.
 - Opt-in (`reconcileBudgetItems` never auto-creates); the ceiling is a cap on ALL the month's spending, not the sum of the category budgets; NO pace and no month-end estimate of spending anywhere (D-CF41, 2026-12-22): booked, in the calendar, left, per day; an alert fires only on a threshold crossed.

@@ -110,6 +110,8 @@ import {
   type EmailInstrumentTrades,
   type EmailPeriodReturn,
 } from '@/lib/utils/emailPortfolio';
+import { getSavingsJars } from '@/lib/server/savingsJars';
+import { jarWithdrawals } from '@/lib/utils/savingsJars';
 import { getPortfoliosAdmin } from '@/lib/server/portfolios';
 import { OUTSIDE_LABEL } from '@/lib/constants/portfolioModels';
 import { measurePortfolioReturns } from '@/lib/utils/portfolioReturns';
@@ -1707,6 +1709,7 @@ async function buildEmailPortfolio(input: {
         dividends: readWindowDividends(input.dividendDocs),
         trades: transactions,
         excludedAssetIds: base.excludedAssetIds,
+        jarWithdrawals: jarWithdrawals(await getSavingsJars(userId)),
       },
     );
     periodReturn = resolveEmailPeriodReturn(metrics, describeMeasurementBase(base));
