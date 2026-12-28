@@ -27,6 +27,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCostCenters } from '@/lib/hooks/useCostCenters';
 import { useExpenses } from '@/lib/hooks/useExpenses';
+import { useSavingsJars } from '@/lib/hooks/useSavingsJars';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
@@ -38,6 +39,7 @@ import type { CostCenter } from '@/types/costCenters';
 import type { Expense } from '@/types/expenses';
 import { deleteCostCenter, setCostCenterArchived } from '@/lib/services/costCenterService';
 import { groupExpensesByCostCenter } from '@/lib/utils/costCenterUtils';
+import { toCenterJarRows } from '@/lib/utils/savingsJars';
 import { listCostCenters } from '@/lib/utils/costCenterSummary';
 import { EMPTY_CENTRI } from '@/lib/utils/costCenterNarrative';
 import { Button } from '@/components/ui/button';
@@ -81,11 +83,13 @@ export function CostCentersTab({ active }: CostCentersTabProps) {
   // (lib/utils/expenseWindows.ts). The tab gates on both.
   const { data: centersData, isLoading: centersLoading, isError: centersError } = useCostCenters(ownerId);
   const { data: allExpenses, isLoading: expensesLoading, isError: expensesError } = useExpenses(ownerId);
-  const loading = centersLoading || expensesLoading;
-  const isError = centersError || expensesError;
+  // The salvadanai's movements that name a center count here, and only here (doc/guide/salvadanai.md).
+  const { data: jarsDocument, isLoading: jarsLoading, isError: jarsError } = useSavingsJars(ownerId);
+  const loading = centersLoading || expensesLoading || jarsLoading;
+  const isError = centersError || expensesError || jarsError;
 
   const centers = useMemo(() => centersData ?? EMPTY_CENTERS, [centersData]);
-  const byCenter = useMemo(() => groupExpensesByCostCenter(allExpenses ?? EMPTY_EXPENSES, centers), [allExpenses, centers]);
+  const byCenter = useMemo(() => groupExpensesByCostCenter([...(allExpenses ?? EMPTY_EXPENSES), ...toCenterJarRows(jarsDocument, ownerId ?? '')], centers), [allExpenses, jarsDocument, ownerId, centers]);
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: queryKeys.costCenters.all(ownerId ?? '') });
   // A delete unlinks the centre's rows and a rename rewrites the name they carry (`costCenterName`

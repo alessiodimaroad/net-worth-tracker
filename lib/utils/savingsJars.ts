@@ -1,5 +1,5 @@
 import type { Expense } from '@/types/expenses';
-import type { JarMovement, JarMovementKind, SavingsJar, SavingsJarsDocument } from '@/types/savingsJars';
+import type { JarMovement, JarMovementInput, JarMovementKind, SavingsJar, SavingsJarsDocument } from '@/types/savingsJars';
 import { roundToCents } from '@/lib/utils/cents';
 import { cachedFormatCurrencyEUR, formatDate } from '@/lib/utils/formatters';
 import type { Narrative } from '@/lib/utils/narrative';
@@ -100,6 +100,31 @@ export function toJarRows(document: SavingsJarsDocument | undefined, ownerId: st
   });
 }
 
+/**
+ * The movements that name a cost center, as the income and spending rows the CENTERS count (D-CF59): a project cost what
+ * it cost, whoever paid. For the Centri tab alone: they never join the expenses of any other page.
+ */
+export function toCenterJarRows(document: SavingsJarsDocument | undefined, ownerId: string): JarRow[] {
+  return toJarRows(document, ownerId)
+    .filter(({ jarMovement }) => jarMovement.costCenterId && jarMovement.kind !== 'savings')
+    .map((row) => ({
+      ...row,
+      type: row.jarMovement.kind === 'spending' ? 'variable' : 'income',
+      amount: jarEffect(row.jarMovement),
+      categoryId: 'salvadanaio',
+      categoryName: 'Salvadanaio',
+      subCategoryId: row.jarMovement.jarId,
+      subCategoryName: row.jarName,
+      notes: row.jarMovement.note,
+      costCenterId: row.jarMovement.costCenterId,
+    }));
+}
+
+/** The movement as a write takes it, with or without its center: the center's «Scollega» and its undo. */
+export function withCostCenter({ jarId, kind, amount, date, note, accountId }: JarMovement, costCenterId: string | undefined): JarMovementInput {
+  return { jarId, kind, amount, date, note, accountId, costCenterId };
+}
+
 export const jarChip = (row: JarRow): string => (row.jarMovement.kind === 'spending' ? 'Dal salvadanaio' : 'Nel salvadanaio');
 
 // ─── Words ────────────────────────────────────────────────────────────────────
@@ -121,7 +146,7 @@ export function describeJarRow({ jar, movements }: JarSummary): string {
 }
 
 const JAR_KIND_HINTS: Record<JarMovementKind, string> = {
-  income: 'Soldi appena arrivati: li vedi nei Movimenti, ma non si sommano alle entrate del mese né al patrimonio.',
+  income: 'Come se non l’avessi ricevuta: la vedi nei Movimenti, ma non si somma alle entrate del mese e dell’anno né al patrimonio.',
   savings: 'Soldi che avevi già su un conto: il saldo del conto e il patrimonio scendono, entrate e spese del mese non cambiano.',
   spending: 'La vedi nei Movimenti, ma non si somma alle spese del mese e non tocca i conti.',
 };

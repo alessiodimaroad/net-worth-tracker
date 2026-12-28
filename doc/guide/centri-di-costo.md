@@ -160,6 +160,8 @@ This section wins over the ones below wherever they differ.
   today, like the cost; a pie shows up to eight slices, the rest is «Altre N». An unknown id read from Firestore is ignored.
 - Suites: `costCenterCharts`, `costCenterLinking`; browser «Aggiungi un grafico» in `e2e/cashflow.centri.spec.ts`.
 
+- **A salvadanaio's movements** that name the center count here too (D-CF59, `doc/guide/salvadanai.md` rule 7).
+
 ## Composizione mobile
 
 Composed on 2026-10-12 (PR #454; its spec, retired the same day, is in `git log -- doc/mobile/`; the primitives in doc/guide/hall-of-fame.md § Composizione mobile): the list and the detail are each one sequence, the desktop DOM (the `order-*` of both went that day — DESIGN.md → The First-Screen Rule). The rules are DESIGN.md's (§ 5 → Small-Screen Composition: The First-Screen, Lifted-Figure, Closed-Row and Binding-Clause Rules); here is what this page does with them. Not reached, and declared: the spec's «≤ 1,5 screens» at 390 — the fixture measures 1,55 (doc/guide/prima-schermata-misure.md § Il fixture).

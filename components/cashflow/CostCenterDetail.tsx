@@ -110,6 +110,9 @@ import { AnalisiCentroTile } from './cost-centers/tiles/AnalisiCentroTile';
 import { MovimentiTile, MOVEMENTS_PAGE_SIZE } from './cost-centers/tiles/MovimentiTile';
 import { LinkExpensesDialog } from './cost-centers/LinkExpensesDialog';
 import { UnlinkSeriesDialog, type UnlinkSeriesRequest } from './cost-centers/UnlinkSeriesDialog';
+import { SavingsJarDialog, type JarTarget } from '@/components/savings-jars/SavingsJarDialog';
+import { useChangeSavingsJars } from '@/lib/hooks/useSavingsJars';
+import { isJarRow, withCostCenter, type JarRow } from '@/lib/utils/savingsJars';
 import { ExpenseDialog } from '@/components/expenses/ExpenseDialog';
 
 /** Stable identity for the empty case: a `= []` default would defeat every memo below. */
@@ -194,6 +197,8 @@ export function CostCenterDetail({
   const [linkOpen, setLinkOpen] = useState(false);
   const [unlinkSeries, setUnlinkSeries] = useState<UnlinkSeriesRequest | null>(null);
   const [unlinking, setUnlinking] = useState(false);
+  const [jarTarget, setJarTarget] = useState<JarTarget | null>(null);
+  const changeJars = useChangeSavingsJars(ownerId ?? '');
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const linkButtonRef = useRef<HTMLButtonElement | null>(null);
 
@@ -240,6 +245,32 @@ export function CostCenterDetail({
       toast.error(`${rows.length === 1 ? 'La voce non è stata scollegata' : 'Le voci non sono state scollegate'}. ${describeWriteError(error)}`);
     }
     setUnlinking(false);
+  };
+
+  /** A salvadanaio's movement is no expense: its center is written through its own door, with the same undo. */
+  const unlinkJarRow = async ({ jarMovement }: JarRow) => {
+    const write = (centerId: string | undefined) => changeJars.mutateAsync({ action: 'updateMovement', id: jarMovement.id, movement: withCostCenter(jarMovement, centerId) });
+    try {
+      await write(undefined);
+    } catch (error) {
+      console.error('Error unlinking a salvadanaio movement from its cost center:', error);
+      toast.error(`La voce non è stata scollegata. ${describeWriteError(error)}`);
+      return;
+    }
+    toast.success(describeUnlinkOutcome(1, costCenter.name), {
+      action: {
+        label: 'Annulla',
+        onClick: async () => {
+          try {
+            await write(costCenter.id);
+            toast.success(describeLinkUndone(1));
+          } catch (error) {
+            console.error('Error undoing a salvadanaio unlink:', error);
+            toast.error(`L'annullamento non è riuscito. ${describeWriteError(error)}`);
+          }
+        },
+      },
+    });
   };
 
   // The charts of this center, saved on it: shown at once, taken back if the write fails.
@@ -505,8 +536,8 @@ export function CostCenterDetail({
               asideWhenClosed={narrativeToText(describeMovimentiAside(summary, income.length))}
               visibleCount={visibleCount}
               onShowMore={() => setListWindow({ id: costCenter.id, count: visibleCount + MOVEMENTS_PAGE_SIZE })}
-              onOpen={setEditingExpense}
-              onUnlink={(expense) => handleUnlink([expense])}
+              onOpen={(row) => (isJarRow(row) ? setJarTarget({ kind: 'movement', id: row.jarMovement.id }) : setEditingExpense(row))}
+              onUnlink={(row) => (isJarRow(row) ? unlinkJarRow(row) : handleUnlink([row]))}
               onUnlinkSeries={askUnlinkSeries}
               disabled={isDemo}
             />
@@ -521,6 +552,7 @@ export function CostCenterDetail({
 
       <LinkExpensesDialog open={linkOpen} onClose={() => setLinkOpen(false)} costCenter={costCenter} onLink={handleLink} returnFocusTo={linkButtonRef} />
       <UnlinkSeriesDialog request={unlinkSeries} centerName={costCenter.name} onClose={() => setUnlinkSeries(null)} onUnlink={handleUnlink} busy={unlinking} />
+      {ownerId && <SavingsJarDialog target={jarTarget} ownerId={ownerId} isDemo={isDemo} onTarget={setJarTarget} />}
       {/* The form Tracciamento uses, with its own save, reconciliation and invalidations
           (it already refreshes the centers); unlinking from inside it works too. */}
       <ExpenseDialog open={editingExpense !== null} expense={editingExpense} onClose={() => setEditingExpense(null)} onSuccess={refreshAfterLinkChange} />

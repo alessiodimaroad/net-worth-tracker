@@ -314,3 +314,67 @@ test.describe('Centri di Costo — collegare e scollegare', () => {
     await expect(form.locator('#date')).toHaveValue(`15/01/${year}`);
   });
 });
+
+test('an income and a spending of a salvadanaio count in their center, and «Scollega» takes them out (D-CF59)', async ({ page }) => {
+  test.setTimeout(150_000);
+  const jarsDoc = `${FIRESTORE}/savingsJars/test-user-centri`;
+  const removeJars = () => fetch(jarsDoc, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } });
+  await removeJars();
+  try {
+    await page.goto('/dashboard/cashflow');
+    const record = async (type: RegExp, choice: string, amount: string, fresh: boolean) => {
+      await page.getByRole('button', { name: 'Nuova Spesa' }).click({ timeout: 60_000 });
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('radio', { name: type }).click();
+      await dialog.getByRole('radio', { name: choice }).click();
+      if (fresh) await dialog.getByLabel('Nome del salvadanaio').fill('Casuario');
+      await dialog.getByLabel(/^Importo/).fill(amount);
+      await dialog.getByLabel(/^Centro di Costo/).click();
+      await page.getByRole('option', { name: 'Fenicottero' }).click();
+      await dialog.getByRole('button', { name: 'Registra' }).click();
+      await expect(dialog).toBeHidden();
+    };
+    await record(/^Entrata/, 'Nel salvadanaio', '640', true);
+    await record(/^Spesa/, 'Dal salvadanaio', '37', false);
+
+    await openList(page);
+    const row = centri(page).getByRole('button', { name: /^Apri Fenicottero/ });
+    await expect(row).toContainText('640');
+    await expect(row).toContainText('837');
+    await row.click();
+    const linked = page.getByRole('region', { name: 'Movimenti collegati' });
+    await expect(linked.getByText('Nel salvadanaio', { exact: true }).filter({ visible: true })).toHaveCount(1);
+    await expect(linked.getByText('Dal salvadanaio', { exact: true }).filter({ visible: true })).toHaveCount(1);
+
+    // The row opens its own window, which knows its center.
+    const incomeRow = linked.getByRole('row').filter({ hasText: 'Nel salvadanaio' });
+    await incomeRow.getByRole('button', { name: /^Apri/ }).click();
+    await expect(page.getByRole('dialog').getByLabel(/^Centro di Costo/)).toContainText('Fenicottero');
+    await page.getByRole('dialog').getByRole('button', { name: 'Annulla' }).click();
+
+    // Unlinked it leaves the center; «Annulla» brings it back.
+    await incomeRow.getByRole('button', { name: /^Scollega/ }).click();
+    await incomeRow.getByRole('button', { name: /^Conferma/ }).click();
+    await expect(incomeRow).toHaveCount(0);
+    await page.getByRole('button', { name: 'Annulla', exact: true }).click();
+    await expect(incomeRow).toHaveCount(1);
+  } finally {
+    await removeJars();
+  }
+});
+
+test('a form opened while the page still reads its data keeps what is typed when the read ends', async ({ page }) => {
+  // The expenses are held back until the form is filled, so the first read ends UNDER the open dialog.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/google\.firestore\.v1\.Firestore\/Listen/, async (route) => { await held; await route.continue(); });
+  await page.goto('/dashboard/cashflow');
+  await page.getByRole('button', { name: 'Nuova Spesa' }).click({ timeout: 60_000 });
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('radio', { name: /^Entrata/ }).click();
+  await dialog.getByLabel(/^Importo/).first().fill('64');
+  await expect(page.getByRole('heading', { name: /entrate, uscite e risparmio$/, includeHidden: true })).toHaveCount(0);
+  release();
+  await expect(page.getByRole('heading', { name: /entrate, uscite e risparmio$/, includeHidden: true })).toHaveCount(1, { timeout: 40_000 });
+  await expect(dialog.getByLabel(/^Importo/).first()).toHaveValue('64');
+});

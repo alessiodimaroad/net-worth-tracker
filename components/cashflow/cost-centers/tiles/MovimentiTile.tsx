@@ -8,6 +8,7 @@ import { cachedFormatCurrencyEUR, formatDate } from '@/lib/utils/formatters';
 import { isItalyDayAfter, toDate } from '@/lib/utils/dateHelpers';
 import { seriesKeyOf } from '@/lib/utils/costCenterLinking';
 import { UNLINK_CONSEQUENCE } from '@/lib/utils/costCenterNarrative';
+import { isJarRow, jarChip } from '@/lib/utils/savingsJars';
 import { useArmedDelete } from '@/lib/hooks/useArmedDelete';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -50,19 +51,21 @@ function HeaderCell({ children, className }: { children: ReactNode; className?: 
 }
 
 function kindChip(expense: Expense, scheduled: boolean): string | null {
+  if (isJarRow(expense)) return jarChip(expense);
   if (scheduled) return 'in calendario';
   if (expense.isInstallment) return 'rata';
   if (expense.isRecurring) return 'ricorrente';
   return null;
 }
 
-function Chip({ label }: { label: string }) {
-  return <span className="shrink-0 rounded-md border border-border px-1.5 text-[11px] font-medium leading-4 text-muted-foreground">{label}</span>;
+function Chip({ label, jar }: { label: string; jar: boolean }) {
+  return <span className={cn('shrink-0 rounded-md border px-1.5 text-[11px] font-medium leading-4', jar ? 'border-jar-figure/40 text-jar-figure' : 'border-border text-muted-foreground')}>{label}</span>;
 }
 
 /** Income carries its sign and colour: the list holds both since 2026-12-24. */
 function RowAmount({ expense }: { expense: Expense }) {
   const amount = cachedFormatCurrencyEUR(Math.abs(expense.amount));
+  if (isJarRow(expense)) return <span className="text-jar-figure">{expense.amount > 0 ? '+' : ''}{amount}</span>;
   return expense.type === 'income' ? <span className="text-feed-income-figure">+{amount}</span> : <>{amount}</>;
 }
 
@@ -149,7 +152,7 @@ function MovementTableRow({ expense, scheduled, disabled, announce, onOpen, onUn
           <button type="button" className={OPEN_CLASS} disabled={disabled} aria-label={`Apri ${rowLabel(expense)}`} onClick={() => onOpen(expense)}>
             {expense.categoryName}
           </button>
-          {chip && <Chip label={chip} />}
+          {chip && <Chip label={chip} jar={isJarRow(expense)} />}
         </span>
       </td>
       <td className="truncate py-1 pr-3 text-[13px]">{expense.subCategoryName ?? '—'}</td>
@@ -186,7 +189,7 @@ function MovementListRow({ expense, scheduled, disabled, announce, onOpen, onUnl
               {expense.categoryName}
               {expense.subCategoryName ? ` · ${expense.subCategoryName}` : ''}
             </span>
-            {chip && <Chip label={chip} />}
+            {chip && <Chip label={chip} jar={isJarRow(expense)} />}
           </span>
           {armed ? (
             <span className="text-[12px] leading-4 text-destructive">{UNLINK_CONSEQUENCE}</span>
